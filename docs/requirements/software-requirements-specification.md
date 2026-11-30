@@ -9,7 +9,6 @@
 | 项目组 | 张启政（组长）、刘笑云、周禹佟、李灏文 |
 | 需求来源 | [用户故事清单](user-stories.md)、[阶段调研报告](../design/tongji-campus-forum-research-plan.md)及项目组 2026-11-24 确定的登录方案变更 |
 | 配套模型 | [用例与场景说明](use-cases-and-scenarios.md)、[模型索引](../../models/requirements/README.md) |
-| 变更记录 | [SRS 变更记录](CHANGELOG.md)；本文第 9 节保留版本摘要 |
 
 ## 1. 目的、范围与术语
 
