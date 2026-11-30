@@ -1,25 +1,82 @@
-# 接口契约维护
+# 开发接口契约
 
-[openapi.yaml](openapi.yaml) 是当前 HTTP 契约来源。前端的 src/api/schema.d.ts 由该文件生成，不手工维护。
+[openapi.yaml](openapi.yaml) 是 HTTP 接口的唯一维护入口，当前版本为 `0.1.0-design`，对应 SRS 1.0。前端 `src/api/schema.d.ts` 由它生成，不手工维护。契约描述目标行为；`x-implementation: planned` 表示尚未实现，不能因为出现在类型文件中就直接调用或宣称验收完成。
 
-在 frontend 中执行：
+## 阅读入口与当前状态
+
+- [故事与接口覆盖](story-coverage.md)：28 条 US 的负责人和 operationId。
+- [四人实施约定](../docs/development/implementation-contracts.md)：模块依赖、跨模块服务、页面及联调顺序。
+- [数据设计](../docs/development/data-design.md)：表、字段、唯一约束、事务与状态。
+- [私聊事件说明](chat-events.md)及[事件 JSON Schema](chat-events.schema.json)：WebSocket 与重连。
+- [外部集成](../docs/development/external-integrations.md)：QQ／微信登录、两种支付的协议与配置。
+- [开发验收清单](../docs/development/acceptance-matrix.md)：每个人要交付的正常、失败、权限和并发证据。
+
+原框架的 6 个 HTTP 操作标记为 `implemented`：GET /auth/options、/auth/csrf、/auth/me、/boards，POST /auth/logout、/dev/session；这仅指已有代码，不代表用户故事完成。其余 HTTP 操作和 WebSocket 均为开发约定，实施 PR 同步接口、实现、测试和此状态。开发登录不是 QQ／微信授权适配器。
+
+在 frontend 目录执行：
 
 ```sh
 pnpm api:generate
 pnpm api:check
+pnpm typecheck
 ```
 
-生成前校验 OpenAPI 结构；检查命令比较契约生成结果与已提交类型。接口变更同时更新契约、前后端实现及验收测试，CI 会拒绝未同步的类型。
+`api:check` 校验 OpenAPI 结构、生成类型是否同步；不验证后端实际响应。后端接口测试必须核对状态、响应字段和业务效果。禁止把计划接口自动当作 Mock 成功响应接入 prod。
 
 ## 公共约定
 
-- 路径前缀 /api/v1；成功返回资源对象或 items 列表，注销成功返回 204 无正文。
-- 错误响应包含 code、message、status；使用 HTTP 状态码表达认证、授权、参数或服务错误。
-- SESSION 为 HttpOnly 会话 Cookie。GET /auth/csrf 返回当前会话的请求头名称与 token，写请求同时回传 Cookie 和 token；生产会话 Cookie 只通过 HTTPS 发送。
-- 接口时刻使用带时区的 ISO 8601；未来分页接口统一 page 从 1 开始、size 默认 20 且最大 100，响应包含 items、page、size、total，新增接口时写入具体 schema。
-- GET /boards 当前返回有限的板块列表，不使用分页，也不提供帖子业务。
-- POST /dev/session 仅在开发／测试启用，限定四个普通开发身份；不能用于外部集成验收。
+| 项目       | 约定                                                                                                                                                                                             |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 路径与格式 | `/api/v1`；通常 application/json；成功为资源或列表，204 无正文。登录回调、支付通知和 WebSocket 握手按各自协议。                                                                                  |
+| 认证       | HttpOnly 的 SESSION Cookie，生产 Secure、SameSite=Lax；前后端同源。客户端不存储登录平台 token。除标明 public 的登录入口及签名通知外均需有效会话、正常账号。                                      |
+| CSRF       | GET /auth/csrf 后，POST/PUT/PATCH/DELETE 携带 Cookie 和 X-CSRF-TOKEN；匿名登录发起也要求 token。登录／注销后重新获取。只对两条精确支付通知路径豁免；OAuth GET 回调使用浏览器绑定的一次性 state。 |
+| 参数       | 自有 JSON 请求拒绝未知字段；不得接受客户端作者、购买者、角色或支付结果。外部通知允许平台附加字段并按平台协议验签。                                                                               |
+| ID         | 已有 User.id 保持整数兼容；所有数字 ID 和 sequence 在 1…9007199254740991 内；请求 UUID 为标准 UUID 字符串；订单 ID 是 32 位小写十六进制。                                                        |
+| 文本       | 纯文本，页面转义输出；昵称 trim 后 2—40、标题 trim 后 1—120、帖子正文 1—20000、评论/消息 1—2000 个 Unicode 码点。正文保留原文，拒绝纯空白；使用 codePointCount／Array.from，而非 UTF-16 length。 |
+| 时间       | 数据库存 UTC，API RFC3339、UTC Z、毫秒精度，页面北京时间；每次事务使用注入 Clock 取得一次 now；到期判断是 now < expiresAt。                                                                      |
+| 分页       | page 从 1 开始，size 默认 20、最大 100；响应 items/page/size/total；超出尾页为空。动态列表不承诺快照，客户端按 ID 去重。消息历史使用专用 sequence 游标，规则见事件说明。                         |
+| 金额和时长 | CNY，priceFen 为整数分，禁止浮点；durationDays 表示 N×24 小时，不是日历月。套餐范围见 schema。                                                                                                   |
+| 错误       | 自有 API 返回 code/message/status；前端按 code 处理，不匹配中文文案。不得在 message 返回凭据、SQL、他人正文。                                                                                    |
+| 幂等       | 消息由发送者+clientRequestId、订单创建由购买者+clientRequestId 去重。同键不同内容 409。支付结果按订单去重。一般 POST 不承诺自动去重，结果未知时先查询；按钮 pending 时禁用。                     |
+| 权限       | permission/canX 字段只用于界面提示；服务端每次查询账号、资源归属及授权。未登录 401；受限及明确权限不足 403；他人会话/订单/举报与不存在对象统一 404。                                             |
 
-## 后续模块
+普通账号首次登录校区为空；编辑本人资料时必须选择一个校区；发帖校区始终必填。头像来自首次可信渠道资料，缺失时用内置图标，本期不提供头像上传。后续登录不覆盖本站昵称及校区。
 
-真实 QQ／微信登录、私聊、支付、VIP 和治理接口随各自 Issue 扩展。WebSocket 实现时在本目录新增事件契约，明确参与者鉴权、消息编号、客户端请求标识、确认、去重与重连补齐规则；框架阶段不发布可绕过鉴权的空 WebSocket 端点。
+## 错误码与前端处理
+
+| HTTP | code                                                                 | 处理                                                                               |
+| ---- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 400  | INVALID_REQUEST                                                      | 显示输入错误；不写入；包括长度、纯空白、未知字段、非法游标及枚举。                 |
+| 401  | UNAUTHENTICATED                                                      | 清除本地会话视图，回登录页；不自动重发写请求。                                     |
+| 403  | FORBIDDEN / ACCOUNT_RESTRICTED / VIP_REQUIRED                        | 分别表示权限或 CSRF 拒绝、本人受限、专属装扮要求有效 VIP；刷新状态，不显示为成功。 |
+| 404  | NOT_FOUND                                                            | 资源不存在或对当前用户不可见，不区分他人私有资源。                                 |
+| 409  | SELF_CHAT / CHAT_BLOCKED / TARGET_RESTRICTED                         | 不能自聊、任一方向拉黑、接收方受限；保留输入，不发送。                             |
+| 409  | IDEMPOTENCY_CONFLICT                                                 | 请求键复用但业务内容不同；拒绝覆盖原结果，用户新操作才换新键。                     |
+| 409  | COMMENTS_CLOSED / ORDER_NOT_PAYABLE                                  | 刷新帖子或订单；不能强行提交。                                                     |
+| 409  | REPORT_ALREADY_RESOLVED / BOARD_CODE_CONFLICT / LAST_ADMIN_PROTECTED | 刷新治理数据或修正请求；不改写已处理结果，不移除最后正常管理员。                   |
+| 429  | RATE_LIMITED                                                         | 按 Retry-After 秒数重试，不丢弃消息原请求标识。                                    |
+| 503  | PROVIDER_UNAVAILABLE / FEATURE_UNAVAILABLE                           | 第三方暂时失败／对应渠道或模式未启用；保留已有数据，重新发起登录或查询订单。       |
+| 500  | INTERNAL_ERROR                                                       | 提示失败或结果待确认；利用幂等键及查询恢复，不能直接当作未写入。                   |
+
+原框架还会返回 REQUEST_REJECTED（例如 requireActive），本轮保持兼容；实现账号公共能力时迁移为上表的明确业务码并更新框架测试。所有新业务操作要求通用 500 错误处理；原有 6 条契约保留其兼容定义。
+
+OAuth 回调固定跳转错误码为 AUTH_CANCELLED、AUTH_CONTEXT_INVALID、AUTH_CODE_INVALID、ACCOUNT_RESTRICTED、PROVIDER_UNAVAILABLE、FEATURE_UNAVAILABLE、LOGIN_FAILED。登录页给出可读提示；不得转发平台 error_description 原文。支付通知应答不采用本表，按 OpenAPI 中的渠道定义执行。
+
+## 示例
+
+GET /posts?page=1&size=20&boardId=1&campus=JIADING&keyword=组队；三个筛选条件取交集。客户端不拼接 SQL。
+
+```json
+{
+  "clientRequestId": "3698d026-6a50-4e5e-9293-cbaf124a5c42",
+  "body": "一起讨论课程设计吗？"
+}
+```
+
+这是 sendMessage 的请求体，conversationId 来自 URL，senderId 来自会话。超时重试保留相同请求体；服务端持久化后才以 Message 响应确认。
+
+## 变更规则
+
+先在 Issue 记录受影响 US、operationId 和协作者，再同步改契约、类型、实现与测试；不要在 Java DTO、前端和文档中分别发明字段。新增必填字段、枚举或权限变化必须让调用者参与评审。本契约的接口选择、长度和状态是开发设计决定；改变 SRS 验收语义时另走需求变更，不能只改契约。
+
+本次文档与契约由 OpenAI Codex 辅助编写，PR 人工评审和实际实现测试各自留证。设计版本不等同软件 Release。

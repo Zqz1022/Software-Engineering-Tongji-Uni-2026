@@ -1,0 +1,110 @@
+# 业务数据与一致性设计
+
+版本 1.0，2026-11-30。对应 [SRS 1.0](../requirements/software-requirements-specification.md) 与 [OpenAPI](../../contracts/openapi.yaml)。本文定义将由功能 PR 实现的逻辑表结构；当前运行库仍只有 V1/V2 的 Spring Session、app_user、forum_board。此分支不执行迁移、不写入业务数据。
+
+## 1. 类型与迁移规则
+
+- MySQL 8.4、InnoDB、utf8mb4；业务整数 ID 为 BIGINT 自增并限制在 JSON 安全整数内，关联 ID 同类型；订单号用 CHAR(32)，请求 UUID 用 CHAR(36)。对 UUID、state hash、渠道身份和渠道交易号使用 ASCII/binary 精确比较，不能用不区分大小写的昵称排序规则定位身份。
+- 下文 id 均为主键；外键不级联删除业务证据和交易，使用 RESTRICT。删除帖子/评论只改可见状态。时间 DATETIME(3) UTC，现有表时间列保持兼容，由序列化层统一毫秒；应用连接时区 UTC。
+- 字段未注明可空即 NOT NULL。TEXT 的码点上限由 Bean Validation/服务校验，不能靠 SQL 字节长度代替；金额 BIGINT 分、时长 INT 日，均为正值。CHECK 约束状态枚举及数值范围，唯一约束处理并发。
+- 脚本名使用 V{下一个版本}__模块_含义.sql；迁移号合并前由组长协调。新表及新字段随对应功能实施，不提前创建全套空表；每次验证空库与 V1/V2 升级两条路径。既有迁移不覆写。
+
+## 2. 账号与身份（张启政）
+
+| 表 | 字段与类型 | 约束与索引 |
+| --- | --- | --- |
+| app_user（已有） | id；display_name VARCHAR(80)；status ACTIVE/RESTRICTED；created_at；新增 avatar_url VARCHAR(2048) 可空、campus VARCHAR(16) 可空、administrator BOOLEAN 默认 false、updated_at | API 昵称 2—40 码点；不要求昵称唯一；校区 CHECK 为四个代码或 null；id 不复用 |
+| external_identity | id；user_id FK app_user；provider QQ/WECHAT；app_id VARCHAR(128)；subject VARCHAR(255)；created_at | UNIQUE(provider,app_id,subject)；UNIQUE(user_id)（本期无渠道绑定）；无 password/access_token 列 |
+| oauth_context | state_hash CHAR(64)；session_hash CHAR(64)；provider；app_id；return_to VARCHAR(200)；expires_at；consumed_at 可空 | state_hash 主键；每次发起撤销该浏览器旧上下文；state 为 32 字节 CSPRNG，以 base64url 发送，仅存 SHA-256；过期记录定期清理 |
+| user_board_role | user_id FK；board_id FK forum_board；created_at | 联合主键(user_id,board_id)；管理员 flag 独立于板块授权；VIP 不存入此表 |
+| administration_guard | id TINYINT，固定 1 | 管理员授予、移除、限制事务先锁此行，再核对至少一个 ACTIVE 管理员 |
+
+首次授权：state 在短事务内原子标记已消费后，再调用外部平台；失败必须重新发起，不能复用 state。外部调用不持有数据库锁。得到可信 subject 后，在一个建号事务中插入 app_user + external_identity；唯一冲突回滚整个候选事务（不能遗留孤儿用户），在新事务读既有映射并检查账号状态。不同浏览器合法授权并发只产生一个账号。
+
+已有映射不刷新本站昵称/校区/角色。首次昵称采用可用渠道昵称，trim 后长度不合法则使用“校园用户”+本地 ID；头像只允许可信 HTTPS URL 或 null，前端加载失败回默认图标。平台 token 仅用于本次服务端身份请求，不写业务表、日志或 Cookie。
+
+建号事务提交且账号正常后，通过统一 SessionLoginService 建立会话，轮换 session ID、清除旧 CSRF 并保存 SecurityContext。如果会话保存失败，账号可以已存在，但不得向浏览器报告登录成功；重新登录复用映射。
+
+管理员初始化采用部署任务中的一次性运维命令：仅当不存在正常管理员时将已通过真实渠道创建的指定账号授予管理员，在事务中锁 administration_guard 并写审计；不提供公开 bootstrap API、不在正式迁移中硬编码成员 ID。该命令由治理功能 PR 实现并记录执行人。开发角色数据仅放 dev/test。
+
+## 3. 论坛（刘笑云）
+
+| 表 | 字段与类型 | 约束与索引 |
+| --- | --- | --- |
+| forum_board（已有） | id、code、name、description、sort_order、enabled | code 唯一且创建后不可改；停用不物理删除，也不移除授权 |
+| forum_post | id；author_id FK app_user；board_id FK；campus VARCHAR(16)；title VARCHAR(120)；body TEXT；visibility VISIBLE/HIDDEN/DELETED；comments_enabled BOOLEAN 默认 true；created_at、updated_at | 索引(board_id,visibility,created_at,id)、(campus,visibility,created_at,id)、author_id；校区必填且为四枚举 |
+| forum_comment | id；post_id FK；author_id FK；body TEXT；visibility VISIBLE/HIDDEN/DELETED；created_at、updated_at | 索引(post_id,visibility,created_at,id)、author_id；正文 1—2000 码点 |
+
+列表、搜索、详情、评论接口统一判断板块 enabled 和父帖 visibility。搜索先用 MySQL 字面 LIKE，并转义 %、_ 和转义字符；SRS 未要求搜索集群。按 API 指定排序并以 ID 作为同时间的次级排序。commentCount 仅统计可见评论，不含隐藏/删除。
+
+发帖持有当前作者和目标板块行锁；评论持有作者及父帖锁，在事务中检查可见性、comments_enabled，和删除/关闭评论串行。作者编辑需同时核验原板块和目标板块；跨板块移动后，以新的板块权限治理；同事务同步发布 PostMoved 领域事件（不使用 AFTER_COMMIT），由 moderation 更新该帖及评论的已有举报 board_id。监听器写入失败则整次移动回滚；forum 不直接写治理表。举报创建与移动都先锁板块和父帖，再写报告，避免范围丢失更新。删除/隐藏提交后，普通列表、搜索、详情均不可访问；举报证据已另行快照，内容删除不抹掉证据。
+
+## 4. 私聊（周禹佟）
+
+| 表 | 字段与类型 | 约束与索引 |
+| --- | --- | --- |
+| chat_conversation | id；user_low_id、user_high_id FK app_user；last_sequence BIGINT 默认 0；created_at | CHECK low < high；UNIQUE(low,high)，禁止自聊；两侧用户索引用于会话列表 |
+| chat_message | id；conversation_id FK；sequence BIGINT；sender_id FK；client_request_id CHAR(36)；body TEXT；created_at | UNIQUE(conversation_id,sequence)、UNIQUE(sender_id,client_request_id)；正文 1—2000 码点；消息不可编辑/删除 |
+| chat_read_position | conversation_id FK、user_id FK；read_up_to_sequence BIGINT 默认 0 | 联合主键；user 必须是该会话参与者（服务校验）；已读位置只能单调推进 |
+| chat_block | owner_id FK、target_id FK；created_at | 联合主键(owner_id,target_id)，CHECK owner != target；记录单向拉黑，发送检查双向存在性 |
+| chat_socket_ticket | ticket_hash CHAR(64) 主键；user_id FK；session_hash CHAR(64)；expires_at、consumed_at 可空 | 单次票据 30 秒；存 hash；消费后或过期清理，不存查询参数明文 |
+| chat_outbox | id CHAR(36)；recipient_id FK；conversation_id FK；event_type；message_id FK 可空；payload JSON；created_at；delivered_at 可空 | id 即 eventId；消息/已读/状态事件和业务事务一起入库；索引(delivered_at,created_at) |
+
+发送事务通过 AccountPolicy.lockUsers 按 ID 升序锁双方用户，读取最新状态和两向拉黑；再锁 conversation。已存在 sender+clientRequestId 时比较 conversation 和原始 body；不相同返回冲突，相同返回原消息（仍先检查当前发送权限）。首次发送递增 last_sequence，插入消息以及发给双方的 outbox 事件，同一事务提交。HTTP 200 只能发生在提交之后；WebSocket 投递失败不回滚消息。
+
+sequence 为会话内连续提交顺序：同一会话行锁保证 n+1 不先于 n 提交。不要用全库自增 message.id 做重连游标，否则并发未提交记录可能漏读。最后消息用最大 sequence，未读数为 sender != 当前用户且 sequence > read_up_to_sequence 的数量；发送者自己的消息不增加其未读。
+
+拉黑/解除也先锁双方用户，因此与发送存在明确先后顺序；拉黑提交前已经提交的消息仍属于合法历史，之后的发送拒绝。创建会话同样锁双方，唯一冲突返回既有会话。已读事务锁自己的位置行，用 max 更新；越过 last_sequence 或不属于该会话的位置拒绝。
+
+outbox 由单应用工作器每 200ms 轮询，事务提交后推送；投递前再次核验目标账号、会话和参与关系。不承诺恰好一次传输；进程在发出后、标记前崩溃会重发，客户端去重。离线无连接可标记已处理，历史是持久恢复来源；已处理事件保留 24h 后清理，消息不随 outbox 清理。此为单实例增量方案，多实例推送必须先另做路由设计，不能直接扩容假定内存连接共享。
+
+## 5. 会员与支付（李灏文）
+
+| 表 | 字段与类型 | 约束与索引 |
+| --- | --- | --- |
+| membership_plan | id；name VARCHAR(60)；price_fen BIGINT；currency CHAR(3) 固定 CNY；duration_days INT；enabled BOOLEAN；created_at、updated_at | 金额 1…100000000 分；天数 1…3650；只能下架，历史引用不删除 |
+| membership_order | id CHAR(32)；buyer_id FK；client_request_id；plan_id FK；plan_name、price_fen、currency、duration_days 快照；channel；payment_status PENDING/SUCCEEDED/CLOSED；grant_status NOT_GRANTED/GRANTED；provider_request_started BOOLEAN 默认 false；created_at、expires_at、paid_at 可空、granted_at 可空、granted_until 可空 | UNIQUE(buyer_id,client_request_id)；索引(buyer_id,created_at,id)、(payment_status,expires_at)；快照创建后不可改 |
+| payment_transaction | id；order_id FK；channel、merchant_id、app_id、provider_trade_id；amount_fen、currency、paid_at、verified_at | UNIQUE(order_id)、UNIQUE(channel,merchant_id,provider_trade_id)；只存核验后成功交易；不记录密钥及原始敏感通知 |
+| membership_entitlement | user_id FK 主键；expires_at 可空；selected_decoration_code FK 可空；updated_at | 可随开户创建，或在用户锁下原子初始化；会员有效性每次依 Clock 计算 |
+| membership_grant | order_id FK 主键；user_id FK；duration_days；granted_at；previous_expires_at 可空；new_expires_at | 单订单只能有一条；记录实际发放时钟与最终期限 |
+| membership_decoration | code VARCHAR(40) 主键；name VARCHAR(60)；preview_path VARCHAR(200)；vip_only BOOLEAN | 平台内置静态资源目录，客户端仅选 code；当前目录皆 VIP 专属 |
+
+下单锁定购买者与套餐，校验 enabled/channel，形成快照，expires_at=创建时刻+30min；同键重试优先读取原快照，不因后来套餐改价变成新订单。金额通过精确十进制转为支付宝元字符串，微信以整数分传递；禁止 double。
+
+调用下单/支付入口之前，短事务把 provider_request_started=true，再调用外部平台；进程崩溃也只能按原商户订单查单/重试，不能把不确定结果本地关闭。未曾调用平台的订单可本地关闭，已开始调用的必须可信查单/关单核对。平台调用不持有本地长事务。
+
+通知和主动查单统一调用 PaymentResultService.applyVerifiedResult(VerifiedPayment)。VerifiedPayment=(channel,merchantId,appId,orderId,providerTradeId,amountFen,currency,status,paidAt)，只能由校验后的服务端适配器构造。发放事务锁购买者用户行、entitlement，再锁 order；核对全部快照和渠道字段后写交易、grant、订单 SUCCEEDED/GRANTED、expires_at 一起提交。newExpiry=max(旧到期,此次 Clock.now)+durationDays×24h。相同订单重复读取原结果，不同订单因同用户锁串行累加。
+
+支付成功与发放在本地采用单事务，因此本地正常结果为 PENDING/NOT_GRANTED、CLOSED/NOT_GRANTED、SUCCEEDED/GRANTED；不持久化 SUCCEEDED/NOT_GRANTED 的半完成结果。平台已支付但本地事务失败时，本地仍是旧状态，页面提示待核对，重试通知/查单恢复。grantedUntil 是此订单当时发放后的期限，/membership/me 返回最新总期限，二者不要混用。
+
+可信成功是最高优先事实：包括本地 CLOSED 后迟到的可信成功也进入统一发放并记录恢复原因；已 SUCCEEDED 不能被后到未支付/关闭状态回退。用户关闭窗口本身不改变状态。取消或超时通过关闭流程核对；调度器每 60 秒处理超时 PENDING 订单，并查单补偿。外部失败保持原数据，下轮重试。
+
+会员到期以读取时判定，无需依赖定时任务先改角色。到期时 goldName=false、实际 decorationCode=null；保存的选项可保留，续费恢复该有效目录中的选择。未设置会员记录等同普通权益，不影响管理授权。
+
+## 6. 治理与审计（张启政，调用各模块）
+
+| 表 | 字段与类型 | 约束与索引 |
+| --- | --- | --- |
+| moderation_report | id；reporter_id FK；target_type POST/COMMENT/MESSAGE；target_id；target_author_id FK；board_id FK 可空；reason VARCHAR(1000)；status OPEN/RESOLVED/REJECTED；assigned_admin_id FK 可空；outcome 可空；resolution_reason 可空；resolved_by FK 可空；created_at、resolved_at 可空 | target 多态归属由模块校验，不建错误的跨表 FK；索引(reporter_id,created_at)、(board_id,status)、(assigned_admin_id,status) |
+| moderation_evidence | id；report_id FK；source_message_id FK 可空；snapshot JSON；created_at | 私聊一条所选消息一条证据，UNIQUE(report_id,source_message_id)；公开内容一份快照（服务保证）；证据包含必要作者、时间和正文，不扩展为全会话 |
+| audit_event | id；actor_id FK；action、target_type、target_id；reason VARCHAR(1000)；result 固定 SUCCEEDED；created_at | 追加写，索引(actor_id,created_at)、(target_type,target_id,created_at)；无公开修改/删除 API |
+
+公开举报按对应板块授权处理；私聊举报先由管理员分派给一个正常管理员，之后才开放所选证据。管理员队列只返回元数据，不返回可能包含私聊摘录的举报原因/处置理由；这些文本和所选消息一起经过 evidence 授权才提供。账号或授权变化后立即重新判定，不能以曾经分派为永久通行证。
+
+OPEN→RESOLVED（HIDE_CONTENT、RESTRICT_ACCOUNT、NO_ACTION）或 OPEN→REJECTED（DISMISS），都要理由。相同 action+reason 的重复处置返回原结果；不同处理尝试返回 REPORT_ALREADY_RESOLVED。公开对象可隐藏；私聊消息保持历史不删除，只可限制由证据确定的发送者。限制账号复用最后管理员保护，不能另开绕过接口。
+
+处置业务效果、report 结束状态和 audit 必须同事务；任何一步失败全部回滚。读取私聊证据同样记录脱敏审计（action=VIEW_REPORT_EVIDENCE、reason=处理已分派举报），无须记录正文。拒绝尝试写安全日志（用户/操作/对象摘要/原因），不伪装为成功 audit_event。
+
+## 7. 锁顺序与跨模块事务
+
+统一顺序：administration_guard（仅角色或限制变更）→ 涉及的 app_user 按 ID 升序 → entitlement → order → forum_board 按 ID → forum_post → forum_comment → chat_conversation → read_position → report → 审计/outbox 插入。不涉及的节点跳过。治理可先无锁读取目标 ID 以确定锁集，获取锁后重新验证对象归属、权限和状态。报告处理在开始时就知道是否需要 administration_guard，不要锁 report 后反向获取用户锁。
+
+AccountPolicy 提供 lockUsers(Set<Long> ids): Map<Long,UserBasic>（必须在事务中调用），按升序锁 app_user 并返回最新状态，由调用方按操作决定是否允许受限目标；不让其他模块直接操作用户 Mapper。单会话的发送/拉黑在用户锁下串行；公开读不需要锁，最终写均重查。
+
+死锁或瞬时失败回滚后有限重试（最多 3 次），幂等键保留；耗尽返回 500，不把失败伪装成成功。外部网络调用在数据库事务外，只有已核验的结果进入写事务。
+
+## 8. 联调数据
+
+dev/test 的普通身份沿用 1001—1004，不把开发身份当组员账号。后续各模块按验收清单准备普通用户 A/B/C、有效/过期 VIP、板块 X/Y 版主、两个管理员和受限账号；用独立测试库/fixture 构建，不往 prod 迁移插入演示身份。mock subject 使用明确 test 命名空间，不能与真实 QQ/微信应用标识混用。
+
+本设计由 OpenAI Codex 辅助整理，具体迁移、索引执行计划及并发验证在对应实现 PR 提交，表格不作为运行证据。
