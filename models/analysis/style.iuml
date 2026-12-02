@@ -1,0 +1,11 @@
+skinparam defaultFontName "Noto Sans SC"
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam ArrowColor #355C7D
+skinparam classBackgroundColor #F4F8FC
+skinparam classBorderColor #355C7D
+skinparam stateBackgroundColor #F4F8FC
+skinparam stateBorderColor #355C7D
+skinparam sequenceParticipantBackgroundColor #F4F8FC
+skinparam sequenceParticipantBorderColor #355C7D
+skinparam packageStyle rectangle

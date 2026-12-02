@@ -1,0 +1,29 @@
+@startuml
+!include style.iuml
+title 状态图 · 登录上下文（UC-01、UC-19）
+
+state "等待授权回调" as Pending
+state "已占用，正在核验" as Verifying
+state "已完成，本站会话已建立" as Completed
+state "失败，本次授权结束" as Failed
+state "已取消" as Cancelled
+state "已过期" as Expired
+
+[*] --> Pending : 发起 QQ 或微信授权
+Pending --> Pending : 收到无效回调 [上下文不匹配] / 拒绝
+Pending --> Expired : 超过上下文有效期
+Pending --> Cancelled : 合法取消授权
+Pending --> Verifying : 收到回调 [state、浏览器、渠道、应用和期限匹配]\n/ 原子占用一次性上下文
+Verifying --> Completed : [平台身份可信、账号正常、会话建立成功]
+Verifying --> Failed : 核验失败、账号受限或保存失败
+Completed --> [*]
+Failed --> [*]
+Cancelled --> [*]
+Expired --> [*]
+
+note bottom of Verifying
+  已占用或终结的上下文拒绝再次兑换。
+  失败后重新发起授权；已有本站会话独立管理。
+  退出或过期只终止本站会话，账号与历史保留。
+end note
+@enduml

@@ -1,0 +1,20 @@
+@startuml
+!include style.iuml
+title 状态图 · 会话的拉黑限制（UC-10～UC-14、UC-18）
+
+state "无有效拉黑" as Clear
+state "单向拉黑" as One
+state "双向拉黑" as Both
+
+[*] --> Clear : 合法创建双方唯一会话
+Clear --> One : 一方拉黑
+One --> Both : 另一方也拉黑
+One --> Clear : 唯一发起方解除
+Both --> One : 一方解除自己发起的拉黑
+
+note bottom of Clear
+  发送时还需实时检查有效登录、双方账号状态及参与关系。
+  在单向或双向拉黑状态下拒绝双方新发送。
+  拉黑不删除会话或历史，历史访问按参与权限校验。
+end note
+@enduml
