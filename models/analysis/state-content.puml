@@ -1,0 +1,21 @@
+@startuml
+!include style.iuml
+title 状态图 · 公开内容可见性（UC-03～UC-09、UC-16、UC-17）
+
+state "公开可见" as Visible
+state "治理隐藏" as Hidden
+state "已删除" as Deleted
+
+[*] --> Visible : 合法发布帖子或发表评论并保存
+Visible --> Visible : 作者合法编辑帖子
+Visible --> Hidden : 有处置权限且提供理由 / 记录审计
+Visible --> Deleted : 正常账号的作者确认删除
+Hidden --> Deleted : 正常账号的作者确认删除
+Deleted --> Deleted : 作者重复删除 / 保持删除
+
+note bottom of Hidden
+  隐藏或删除时从普通列表、搜索和详情移除。
+  帖子不可见时不公开其评论；评论是否开放是独立条件。
+  保留处理举报及审计所需记录。
+end note
+@enduml

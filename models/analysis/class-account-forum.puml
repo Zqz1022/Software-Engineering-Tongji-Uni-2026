@@ -1,0 +1,60 @@
+@startuml
+!include style.iuml
+title 分析类图 · 登录、账号与论坛（UC-01～UC-09、UC-19）
+hide empty members
+left to right direction
+skinparam linetype polyline
+
+package "登录与账号" {
+  class "登录上下文" as LoginContext <<entity>> {
+    state、发起浏览器、渠道、应用标识
+    失效时间、使用状态
+  }
+  class "渠道身份" as ChannelIdentity <<entity>> {
+    渠道、应用标识、渠道用户标识
+  }
+  class "本站会话" as SiteSession <<entity>> {
+    会话标识、有效期
+  }
+  class "账号" as Account <<entity>> {
+    账号标识、正常／受限
+  }
+  class "个人资料" as Profile <<entity>> {
+    昵称、所在校区
+  }
+}
+
+package "公开论坛" {
+  abstract class "公开内容" as PublicContent <<entity>> {
+    内容标识、可见性、发布时间
+  }
+  class "帖子" as Post <<entity>> {
+    标题、正文、校区标签、评论是否开放
+  }
+  class "评论" as Comment <<entity>> {
+    正文
+  }
+  class "板块" as Board <<entity>> {
+    板块标识、名称
+  }
+}
+
+LoginContext ..> ChannelIdentity : 核验后取得
+ChannelIdentity "1..*" -- "1" Account : 定位
+Account "1" -- "0..*" SiteSession : 建立
+Account "1" *-- "1" Profile
+Account "1" -- "0..*" PublicContent : 创作
+PublicContent <|-- Post
+PublicContent <|-- Comment
+Board "1" -- "0..*" Post : 收录
+Post "1" -- "0..*" Comment : 评论
+
+note top of ChannelIdentity
+  渠道、应用标识、渠道用户标识共同唯一。
+  首次登录原子创建普通账号和身份映射。
+end note
+note bottom of Comment
+  普通详情只显示可见帖子的可见评论。
+  作者删除后保留举报及审计所需记录。
+end note
+@enduml

@@ -1,0 +1,42 @@
+@startuml
+!include style.iuml
+title 分析类图 · 一对一私聊（UC-10～UC-14、UC-18）
+hide empty members
+skinparam linetype polyline
+
+class "账号" as Account <<引用>>
+class "一对一会话" as Conversation <<entity>> {
+  会话标识
+}
+class "会话成员" as ConversationMember <<entity>> {
+  已确认读取位置
+}
+class "文本消息" as TextMessage <<entity>> {
+  消息编号、客户端请求标识
+  正文、服务端保存时间
+}
+class "拉黑关系" as BlockRelation <<entity>>
+class "发送尝试" as SendAttempt <<boundary>> {
+  客户端请求标识、原文、确认状态
+}
+
+Conversation "1" *-- "2" ConversationMember
+ConversationMember "0..*" -- "1" Account
+Conversation "1" -- "0..*" TextMessage : 保存
+ConversationMember "1" -- "0..*" TextMessage : 发送
+BlockRelation "0..*" --> "1" Account : 发起方
+BlockRelation "0..*" --> "1" Account : 被拉黑方
+SendAttempt ..> Conversation : 指定
+SendAttempt ..> TextMessage : 取得保存确认
+
+note top of Conversation
+  两名成员是不同账号，同一对账号仅有一个会话。
+  任一方向拉黑有效即禁止新发送。
+  历史仍按会话参与关系读取。
+end note
+note bottom of TextMessage
+  发送者与客户端请求标识共同唯一。
+  消息发送者属于该会话，接收者为另一成员。
+  已读位置仅向前推进，且必须属于当前会话。
+end note
+@enduml
