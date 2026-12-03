@@ -1,0 +1,20 @@
+@startuml
+!include style.iuml
+title 状态图 · 账号 VIP 权益（UC-23、UC-24、UC-26）
+
+state "尚未获得权益" as Absent
+state "VIP 有效" as Active
+state "VIP 已到期" as Expired
+
+[*] --> Absent : 初始普通账号
+Absent --> Active : 首次成功发放 / 从发放时刻累加时长
+Active --> Active : 另一订单成功发放 / 从现有到期时刻累加时长
+Active --> Expired : 服务端当前时刻达到或超过到期时刻
+Expired --> Active : 另一订单成功发放 / 从发放时刻累加时长
+
+note bottom of Expired
+  每次权益访问按服务端时间判定。
+  到期停用金色昵称和 VIP 装扮，普通交流及管理授权保留。
+  同一订单的重复结果不改变到期时刻。
+end note
+@enduml

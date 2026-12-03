@@ -1,0 +1,24 @@
+@startuml
+!include style.iuml
+title 状态图 · 充值订单支付与发放（UC-20～UC-26）
+
+state "待支付／等待核验结果" as Pending
+state "可信结果为未成功" as Unpaid
+state "支付成功且权益已发放" as Granted
+state "可信成功结果待一致保存" as Processing
+
+[*] --> Pending : 创建绑定买家和支付渠道的订单快照
+Pending --> Pending : 页面返回、结果不可信或渠道暂不可达
+Pending --> Unpaid : 可信取消、关闭或超时
+Pending --> Processing : 签名或查单可信且业务字段匹配 [支付成功]
+Unpaid --> Processing : 关闭与成功结果冲突 [主动查单确认成功]
+Processing --> Processing : 保存中断 / 通知重试或查单重新核验
+Processing --> Granted : 首次成功 / 一致保存交易、发放记录和新期限
+Granted --> Granted : 重复成功或迟到的未支付结果 / 保留已有结果
+
+note bottom of Processing
+  “待一致保存”表示处理过程或待恢复结果。
+  一致保存成功后才向用户报告权益生效。
+  未确认成功的结果不增加时长。
+end note
+@enduml

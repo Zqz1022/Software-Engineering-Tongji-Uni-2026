@@ -1,0 +1,17 @@
+@startuml
+!include style.iuml
+title 状态图 · 举报（UC-15～UC-17）
+
+state "待处理" as Pending
+state "已处理" as Resolved
+
+[*] --> Pending : 校验举报资格并保存对象、原因及选定证据
+Pending --> Pending : 管理员分派 / 更新受派人及审计
+Pending --> Resolved : 有处置权限且提供理由\n/ 一致记录举报结果、适用的内容处置和审计
+
+note bottom of Pending
+  授权板块内的公开举报可由版主处理。
+  私聊证据仅供获授权处理该举报的管理员查看。
+  分派是待处理举报的操作，受派人仍需通过权限检查。
+end note
+@enduml

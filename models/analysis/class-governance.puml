@@ -1,0 +1,43 @@
+@startuml
+!include style.iuml
+title 分析类图 · 举报与治理（UC-15～UC-17）
+hide empty members
+skinparam linetype polyline
+
+class "账号" as Account <<引用>>
+class "板块" as Board <<引用>>
+class "公开内容" as PublicContent <<引用>>
+class "文本消息" as TextMessage <<引用>>
+class "版主授权" as ModeratorGrant <<entity>>
+class "管理员授权" as AdminGrant <<entity>>
+class "举报" as Report <<entity>> {
+  举报编号、原因、状态
+}
+class "举报证据" as ReportEvidence <<entity>> {
+  举报人选定的最小必要证据
+}
+class "管理审计" as AuditRecord <<entity>> {
+  操作、对象、时间、理由、结果
+}
+
+Account "1" -- "0..*" Report : 提交
+Report "0..*" --> "0..1" PublicContent : 公开对象
+Report "0..*" --> "0..1" TextMessage : 私聊对象
+Report "1" *-- "1" ReportEvidence
+Report "0..*" --> "0..1" Account : 当前受派人
+Account "1" -- "0..*" ModeratorGrant
+ModeratorGrant "0..*" --> "1" Board : 授权范围
+Account "1" -- "0..1" AdminGrant
+AuditRecord "0..*" --> "1" Account : 操作人
+AuditRecord "0..*" --> "0..1" Report : 可关联
+
+note bottom of Report
+  每条举报恰有一个对象：公开内容或文本消息。
+  私聊对象必须是举报人本人收到的消息。
+  版主仅处理授权板块的公开举报。
+end note
+note bottom of ReportEvidence
+  私聊证据仅向获授权处理该举报的管理员开放。
+  证据访问范围限于选定消息。
+end note
+@enduml

@@ -14,3 +14,4 @@ test-results/
 *.log
 .cache/
 CLAUDE.md
+AGENTS.md

@@ -1,0 +1,29 @@
+@startuml
+!include style.iuml
+title 状态图 · 发送端的发送尝试（UC-12、UC-18）
+
+state "待发送" as Ready
+state "等待保存确认" as Pending
+state "结果未确认" as Unknown
+state "保存失败，可重试" as Retryable
+state "本次请求被拒绝" as Rejected
+state "已确认保存" as Confirmed
+
+[*] --> Ready : 生成请求标识并绑定会话和原文
+Ready --> Pending : 提交发送请求
+Pending --> Confirmed : 收到新保存或已有消息的确认
+Pending --> Unknown : 确认超时或断线
+Pending --> Retryable : 服务端报告保存失败
+Pending --> Rejected : 权限、正文或请求标识冲突
+Unknown --> Pending : 网络恢复后用原标识及原文重试
+Retryable --> Pending : 用原标识及原文重试
+Confirmed --> [*]
+Rejected --> [*]
+
+note bottom of Unknown
+  等待确认期间服务端可能已经保存。
+  重试重新校验发送权限；权限撤销时，
+  可按 UC-11 的参与权限查看可见历史。
+  接收者离线不影响确认保存。
+end note
+@enduml
