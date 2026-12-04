@@ -1,6 +1,6 @@
 # 开发与协作指南
 
-技术与流程依据：[项目框架与协作开发约定](project-bootstrap-and-collaboration.md)。当前框架在 `chore/project-bootstrap` 上推进，需求材料使用独立 PR。
+技术与流程依据：[项目框架与协作开发约定](project-bootstrap-and-collaboration.md)。框架已通过 PR #40 合入 main。开发契约以待合入的 SRS 1.0 分支为基础，集成顺序见[四人实施与联调约定](implementation-contracts.md)。
 
 ## 1. 环境与首次启动
 
@@ -50,7 +50,7 @@ nvm 为不同 Node 版本分别维护全局工具。在一个 Node 版本中安�
 本轮人员与故事分配见[用户故事分工与验收安排](user-story-assignment.md)，包含全部 28 条故事的负责人、建议 Milestone 和验收要点；组长手动维护远端 Issue。
 
 1. 在 Issue 中确定 US／工程任务、主要负责人、验收条件、依赖和 Milestone。姓名分配在 Issue 中记录。
-2. 框架 PR 合入后，从最新 main 创建短期任务分支；框架合入前需要联调时，可使用当前分支查看或运行，避免把独立需求 PR 的内容带入框架提交。
+2. 所需契约合入后从最新 main 创建短期任务分支；当前契约分支依赖 SRS 发布分支，按实施约定记录 PR 基线及同步顺序。
 3. 在对应业务模块添加页面、接口、测试与迁移。修改共享契约、登录规则或公共目录前，在 Issue／PR 中说明影响。
 4. 先用 OpenAPI 约定接口，执行类型生成；前端可围绕接口开发，后端用验收场景验证行为。
 5. 本地检查通过后提交 PR，附验证证据和 AI 使用说明。部分工作用 Refs，完整交付才用 Closes。
@@ -64,6 +64,8 @@ nvm 为不同 Node 版本分别维护全局工具。在一个 Node 版本中安�
 | VIP 与支付（李灏文） | src/modules/membership | membership；支付适配、幂等发放、到期与展示 |
 
 Spring Boot、MyBatis、Flyway 等库的具体版本固定在 pom 和父 BOM 中；前端依赖与 pnpm 锁文件一起提交。禁止额外提交 package-lock.json 或 yarn.lock。修改依赖使用 pnpm，不手工编辑锁文件。
+
+业务开发入口：[HTTP 与故事覆盖](../../contracts/story-coverage.md)、[数据设计](data-design.md)、[外部接入](external-integrations.md)、[验收清单](acceptance-matrix.md)。先阅读自己模块及依赖服务；契约中的 planned 端点不能当作已可调用接口。
 
 ## 4. 接口与数据开发
 

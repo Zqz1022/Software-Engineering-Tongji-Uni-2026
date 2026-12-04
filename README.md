@@ -21,9 +21,9 @@
 
 ## 项目文档
 
-- [第一次课后至第二次课前的阶段调研报告](docs/design/tongji-campus-forum-research-plan.md)，现为 1.3 版，包含项目章程、四类业务角色、QQ／微信登录、VIP 充值、用户故事摘要与清单索引、技术风险和工程过程。
+- [第一次课后至第二次课前的阶段调研报告](docs/design/tongji-campus-forum-research-plan.md)，包含竞品资料、功能比较、四类业务角色和增量建议；历史需求来源编号见[登记表](docs/requirements/source-register.md)。
 - [选题 Issue #1](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/1)。
-- [用户故事清单 1.0](docs/requirements/user-stories.md)，按业务分组维护 US-01 至 US-28，包含 26 条功能故事、2 条非功能故事及 Given / When / Then 验收标准。
+- [用户故事清单 1.1](docs/requirements/user-stories.md)，按业务分组维护 US-01 至 US-28，包含 26 条功能故事、2 条非功能故事及 Given / When / Then 验收标准。
 - [软件需求规格说明书（SRS）1.0](docs/requirements/software-requirements-specification.md)，包含 26 项功能需求、3 项非功能需求、8 项约束条件及验收标准。
 - [用例与场景说明](docs/requirements/use-cases-and-scenarios.md)，包含完整用例目录，以及第三方登录、私聊消息、VIP 充值细化场景。
 - [需求模型索引与图源](models/requirements/README.md)，提供用例图及 3 张活动图的 PlantUML 源文件和 SVG 预览。
@@ -34,6 +34,8 @@
 
 - [项目框架与协作开发约定](docs/development/project-bootstrap-and-collaboration.md)：记录 Vue 3／Spring Boot／MySQL 技术栈、工程目录、业务模块、Issue 与 PR 流程、CI、框架验收标准和三个增量安排。
 - [用户故事分工与验收安排](docs/development/user-story-assignment.md)：28 条故事的四人分配、逐条验收要点、跨组接口和手动建立 Issue 的步骤。
+
+开发前请阅读[四人实施与联调约定](docs/development/implementation-contracts.md)，其中关联完整的[故事与接口覆盖](contracts/story-coverage.md)、[数据设计](docs/development/data-design.md)、[私聊事件](contracts/chat-events.md)、[外部接入配置](docs/development/external-integrations.md)和[验收清单](docs/development/acceptance-matrix.md)。新增业务接口已定义为 planned，当前框架能力见下文。
 
 ## 本地开发
 

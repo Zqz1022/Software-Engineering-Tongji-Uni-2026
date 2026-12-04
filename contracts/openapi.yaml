@@ -1,21 +1,27 @@
+---
 openapi: 3.0.3
 info:
   title: 同济校园论坛 API
-  version: 0.0.1
-  description: 框架阶段的会话与板块接口。开发登录仅在 dev/test 环境启用。
+  version: 0.1.0-design
+  description: SRS 1.0 的开发契约。x-implementation=planned 表示尚未实现；implemented 仅标记原框架接口，不表示故事验收通过。业务规则、错误码与实施顺序见 contracts/README.md 及 docs/development/implementation-contracts.md。
 servers:
-  - url: /api/v1
+  - url: "/api/v1"
 security:
   - sessionCookie: []
 tags:
   - name: Auth
+  - name: User
   - name: Forum
+  - name: Chat
+  - name: Membership
+  - name: Moderation
   - name: Development
 paths:
-  /auth/options:
+  "/auth/options":
     get:
       operationId: getLoginOptions
-      tags: [Auth]
+      tags:
+        - Auth
       summary: 获取当前环境的登录能力
       security: []
       responses:
@@ -24,11 +30,17 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/LoginOptions"
-  /auth/csrf:
+                "$ref": "#/components/schemas/LoginOptions"
+      x-implementation: implemented
+      x-user-stories:
+        - US-01
+        - US-21
+      x-access: public
+  "/auth/csrf":
     get:
       operationId: getCsrfToken
-      tags: [Auth]
+      tags:
+        - Auth
       summary: 获取绑定当前会话的 CSRF token
       description: 浏览器保存响应中的 SESSION Cookie，并在写请求中回传 Cookie 和指定的 CSRF 请求头。
       security: []
@@ -38,11 +50,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Csrf"
-  /auth/me:
+                "$ref": "#/components/schemas/Csrf"
+      x-implementation: implemented
+      x-user-stories:
+        - US-19
+      x-access: public
+  "/auth/me":
     get:
       operationId: getCurrentUser
-      tags: [Auth]
+      tags:
+        - Auth
       summary: 获取当前普通账号资料
       responses:
         "200":
@@ -50,32 +67,44 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/User"
+                "$ref": "#/components/schemas/User"
         "401":
-          $ref: "#/components/responses/Unauthenticated"
+          "$ref": "#/components/responses/Unauthenticated"
         "403":
-          $ref: "#/components/responses/Forbidden"
-  /auth/logout:
+          "$ref": "#/components/responses/Forbidden"
+      x-implementation: implemented
+      x-user-stories:
+        - US-01
+        - US-21
+      x-access: active-session-and-resource-authorization
+  "/auth/logout":
     post:
       operationId: logout
-      tags: [Auth]
+      tags:
+        - Auth
       summary: 注销当前会话
       parameters:
-        - $ref: "#/components/parameters/CsrfHeader"
+        - "$ref": "#/components/parameters/CsrfHeader"
       responses:
         "204":
           description: 当前会话已失效
         "403":
-          $ref: "#/components/responses/Forbidden"
-  /dev/session:
+          "$ref": "#/components/responses/Forbidden"
+      x-implementation: implemented
+      x-user-stories:
+        - US-01
+        - US-21
+      x-access: active-session-and-resource-authorization
+  "/dev/session":
     post:
       operationId: createDevelopmentSession
-      tags: [Development]
+      tags:
+        - Development
       summary: 使用固定开发身份建立普通用户会话
       description: 仅 dev/test 环境可用；prod 不注册该接口。不能选择管理角色或自定义账号。
       security: []
       parameters:
-        - $ref: "#/components/parameters/CsrfHeader"
+        - "$ref": "#/components/parameters/CsrfHeader"
       requestBody:
         required: true
         content:
@@ -83,7 +112,8 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [userId]
+              required:
+                - userId
               properties:
                 userId:
                   type: integer
@@ -96,25 +126,29 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/User"
+                "$ref": "#/components/schemas/User"
         "400":
           description: 开发身份不合法
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiError"
+                "$ref": "#/components/schemas/ApiError"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          "$ref": "#/components/responses/Forbidden"
         "404":
           description: 当前环境未启用开发登录
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiError"
-  /boards:
+                "$ref": "#/components/schemas/ApiError"
+      x-implementation: implemented
+      x-user-stories: []
+      x-access: public
+  "/boards":
     get:
       operationId: listBoards
-      tags: [Forum]
+      tags:
+        - Forum
       summary: 读取已启用的校园板块
       description: 要求有效会话和正常账号状态，按 sort_order 与 id 排序。框架只提供板块列表，不代表帖子故事已完成。
       responses:
@@ -123,11 +157,2418 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/BoardList"
+                "$ref": "#/components/schemas/BoardList"
         "401":
-          $ref: "#/components/responses/Unauthenticated"
+          "$ref": "#/components/responses/Unauthenticated"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          "$ref": "#/components/responses/Forbidden"
+      x-implementation: implemented
+      x-user-stories:
+        - US-03
+      x-access: active-session-and-resource-authorization
+  "/auth/providers":
+    get:
+      operationId: listLoginProviders
+      tags:
+        - Auth
+      summary: 查询真实登录渠道可用性
+      description: 固定返回 QQ、WECHAT 各一项；只有配置已启用且可用才 enabled=true；不暴露密钥。开发登录能力仍从 /auth/options 读取。
+      x-implementation: planned
+      x-user-stories:
+        - US-01
+        - US-21
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/LoginProviders"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+      security: []
+      x-access: public
+  "/auth/{provider}/start":
+    post:
+      operationId: startSocialLogin
+      tags:
+        - Auth
+      summary: 发起第三方授权登录
+      description: 先取得 CSRF token，绑定匿名会话。生成 256-bit 一次性 state，有效 5 分钟；同一浏览器新发起使旧上下文失效。前端使用顶层 location.assign(authorizationUrl)，不使用 fetch 跟随跨站授权。returnTo 默认 /，仅允许列出的站内路径。
+      x-implementation: planned
+      x-user-stories:
+        - US-01
+        - US-21
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/LoginRedirect"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "429":
+          "$ref": "#/components/responses/TooManyRequests"
+        "503":
+          "$ref": "#/components/responses/Unavailable"
+      security: []
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            "$ref": "#/components/schemas/LoginProvider"
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/LoginStart"
+      x-access: public
+  "/auth/{provider}/callback":
+    get:
+      operationId: completeSocialLogin
+      tags:
+        - Auth
+      summary: 处理登录平台回调
+      description: 浏览器顶层 GET。成功或平台拒绝均返回 303；检查绑定浏览器、渠道、应用、有效期和一次性 state 后，由服务端换取可信身份。失败统一跳转本站 /login?error=固定代码；忽略未经验证的 returnTo，不将平台原文、code 或 token 放入跳转。成功轮换 SESSION 和 CSRF，跳往已保存的 returnTo。
+      x-implementation: planned
+      x-user-stories:
+        - US-01
+        - US-21
+      responses:
+        "303":
+          description: 成功返回保存的站内路径；失败返回 /login?error=AUTH_CANCELLED|AUTH_CONTEXT_INVALID|AUTH_CODE_INVALID|ACCOUNT_RESTRICTED|PROVIDER_UNAVAILABLE|FEATURE_UNAVAILABLE|LOGIN_FAILED。
+          headers:
+            Location:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 300
+            Set-Cookie:
+              schema:
+                type: string
+              description: 成功时轮换 HttpOnly SESSION；生产 Secure、SameSite=Lax。
+        "500":
+          "$ref": "#/components/responses/InternalError"
+      security: []
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 4096
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+        - name: error
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+        - name: error_description
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 0
+            maxLength: 1000
+        - name: provider
+          in: path
+          required: true
+          schema:
+            "$ref": "#/components/schemas/LoginProvider"
+      x-access: public
+  "/auth/permissions":
+    get:
+      operationId: getPermissions
+      tags:
+        - Auth
+      summary: 读取本人实时管理授权
+      description: 账号正常；VIP 不作为管理角色返回。模块必须再次在服务端判定授权，不信任缓存或客户端。
+      x-implementation: planned
+      x-user-stories:
+        - US-17
+        - US-19
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PermissionSet"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+      x-access: active-session-and-resource-authorization
+  "/users/me/profile":
+    get:
+      operationId: getMyProfile
+      tags:
+        - User
+      summary: 读取本人资料及展示权益
+      description: 读取本人资料及展示权益
+      x-implementation: planned
+      x-user-stories:
+        - US-02
+        - US-25
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PublicUser"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+      x-access: active-session-and-resource-authorization
+    patch:
+      operationId: updateMyProfile
+      tags:
+        - User
+      summary: 更新本人昵称与校区
+      description: 昵称 trim 后 2—40 码点；校区必须在枚举内。未知字段拒绝，不能修改头像来源、身份映射、账号状态、会员或角色。两字段一并提交。
+      x-implementation: planned
+      x-user-stories:
+        - US-02
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PublicUser"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+      parameters:
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ProfileUpdate"
+      x-access: active-session-and-resource-authorization
+  "/users/{userId}/profile":
+    get:
+      operationId: getPublicProfile
+      tags:
+        - User
+      summary: 查看用户公开主页
+      description: 必须登录。只返回公开资料及有效展示权益，不返回第三方标识、会话、管理范围或订单。受限目标保留公开作者身份，私聊入口由 chat 判定。
+      x-implementation: planned
+      x-user-stories:
+        - US-02
+        - US-25
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PublicUser"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+      x-access: active-session-and-resource-authorization
+  "/campuses":
+    get:
+      operationId: listCampuses
+      tags:
+        - Forum
+      summary: 读取四个校区枚举
+      description: 固定顺序：SIPING 四平路、JIADING 嘉定、HUXI 沪西、HUBEI 沪北。
+      x-implementation: planned
+      x-user-stories:
+        - US-02
+        - US-04
+        - US-09
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CampusList"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+      x-access: active-session-and-resource-authorization
+  "/posts":
+    get:
+      operationId: listPosts
+      tags:
+        - Forum
+      summary: 浏览、搜索及筛选可见帖子
+      description: 按 createdAt DESC,id DESC。keyword trim 后非空，按标题或正文的字面子串匹配，转义 SQL %/_；与板块、校区条件取交集。排除隐藏/删除帖子及停用板块。指定不存在或停用板块返回 404，合法空结果 items=[]。
+      x-implementation: planned
+      x-user-stories:
+        - US-03
+        - US-09
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PostPage"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+            default: 1
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: boardId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+        - name: campus
+          in: query
+          required: false
+          schema:
+            "$ref": "#/components/schemas/Campus"
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+      x-access: active-session-and-resource-authorization
+    post:
+      operationId: createPost
+      tags:
+        - Forum
+      summary: 发布帖子
+      description: 作者来自会话。trim 校验标题正文非空，正文纯文本；成功生成一帖并可从列表/详情读取。重复点击由客户端禁止并行；结果未知时先查询，不自动重复 POST。
+      x-implementation: planned
+      x-user-stories:
+        - US-04
+      responses:
+        "201":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Post"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+      parameters:
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/PostInput"
+      x-access: active-session-and-resource-authorization
+  "/posts/{postId}":
+    get:
+      operationId: getPost
+      tags:
+        - Forum
+      summary: 读取帖子详情
+      description: 隐藏/删除、停用板块及不存在均 404。评论从 comments 接口分页获取；权限字段只供 UI，写入时重新验证。
+      x-implementation: planned
+      x-user-stories:
+        - US-05
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Post"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+      x-access: active-session-and-resource-authorization
+    put:
+      operationId: updatePost
+      tags:
+        - Forum
+      summary: 编辑本人帖子
+      description: 校验原作者且原帖可见，目标板块有效；作者/创建时间不可修改。并发编辑采用最后成功保存者的内容。 移动板块和关联公开举报范围更新在同一事务中提交，见数据设计。
+      x-implementation: planned
+      x-user-stories:
+        - US-07
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Post"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/PostInput"
+      x-access: active-session-and-resource-authorization
+    delete:
+      operationId: deletePost
+      tags:
+        - Forum
+      summary: 软删除本人帖子
+      description: 仅作者；同作者重复删除返回 204；其他用户 403。保留举报证据，所属评论随帖子对普通访问不可见。
+      x-implementation: planned
+      x-user-stories:
+        - US-08
+      responses:
+        "204":
+          description: 成功；204 无正文
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+        - "$ref": "#/components/parameters/CsrfHeader"
+      x-access: active-session-and-resource-authorization
+  "/posts/{postId}/comments":
+    get:
+      operationId: listComments
+      tags:
+        - Forum
+      summary: 读取可见评论
+      description: 先检查父帖可见；按 createdAt ASC,id ASC，排除隐藏/删除评论。
+      x-implementation: planned
+      x-user-stories:
+        - US-05
+        - US-06
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CommentPage"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+            default: 1
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+      x-access: active-session-and-resource-authorization
+    post:
+      operationId: createComment
+      tags:
+        - Forum
+      summary: 发表评论
+      description: 父帖可见且 commentsEnabled=true；关闭评论返回 COMMENTS_CLOSED。作者来自会话；纯空白拒绝。
+      x-implementation: planned
+      x-user-stories:
+        - US-06
+      responses:
+        "201":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Comment"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CommentInput"
+      x-access: active-session-and-resource-authorization
+  "/comments/{commentId}":
+    delete:
+      operationId: deleteComment
+      tags:
+        - Forum
+      summary: 软删除本人评论
+      description: 仅作者；重复删除 204，不恢复隐藏状态；父帖不可见时仍可执行已知本人评论的删除，不返回正文。
+      x-implementation: planned
+      x-user-stories:
+        - US-08
+      responses:
+        "204":
+          description: 成功；204 无正文
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+      parameters:
+        - name: commentId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+        - "$ref": "#/components/parameters/CsrfHeader"
+      x-access: active-session-and-resource-authorization
+  "/chat/conversations":
+    post:
+      operationId: openConversation
+      tags:
+        - Chat
+      summary: 创建或取得双方唯一会话
+      description: 新建/已有均返回 200。双方正常、不自聊且无任一方向拉黑。冲突码 SELF_CHAT 或 CHAT_BLOCKED；对方离线允许。唯一性按排序后的两个用户 ID。
+      x-implementation: planned
+      x-user-stories:
+        - US-10
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Conversation"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+      parameters:
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ConversationStart"
+      x-access: active-session-and-resource-authorization
+    get:
+      operationId: listConversations
+      tags:
+        - Chat
+      summary: 读取本人会话列表
+      description: 按 id ASC 稳定分页；客户端可对已加载项按末条消息时间展示。只返回本人参与的会话，拉黑不删除历史。
+      x-implementation: planned
+      x-user-stories:
+        - US-11
+        - US-13
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ConversationPage"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+            default: 1
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 100
+            default: 20
+      x-access: active-session-and-resource-authorization
+  "/chat/conversations/{conversationId}":
+    get:
+      operationId: getConversation
+      tags:
+        - Chat
+      summary: 读取本人会话及未读状态
+      description: 读取本人会话及未读状态
+      x-implementation: planned
+      x-user-stories:
+        - US-11
+        - US-13
+        - US-14
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Conversation"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+      x-access: active-session-and-resource-authorization
+  "/chat/conversations/{conversationId}/messages":
+    get:
+      operationId: listMessages
+      tags:
+        - Chat
+      summary: 读取历史或重连补齐
+      description: beforeSequence 与 afterSequence 互斥；throughSequence 仅与 afterSequence 同用且不小于它。无游标取最新 limit 条；before 取严格小于游标的最近记录；after 取大于游标且不超过固定 highWatermark 的最早记录。items 总按 sequence ASC。首次补齐返回 highWatermark，后续传 throughSequence 固定上界；next 游标仅 hasMore 时非 null。详情见 chat-events.md。 throughSequence 不得超过当前 lastSequence，越界返回 400。
+      x-implementation: planned
+      x-user-stories:
+        - US-11
+        - US-18
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/MessageWindow"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+      parameters:
+        - name: beforeSequence
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+        - name: afterSequence
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+            maximum: 9007199254740991
+        - name: throughSequence
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+            maximum: 9007199254740991
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+      x-access: active-session-and-resource-authorization
+    post:
+      operationId: sendMessage
+      tags:
+        - Chat
+      summary: 保存并确认消息
+      description: 首次与同请求重试均 200，成功表示事务已提交。每次先校验当前发送资格；双方拉黑 CHAT_BLOCKED、对方受限 TARGET_RESTRICTED。senderId+clientRequestId 全局去重；同会话同原文返回原消息，不同会话或正文 IDEMPOTENCY_CONFLICT。正文不 trim 后存储，纯空白拒绝。
+      x-implementation: planned
+      x-user-stories:
+        - US-12
+        - US-18
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Message"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/MessageInput"
+      x-access: active-session-and-resource-authorization
+  "/chat/conversations/{conversationId}/read":
+    put:
+      operationId: markConversationRead
+      tags:
+        - Chat
+      summary: 单调推进本人已读位置
+      description: 指定已展示的本会话 sequence，0 表示初始位置；不得超过 lastSequence。保存 max(旧值,输入)，只把对方且 sequence<=位置的消息计为已读；请求期间新到消息仍计未读。
+      x-implementation: planned
+      x-user-stories:
+        - US-13
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Conversation"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ReadPosition"
+      x-access: active-session-and-resource-authorization
+  "/chat/blocks":
+    get:
+      operationId: listBlocks
+      tags:
+        - Chat
+      summary: 读取本人拉黑列表
+      description: 按目标用户 id ASC；不暴露对方拉黑列表。
+      x-implementation: planned
+      x-user-stories:
+        - US-14
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/BlockPage"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+            default: 1
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 100
+            default: 20
+      x-access: active-session-and-resource-authorization
+  "/chat/blocks/{userId}":
+    put:
+      operationId: blockUser
+      tags:
+        - Chat
+      summary: 拉黑另一账号
+      description: 不能拉黑自己；可拉黑受限账号；重复操作 204。与发送串行检查，提交后双方禁止新发送，历史保留。
+      x-implementation: planned
+      x-user-stories:
+        - US-14
+      responses:
+        "204":
+          description: 成功；204 无正文
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+        - "$ref": "#/components/parameters/CsrfHeader"
+      x-access: active-session-and-resource-authorization
+    delete:
+      operationId: unblockUser
+      tags:
+        - Chat
+      summary: 解除本人发起的拉黑
+      description: 只撤销本人方向，重复操作 204；任一方向仍拉黑则不能发送。
+      x-implementation: planned
+      x-user-stories:
+        - US-14
+      responses:
+        "204":
+          description: 成功；204 无正文
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+        - "$ref": "#/components/parameters/CsrfHeader"
+      x-access: active-session-and-resource-authorization
+  "/chat/socket-tickets":
+    post:
+      operationId: createSocketTicket
+      tags:
+        - Chat
+      summary: 获取 WebSocket 一次性握手票据
+      description: CSRF 保护。256-bit 随机票据，绑定用户及当前 SESSION，有效 30 秒，仅可消费一次；服务端只存 hash。握手仍需 Cookie 和同源 Origin。
+      x-implementation: planned
+      x-user-stories:
+        - US-12
+        - US-19
+      responses:
+        "201":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SocketTicket"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "429":
+          "$ref": "#/components/responses/TooManyRequests"
+      parameters:
+        - "$ref": "#/components/parameters/CsrfHeader"
+      x-access: active-session-and-resource-authorization
+  "/chat/events":
+    get:
+      operationId: connectChatEvents
+      tags:
+        - Chat
+      summary: 建立只推送事件的 WebSocket
+      description: 协议 campus-chat.v1，握手还需 Upgrade、Connection、Sec-WebSocket-Key、Sec-WebSocket-Version、Sec-WebSocket-Protocol。仅支持同源 Origin 与有效 SESSION。事件格式见 chat-events.schema.json；发送及保存确认走 HTTP，不在 WebSocket 上接受业务写命令。
+      x-implementation: planned
+      x-user-stories:
+        - US-12
+        - US-13
+        - US-14
+        - US-18
+        - US-19
+        - US-20
+      responses:
+        "101":
+          description: Switching Protocols；服务端选择 campus-chat.v1
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+      parameters:
+        - name: ticket
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 43
+            maxLength: 128
+        - name: Sec-WebSocket-Protocol
+          in: header
+          required: true
+          schema:
+            type: string
+            enum:
+              - campus-chat.v1
+      x-access: active-session-and-resource-authorization
+  "/membership/plans":
+    get:
+      operationId: listPlans
+      tags:
+        - Membership
+      summary: 读取在售 VIP 套餐
+      description: 仅 enabled=true，按 id ASC。金额为人民币分，时长为固定 24 小时日。
+      x-implementation: planned
+      x-user-stories:
+        - US-22
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PlanList"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+      x-access: active-session-and-resource-authorization
+  "/membership/payment-options":
+    get:
+      operationId: listPaymentOptions
+      tags:
+        - Membership
+      summary: 读取各支付方式接入能力
+      description: 总是返回 ALIPAY 与 WECHAT_PAY；各客户端模式独立启用，未接入显示不可用，不产生模拟充值。
+      x-implementation: planned
+      x-user-stories:
+        - US-22
+        - US-23
+        - US-24
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PaymentOptions"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+      x-access: active-session-and-resource-authorization
+  "/membership/orders":
+    post:
+      operationId: createOrder
+      tags:
+        - Membership
+      summary: 创建本人订单及价格快照
+      description: 服务端价格；订单有效 30 分钟。购买者+clientRequestId 去重，重复成功仍返回 201 及原订单；同标识不同套餐/渠道返回 IDEMPOTENCY_CONFLICT。未启用渠道不可下单。
+      x-implementation: planned
+      x-user-stories:
+        - US-22
+      responses:
+        "201":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Order"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "503":
+          "$ref": "#/components/responses/Unavailable"
+      parameters:
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/OrderInput"
+      x-access: active-session-and-resource-authorization
+    get:
+      operationId: listOrders
+      tags:
+        - Membership
+      summary: 分页读取本人订单
+      description: createdAt DESC,id DESC；不接受 buyerId。
+      x-implementation: planned
+      x-user-stories:
+        - US-27
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/OrderPage"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+            default: 1
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 100
+            default: 20
+      x-access: active-session-and-resource-authorization
+  "/membership/orders/{orderId}":
+    get:
+      operationId: getOrder
+      tags:
+        - Membership
+      summary: 读取本人订单已保存结果
+      description: 纯读取，不触发外部查单或发放；不属于本人时 404。
+      x-implementation: planned
+      x-user-stories:
+        - US-27
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Order"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            "$ref": "#/components/schemas/OrderId"
+      x-access: active-session-and-resource-authorization
+  "/membership/orders/{orderId}/checkout":
+    post:
+      operationId: checkoutOrder
+      tags:
+        - Membership
+      summary: 生成本人订单支付入口
+      description: 只接受本人 PENDING 且未过期订单；关闭/已支付返回 ORDER_NOT_PAYABLE，未启用模式 FEATURE_UNAVAILABLE。同一商户订单重试，不新建订单。ALIPAY 桌面/移动为 REDIRECT（电脑网站/手机网站支付）；WECHAT_PAY 桌面 QR_CODE（Native）、移动 REDIRECT（H5）。
+      x-implementation: planned
+      x-user-stories:
+        - US-23
+        - US-24
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Checkout"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "503":
+          "$ref": "#/components/responses/Unavailable"
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            "$ref": "#/components/schemas/OrderId"
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CheckoutInput"
+      x-access: active-session-and-resource-authorization
+  "/membership/orders/{orderId}/refresh":
+    post:
+      operationId: refreshOrder
+      tags:
+        - Membership
+      summary: 主动查单并恢复一致结果
+      description: 按购买者+订单每 5 秒最多一次；通知与查单进入同一核验及发放事务。渠道失败返回 503，不覆盖既有结果；已成功发放直接返回保存结果。
+      x-implementation: planned
+      x-user-stories:
+        - US-27
+        - US-28
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Order"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "429":
+          "$ref": "#/components/responses/TooManyRequests"
+        "503":
+          "$ref": "#/components/responses/Unavailable"
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            "$ref": "#/components/schemas/OrderId"
+        - "$ref": "#/components/parameters/CsrfHeader"
+      x-access: active-session-and-resource-authorization
+  "/membership/orders/{orderId}/close":
+    post:
+      operationId: closeOrder
+      tags:
+        - Membership
+      summary: 关闭未支付订单
+      description: 先核对渠道状态，支付已成功则返回成功订单并发放，不回退为 CLOSED；关闭需渠道确认。未曾调用平台可本地关闭。超时使用同一流程；关闭不退款。
+      x-implementation: planned
+      x-user-stories:
+        - US-23
+        - US-24
+        - US-28
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Order"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "503":
+          "$ref": "#/components/responses/Unavailable"
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            "$ref": "#/components/schemas/OrderId"
+        - "$ref": "#/components/parameters/CsrfHeader"
+      x-access: active-session-and-resource-authorization
+  "/membership/me":
+    get:
+      operationId: getMyMembership
+      tags:
+        - Membership
+      summary: 读取本人实时会员状态
+      description: active = 服务端现在 < expiresAt；到期不改变账号或管理授权，goldName/decorationCode 返回实际可展示值。
+      x-implementation: planned
+      x-user-stories:
+        - US-25
+        - US-26
+        - US-27
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/MembershipView"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+      x-access: active-session-and-resource-authorization
+  "/membership/decorations":
+    get:
+      operationId: listDecorations
+      tags:
+        - Membership
+      summary: 读取平台装扮目录
+      description: 只提供平台内置样式及静态预览，不接受任意 HTML/CSS/外链上传。普通用户可查看目录。
+      x-implementation: planned
+      x-user-stories:
+        - US-25
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DecorationList"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+      x-access: active-session-and-resource-authorization
+  "/membership/me/decoration":
+    put:
+      operationId: setMyDecoration
+      tags:
+        - Membership
+      summary: 选择或清除本人主页装扮
+      description: 有效 VIP 才能设置非 null 装扮，其他账号返回 403 VIP_REQUIRED；null 表示清除，普通账号也可清除。选择必须存在于平台目录。
+      x-implementation: planned
+      x-user-stories:
+        - US-25
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/MembershipView"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+      parameters:
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/DecorationChoice"
+      x-access: active-session-and-resource-authorization
+  "/reports":
+    post:
+      operationId: createReport
+      tags:
+        - Moderation
+      summary: 提交公开内容或所收私聊消息举报
+      description: POST/COMMENT 禁止 messageIds；MESSAGE 必填 messageIds，targetId 必须在其中，所有消息必须来自同一会话同一被举报发送者，且举报人是接收者。保存选定证据快照，最多 20 条，不附加上下文历史。
+      x-implementation: planned
+      x-user-stories:
+        - US-15
+      responses:
+        "201":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Report"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+      parameters:
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ReportInput"
+      x-access: active-session-and-resource-authorization
+    get:
+      operationId: listMyReports
+      tags:
+        - Moderation
+      summary: 读取本人举报记录
+      description: createdAt DESC,id DESC；不显示处理人的私人信息或其他举报人。
+      x-implementation: planned
+      x-user-stories:
+        - US-15
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ReportPage"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+            default: 1
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 100
+            default: 20
+      x-access: active-session-and-resource-authorization
+  "/reports/{reportId}":
+    get:
+      operationId: getMyReport
+      tags:
+        - Moderation
+      summary: 读取本人举报状态
+      description: 读取本人举报状态
+      x-implementation: planned
+      x-user-stories:
+        - US-15
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Report"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+      parameters:
+        - name: reportId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+      x-access: active-session-and-resource-authorization
+  "/moderation/reports":
+    get:
+      operationId: listModerationReports
+      tags:
+        - Moderation
+      summary: 读取有权处理的举报队列
+      description: 版主只看授权板块公开举报；管理员可看全站元数据；私聊正文只通过已分派给本人的 evidence 接口提供。队列按 createdAt ASC,id ASC。 队列不返回举报原因/处置理由自由文本，详情经 evidence 权限检查后提供。公开举报依据目标当前所属板块判定范围，板块移动后同步更新队列范围。
+      x-implementation: planned
+      x-user-stories:
+        - US-16
+        - US-17
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ReportQueue"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+            default: 1
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - OPEN
+              - RESOLVED
+              - REJECTED
+      x-access: scoped-moderator-or-administrator
+  "/moderation/reports/{reportId}/evidence":
+    get:
+      operationId: getReportEvidence
+      tags:
+        - Moderation
+      summary: 读取获授权的指定举报证据
+      description: 版主限所属板块公开内容；管理员看公开内容，私聊必须 assignedAdminId=本人。返回保存的所选证据，messages 不得扩展为整段会话；公开举报 messages=[]，私聊 contentSnapshot=null。记录脱敏访问审计。
+      x-implementation: planned
+      x-user-stories:
+        - US-16
+        - US-17
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ReportEvidence"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+      parameters:
+        - name: reportId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+      x-access: scoped-moderator-or-administrator
+  "/moderation/reports/{reportId}/assignment":
+    put:
+      operationId: assignReport
+      tags:
+        - Moderation
+      summary: 由管理员分派私聊举报
+      description: 仅管理员，目标必须为正常管理员。仅 OPEN 的 MESSAGE 举报可分派或撤销（null）；公开举报按板块范围处理，无需分派。记录操作审计。
+      x-implementation: planned
+      x-user-stories:
+        - US-17
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ReportQueueItem"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+      parameters:
+        - name: reportId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ReportAssignment"
+      x-access: administrator
+  "/moderation/reports/{reportId}/resolution":
+    post:
+      operationId: resolveReport
+      tags:
+        - Moderation
+      summary: 按权限处理举报并记录理由
+      description: 仅 OPEN 可首次处理。公开举报允许 HIDE_CONTENT、NO_ACTION、DISMISS；私聊仅已分派管理员可 RESTRICT_ACCOUNT、NO_ACTION、DISMISS。RESTRICT_ACCOUNT 的目标由举报证据确定，不接受客户端 userId。重复相同处置返回原结果，不同处置 REPORT_ALREADY_RESOLVED。处置+状态+审计同事务。
+      x-implementation: planned
+      x-user-stories:
+        - US-16
+        - US-17
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Report"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+      parameters:
+        - name: reportId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ReportResolution"
+      x-access: scoped-moderator-or-administrator
+  "/moderation/content-actions":
+    post:
+      operationId: moderateContent
+      tags:
+        - Moderation
+      summary: 按板块授权处置公开内容
+      description: 版主限所属板块，管理员全站。HIDE 适用于帖子和评论；CLOSE_COMMENTS/OPEN_COMMENTS 只适用于未删除帖子。父帖隐藏后普通详情/评论也不可访问；操作和理由记审计。
+      x-implementation: planned
+      x-user-stories:
+        - US-16
+        - US-17
+      responses:
+        "201":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Audit"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+      parameters:
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ContentAction"
+      x-access: scoped-moderator-or-administrator
+  "/admin/boards":
+    get:
+      operationId: listAdminBoards
+      tags:
+        - Moderation
+      summary: 管理员读取全部板块
+      description: 仅管理员，含停用板块；sortOrder ASC,id ASC。由 forum 服务提供。
+      x-implementation: planned
+      x-user-stories:
+        - US-17
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/BoardAdminList"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+      x-access: administrator
+    post:
+      operationId: createBoard
+      tags:
+        - Moderation
+      summary: 管理员创建板块
+      description: code 全局唯一且创建后不变；重复 code 返回 BOARD_CODE_CONFLICT。由 forum 保存，moderation 授权并记录审计。
+      x-implementation: planned
+      x-user-stories:
+        - US-17
+      responses:
+        "201":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/BoardAdmin"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+      parameters:
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/BoardCreate"
+      x-access: administrator
+  "/admin/boards/{boardId}":
+    put:
+      operationId: updateBoard
+      tags:
+        - Moderation
+      summary: 管理员更新板块或停用
+      description: 停用后旧内容在普通列表/搜索/详情隐藏且不能新发帖；重新启用只恢复未隐藏/未删除内容。授权范围仍保存。
+      x-implementation: planned
+      x-user-stories:
+        - US-17
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/BoardAdmin"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+      parameters:
+        - name: boardId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/BoardUpdate"
+      x-access: administrator
+  "/admin/users":
+    get:
+      operationId: listAdminUsers
+      tags:
+        - Moderation
+      summary: 管理员查询账号与权限
+      description: 仅管理员；昵称字面子串匹配，id ASC；不返回外部凭据或身份映射。
+      x-implementation: planned
+      x-user-stories:
+        - US-17
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/AdminUserPage"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+            default: 1
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+      x-access: administrator
+  "/admin/users/{userId}/restriction":
+    put:
+      operationId: updateRestriction
+      tags:
+        - Moderation
+      summary: 管理员限制或恢复账号
+      description: 账号受限后拒绝新的业务访问并关闭其 WebSocket；历史/会员期限保留，可信支付通知仍核对并发放。禁止限制本人及最后一个正常管理员，返回 LAST_ADMIN_PROTECTED。
+      x-implementation: planned
+      x-user-stories:
+        - US-17
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/AdminUser"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/RestrictionUpdate"
+      x-access: administrator
+  "/admin/users/{userId}/roles":
+    put:
+      operationId: updateRoles
+      tags:
+        - Moderation
+      summary: 管理员更新管理授权
+      description: 完整替换 administrator 和板块范围，验证所有板块存在。禁止移除最后一个正常管理员；并发变更锁定管理授权协调行，角色不包含 VIP。
+      x-implementation: planned
+      x-user-stories:
+        - US-17
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/AdminUser"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/RoleUpdate"
+      x-access: administrator
+  "/admin/membership/plans":
+    get:
+      operationId: listAdminPlans
+      tags:
+        - Moderation
+      summary: 管理员查看全部套餐
+      description: 仅管理员，含下架套餐，id ASC；调用 membership。
+      x-implementation: planned
+      x-user-stories:
+        - US-17
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PlanList"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+      x-access: administrator
+    post:
+      operationId: createPlan
+      tags:
+        - Moderation
+      summary: 管理员创建套餐
+      description: 管理员创建套餐
+      x-implementation: planned
+      x-user-stories:
+        - US-17
+      responses:
+        "201":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Plan"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+      parameters:
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/PlanInput"
+      x-access: administrator
+  "/admin/membership/plans/{planId}":
+    put:
+      operationId: updatePlan
+      tags:
+        - Moderation
+      summary: 管理员修改或下架套餐
+      description: 只改变未来订单使用的配置；既有订单的名称、金额、币种和时长快照不变。
+      x-implementation: planned
+      x-user-stories:
+        - US-17
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Plan"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+      parameters:
+        - name: planId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/PlanInput"
+      x-access: administrator
+  "/admin/membership/orders":
+    get:
+      operationId: listAdminOrders
+      tags:
+        - Moderation
+      summary: 管理员查询订单
+      description: 只读查询，createdAt DESC,id DESC；不能直接标记支付成功或发放会员，不返回平台密钥。
+      x-implementation: planned
+      x-user-stories:
+        - US-17
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/AdminOrderPage"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+            default: 1
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: buyerId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+        - name: orderId
+          in: query
+          required: false
+          schema:
+            "$ref": "#/components/schemas/OrderId"
+      x-access: administrator
+  "/admin/audit-events":
+    get:
+      operationId: listAuditEvents
+      tags:
+        - Moderation
+      summary: 管理员查询治理操作记录
+      description: createdAt DESC,id DESC；审计不可通过业务 API 修改或删除。私聊正文和认证凭据不进入审计。
+      x-implementation: planned
+      x-user-stories:
+        - US-17
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/AuditPage"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+            default: 1
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: actorId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+        - name: targetType
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 40
+        - name: targetId
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 80
+      x-access: administrator
+  "/payments/alipay/notify":
+    post:
+      operationId: receiveAlipayNotification
+      tags:
+        - Membership
+      summary: 接收支付宝通知
+      security: []
+      x-implementation: planned
+      x-user-stories:
+        - US-23
+        - US-28
+      description: 仅此精确通知路径豁免 CSRF；服务端验证平台签名、商户/应用、订单、渠道、金额、币种、交易状态。事务提交后才成功应答；重复可信成功通知返回成功，不重复发放。协议及配置见 external-integrations.md。
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              "$ref": "#/components/schemas/AlipayNotification"
+      responses:
+        "200":
+          description: 事务成功/重复成功返回 success，验证失败或暂时无法处理返回 failure；小写纯文本，无 JSON 包装。
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum:
+                  - success
+                  - failure
+        "500":
+          description: 处理异常；平台重试，不能应答 success。
+      x-access: platform-signature
+  "/payments/wechat/notify":
+    post:
+      operationId: receiveWechatPayNotification
+      tags:
+        - Membership
+      summary: 接收微信支付通知
+      security: []
+      x-implementation: planned
+      x-user-stories:
+        - US-24
+        - US-28
+      description: 仅此精确通知路径豁免 CSRF；服务端验证平台签名、商户/应用、订单、渠道、金额、币种、交易状态。事务提交后才成功应答；重复可信成功通知返回成功，不重复发放。协议及配置见 external-integrations.md。
+      parameters:
+        - name: Wechatpay-Timestamp
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 2048
+        - name: Wechatpay-Nonce
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 2048
+        - name: Wechatpay-Serial
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 2048
+        - name: Wechatpay-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 2048
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/WechatNotification"
+      responses:
+        "204":
+          description: 可信通知处理事务已提交，或已幂等处理，无正文。
+        "400":
+          description: 签名、解密或业务校验失败。
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/WechatNotificationFailure"
+        "500":
+          description: 保存失败，等待重试。
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/WechatNotificationFailure"
+      x-access: platform-signature
 components:
   securitySchemes:
     sessionCookie:
@@ -148,35 +2589,83 @@ components:
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/ApiError"
+            "$ref": "#/components/schemas/ApiError"
     Forbidden:
       description: CSRF 校验失败、账号受限或权限不足
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/ApiError"
+            "$ref": "#/components/schemas/ApiError"
+    BadRequest:
+      description: INVALID_REQUEST：字段、长度、枚举或游标组合不合法。
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ApiError"
+    NotFound:
+      description: NOT_FOUND：对象不存在或不属于当前用户；不泄露他人订单、会话与举报。
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ApiError"
+    Conflict:
+      description: 业务冲突；具体 code 见各操作及 README。
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ApiError"
+    Unavailable:
+      description: PROVIDER_UNAVAILABLE 或 FEATURE_UNAVAILABLE；操作未确认成功，可重新发起或查询。
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ApiError"
+    TooManyRequests:
+      description: RATE_LIMITED；按 Retry-After 秒数重试。
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ApiError"
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+            minimum: 1
+    InternalError:
+      description: INTERNAL_ERROR：内部失败，不表示写入成功。
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ApiError"
   schemas:
     LoginOptions:
       type: object
       additionalProperties: false
-      required: [devLoginEnabled]
+      required:
+        - devLoginEnabled
       properties:
         devLoginEnabled:
           type: boolean
     Csrf:
       type: object
       additionalProperties: false
-      required: [headerName, token]
+      required:
+        - headerName
+        - token
       properties:
         headerName:
           type: string
-          enum: [X-CSRF-TOKEN]
+          enum:
+            - X-CSRF-TOKEN
         token:
           type: string
     User:
       type: object
       additionalProperties: false
-      required: [id, displayName, status]
+      required:
+        - id
+        - displayName
+        - status
       properties:
         id:
           type: integer
@@ -185,11 +2674,17 @@ components:
           type: string
         status:
           type: string
-          enum: [ACTIVE, RESTRICTED]
+          enum:
+            - ACTIVE
+            - RESTRICTED
     Board:
       type: object
       additionalProperties: false
-      required: [id, code, name, description]
+      required:
+        - id
+        - code
+        - name
+        - description
       properties:
         id:
           type: integer
@@ -203,16 +2698,20 @@ components:
     BoardList:
       type: object
       additionalProperties: false
-      required: [items]
+      required:
+        - items
       properties:
         items:
           type: array
           items:
-            $ref: "#/components/schemas/Board"
+            "$ref": "#/components/schemas/Board"
     ApiError:
       type: object
       additionalProperties: false
-      required: [code, message, status]
+      required:
+        - code
+        - message
+        - status
       properties:
         code:
           type: string
@@ -220,3 +2719,1867 @@ components:
           type: string
         status:
           type: integer
+    ResourceId:
+      type: integer
+      format: int64
+      minimum: 1
+      maximum: 9007199254740991
+      description: JSON 安全整数；数据库使用 BIGINT，生成值不得超过 2^53-1。
+    Campus:
+      type: string
+      enum:
+        - SIPING
+        - JIADING
+        - HUXI
+        - HUBEI
+    LoginProvider:
+      type: string
+      enum:
+        - QQ
+        - WECHAT
+    PaymentChannel:
+      type: string
+      enum:
+        - ALIPAY
+        - WECHAT_PAY
+    OrderId:
+      type: string
+      minLength: 32
+      maxLength: 32
+      pattern: "^[0-9a-f]{32}$"
+    ProviderOption:
+      type: object
+      additionalProperties: false
+      required:
+        - provider
+        - enabled
+      properties:
+        provider:
+          "$ref": "#/components/schemas/LoginProvider"
+        enabled:
+          type: boolean
+    LoginProviders:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/ProviderOption"
+    LoginStart:
+      type: object
+      additionalProperties: false
+      properties:
+        returnTo:
+          type: string
+          minLength: 1
+          maxLength: 200
+          enum:
+            - "/"
+            - "/chat"
+            - "/vip"
+            - "/account"
+    LoginRedirect:
+      type: object
+      additionalProperties: false
+      required:
+        - authorizationUrl
+        - expiresAt
+      properties:
+        authorizationUrl:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          format: uri
+        expiresAt:
+          type: string
+          format: date-time
+    PermissionSet:
+      type: object
+      additionalProperties: false
+      required:
+        - administrator
+        - moderatedBoardIds
+      properties:
+        administrator:
+          type: boolean
+        moderatedBoardIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+    MembershipView:
+      type: object
+      additionalProperties: false
+      required:
+        - active
+        - expiresAt
+        - goldName
+        - decorationCode
+      properties:
+        active:
+          type: boolean
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        goldName:
+          type: boolean
+        decorationCode:
+          type: string
+          minLength: 1
+          maxLength: 40
+          nullable: true
+    PublicUser:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - displayName
+        - avatarUrl
+        - campus
+        - membership
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        displayName:
+          type: string
+          minLength: 2
+          maxLength: 40
+        avatarUrl:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          format: uri
+          nullable: true
+        campus:
+          type: string
+          enum:
+            - SIPING
+            - JIADING
+            - HUXI
+            - HUBEI
+            -
+          nullable: true
+        membership:
+          "$ref": "#/components/schemas/MembershipView"
+    ProfileUpdate:
+      type: object
+      additionalProperties: false
+      required:
+        - displayName
+        - campus
+      properties:
+        displayName:
+          type: string
+          minLength: 2
+          maxLength: 40
+        campus:
+          "$ref": "#/components/schemas/Campus"
+    CampusItem:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - name
+      properties:
+        code:
+          "$ref": "#/components/schemas/Campus"
+        name:
+          type: string
+          minLength: 1
+          maxLength: 20
+    CampusList:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/CampusItem"
+    PostInput:
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - body
+        - boardId
+        - campus
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        body:
+          type: string
+          minLength: 1
+          maxLength: 20000
+        boardId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        campus:
+          "$ref": "#/components/schemas/Campus"
+    PostPermissions:
+      type: object
+      additionalProperties: false
+      required:
+        - canEdit
+        - canDelete
+        - canComment
+        - canReport
+        - canChatWithAuthor
+      properties:
+        canEdit:
+          type: boolean
+        canDelete:
+          type: boolean
+        canComment:
+          type: boolean
+        canReport:
+          type: boolean
+        canChatWithAuthor:
+          type: boolean
+    PostSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - title
+        - excerpt
+        - boardId
+        - campus
+        - author
+        - commentCount
+        - createdAt
+        - updatedAt
+        - commentsEnabled
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        excerpt:
+          type: string
+          minLength: 0
+          maxLength: 200
+        boardId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        campus:
+          "$ref": "#/components/schemas/Campus"
+        author:
+          "$ref": "#/components/schemas/PublicUser"
+        commentCount:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        commentsEnabled:
+          type: boolean
+    Post:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - title
+        - excerpt
+        - boardId
+        - campus
+        - author
+        - commentCount
+        - createdAt
+        - updatedAt
+        - commentsEnabled
+        - body
+        - permissions
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        excerpt:
+          type: string
+          minLength: 0
+          maxLength: 200
+        boardId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        campus:
+          "$ref": "#/components/schemas/Campus"
+        author:
+          "$ref": "#/components/schemas/PublicUser"
+        commentCount:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        commentsEnabled:
+          type: boolean
+        body:
+          type: string
+          minLength: 1
+          maxLength: 20000
+        permissions:
+          "$ref": "#/components/schemas/PostPermissions"
+    PostPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - page
+        - size
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/PostSummary"
+        page:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        size:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+    CommentInput:
+      type: object
+      additionalProperties: false
+      required:
+        - body
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    Comment:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - postId
+        - body
+        - author
+        - createdAt
+        - canDelete
+        - canReport
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        postId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        author:
+          "$ref": "#/components/schemas/PublicUser"
+        createdAt:
+          type: string
+          format: date-time
+        canDelete:
+          type: boolean
+        canReport:
+          type: boolean
+    CommentPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - page
+        - size
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Comment"
+        page:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        size:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+    ConversationStart:
+      type: object
+      additionalProperties: false
+      required:
+        - targetUserId
+      properties:
+        targetUserId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+    MessageInput:
+      type: object
+      additionalProperties: false
+      required:
+        - clientRequestId
+        - body
+      properties:
+        clientRequestId:
+          type: string
+          format: uuid
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    Message:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - conversationId
+        - sequence
+        - senderId
+        - clientRequestId
+        - body
+        - createdAt
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        conversationId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        sequence:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        senderId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        clientRequestId:
+          type: string
+          format: uuid
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        createdAt:
+          type: string
+          format: date-time
+    Conversation:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - peer
+        - lastMessage
+        - lastSequence
+        - readUpToSequence
+        - unreadCount
+        - canSend
+        - blockedByMe
+        - createdAt
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        peer:
+          "$ref": "#/components/schemas/PublicUser"
+        lastMessage:
+          type: object
+          additionalProperties: false
+          required:
+            - id
+            - conversationId
+            - sequence
+            - senderId
+            - clientRequestId
+            - body
+            - createdAt
+          properties:
+            id:
+              type: integer
+              format: int64
+              minimum: 1
+              maximum: 9007199254740991
+            conversationId:
+              type: integer
+              format: int64
+              minimum: 1
+              maximum: 9007199254740991
+            sequence:
+              type: integer
+              format: int64
+              minimum: 1
+              maximum: 9007199254740991
+            senderId:
+              type: integer
+              format: int64
+              minimum: 1
+              maximum: 9007199254740991
+            clientRequestId:
+              type: string
+              format: uuid
+            body:
+              type: string
+              minLength: 1
+              maxLength: 2000
+            createdAt:
+              type: string
+              format: date-time
+          nullable: true
+        lastSequence:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+        readUpToSequence:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+        unreadCount:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+        canSend:
+          type: boolean
+        blockedByMe:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+    ConversationPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - page
+        - size
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Conversation"
+        page:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        size:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+    MessageWindow:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - highWatermark
+        - hasMore
+        - nextBeforeSequence
+        - nextAfterSequence
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Message"
+        highWatermark:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+        hasMore:
+          type: boolean
+        nextBeforeSequence:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+          nullable: true
+        nextAfterSequence:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+          nullable: true
+    ReadPosition:
+      type: object
+      additionalProperties: false
+      required:
+        - readUpToSequence
+      properties:
+        readUpToSequence:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+    Block:
+      type: object
+      additionalProperties: false
+      required:
+        - user
+        - createdAt
+      properties:
+        user:
+          "$ref": "#/components/schemas/PublicUser"
+        createdAt:
+          type: string
+          format: date-time
+    BlockPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - page
+        - size
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Block"
+        page:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        size:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+    SocketTicket:
+      type: object
+      additionalProperties: false
+      required:
+        - ticket
+        - expiresAt
+        - webSocketPath
+      properties:
+        ticket:
+          type: string
+          minLength: 43
+          maxLength: 128
+        expiresAt:
+          type: string
+          format: date-time
+        webSocketPath:
+          type: string
+          minLength: 1
+          maxLength: 100
+          enum:
+            - "/api/v1/chat/events"
+    Plan:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - priceFen
+        - currency
+        - durationDays
+        - enabled
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        priceFen:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 100000000
+        currency:
+          type: string
+          enum:
+            - CNY
+        durationDays:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 3650
+        enabled:
+          type: boolean
+    PlanList:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Plan"
+    PlanSnapshot:
+      type: object
+      additionalProperties: false
+      required:
+        - planId
+        - name
+        - priceFen
+        - currency
+        - durationDays
+      properties:
+        planId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        priceFen:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 100000000
+        currency:
+          type: string
+          enum:
+            - CNY
+        durationDays:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 3650
+    OrderInput:
+      type: object
+      additionalProperties: false
+      required:
+        - planId
+        - channel
+        - clientRequestId
+      properties:
+        planId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        channel:
+          "$ref": "#/components/schemas/PaymentChannel"
+        clientRequestId:
+          type: string
+          format: uuid
+    Order:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - channel
+        - plan
+        - paymentStatus
+        - grantStatus
+        - createdAt
+        - expiresAt
+        - paidAt
+        - grantedAt
+        - grantedUntil
+      properties:
+        id:
+          "$ref": "#/components/schemas/OrderId"
+        channel:
+          "$ref": "#/components/schemas/PaymentChannel"
+        plan:
+          "$ref": "#/components/schemas/PlanSnapshot"
+        paymentStatus:
+          type: string
+          enum:
+            - PENDING
+            - SUCCEEDED
+            - CLOSED
+        grantStatus:
+          type: string
+          enum:
+            - NOT_GRANTED
+            - GRANTED
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        paidAt:
+          type: string
+          format: date-time
+          nullable: true
+        grantedAt:
+          type: string
+          format: date-time
+          nullable: true
+        grantedUntil:
+          type: string
+          format: date-time
+          nullable: true
+    OrderPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - page
+        - size
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Order"
+        page:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        size:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+    CheckoutInput:
+      type: object
+      additionalProperties: false
+      required:
+        - clientType
+      properties:
+        clientType:
+          type: string
+          enum:
+            - DESKTOP
+            - MOBILE
+    Checkout:
+      type: object
+      additionalProperties: false
+      required:
+        - orderId
+        - mode
+        - url
+        - expiresAt
+      properties:
+        orderId:
+          "$ref": "#/components/schemas/OrderId"
+        mode:
+          type: string
+          enum:
+            - REDIRECT
+            - QR_CODE
+        url:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          format: uri
+        expiresAt:
+          type: string
+          format: date-time
+    PaymentOptions:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - channel
+              - desktopEnabled
+              - mobileEnabled
+            properties:
+              channel:
+                "$ref": "#/components/schemas/PaymentChannel"
+              desktopEnabled:
+                type: boolean
+              mobileEnabled:
+                type: boolean
+    Decoration:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - name
+        - previewPath
+        - vipOnly
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        previewPath:
+          type: string
+          minLength: 1
+          maxLength: 200
+        vipOnly:
+          type: boolean
+    DecorationList:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Decoration"
+    DecorationChoice:
+      type: object
+      additionalProperties: false
+      required:
+        - decorationCode
+      properties:
+        decorationCode:
+          type: string
+          minLength: 1
+          maxLength: 40
+          nullable: true
+    ReportInput:
+      type: object
+      additionalProperties: false
+      required:
+        - targetType
+        - targetId
+        - reason
+      properties:
+        targetType:
+          type: string
+          enum:
+            - POST
+            - COMMENT
+            - MESSAGE
+        targetId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        messageIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+          minItems: 1
+          maxItems: 20
+          uniqueItems: true
+    Report:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - targetType
+        - targetId
+        - reason
+        - status
+        - createdAt
+        - resolvedAt
+        - outcome
+        - resolutionReason
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        targetType:
+          type: string
+          enum:
+            - POST
+            - COMMENT
+            - MESSAGE
+        targetId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        status:
+          type: string
+          enum:
+            - OPEN
+            - RESOLVED
+            - REJECTED
+        createdAt:
+          type: string
+          format: date-time
+        resolvedAt:
+          type: string
+          format: date-time
+          nullable: true
+        outcome:
+          type: string
+          enum:
+            - HIDE_CONTENT
+            - RESTRICT_ACCOUNT
+            - NO_ACTION
+            - DISMISS
+            -
+          nullable: true
+        resolutionReason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          nullable: true
+    ReportPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - page
+        - size
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Report"
+        page:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        size:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+    ReportQueueItem:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - targetType
+        - targetId
+        - status
+        - createdAt
+        - resolvedAt
+        - outcome
+        - reporterId
+        - boardId
+        - assignedAdminId
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        targetType:
+          type: string
+          enum:
+            - POST
+            - COMMENT
+            - MESSAGE
+        targetId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        status:
+          type: string
+          enum:
+            - OPEN
+            - RESOLVED
+            - REJECTED
+        createdAt:
+          type: string
+          format: date-time
+        resolvedAt:
+          type: string
+          format: date-time
+          nullable: true
+        outcome:
+          type: string
+          enum:
+            - HIDE_CONTENT
+            - RESTRICT_ACCOUNT
+            - NO_ACTION
+            - DISMISS
+            -
+          nullable: true
+        reporterId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        boardId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+          nullable: true
+        assignedAdminId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+          nullable: true
+    ReportQueue:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - page
+        - size
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/ReportQueueItem"
+        page:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        size:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+    ReportEvidence:
+      type: object
+      additionalProperties: false
+      required:
+        - report
+        - messages
+        - contentSnapshot
+      properties:
+        report:
+          "$ref": "#/components/schemas/ReportDetail"
+        messages:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Message"
+        contentSnapshot:
+          type: string
+          minLength: 1
+          maxLength: 22000
+          nullable: true
+    ReportAssignment:
+      type: object
+      additionalProperties: false
+      required:
+        - adminUserId
+        - reason
+      properties:
+        adminUserId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+          nullable: true
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+    ReportResolution:
+      type: object
+      additionalProperties: false
+      required:
+        - action
+        - reason
+      properties:
+        action:
+          type: string
+          enum:
+            - HIDE_CONTENT
+            - RESTRICT_ACCOUNT
+            - NO_ACTION
+            - DISMISS
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+    ContentAction:
+      type: object
+      additionalProperties: false
+      required:
+        - targetType
+        - targetId
+        - action
+        - reason
+      properties:
+        targetType:
+          type: string
+          enum:
+            - POST
+            - COMMENT
+        targetId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        action:
+          type: string
+          enum:
+            - HIDE
+            - CLOSE_COMMENTS
+            - OPEN_COMMENTS
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+    Audit:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - actorId
+        - action
+        - targetType
+        - targetId
+        - reason
+        - createdAt
+        - result
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        actorId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        action:
+          type: string
+          minLength: 1
+          maxLength: 80
+        targetType:
+          type: string
+          minLength: 1
+          maxLength: 40
+        targetId:
+          type: string
+          minLength: 1
+          maxLength: 80
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        createdAt:
+          type: string
+          format: date-time
+        result:
+          type: string
+          enum:
+            - SUCCEEDED
+    AuditPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - page
+        - size
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Audit"
+        page:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        size:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+    BoardAdmin:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - code
+        - name
+        - description
+        - sortOrder
+        - enabled
+      properties:
+        id:
+          type: integer
+          format: int64
+        code:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        sortOrder:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 10000
+        enabled:
+          type: boolean
+    BoardAdminList:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/BoardAdmin"
+    BoardCreate:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - name
+        - description
+        - sortOrder
+        - enabled
+        - reason
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 40
+          pattern: "^[a-z][a-z0-9-]*$"
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        description:
+          type: string
+          minLength: 0
+          maxLength: 255
+        sortOrder:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 10000
+        enabled:
+          type: boolean
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+    BoardUpdate:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - description
+        - sortOrder
+        - enabled
+        - reason
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        description:
+          type: string
+          minLength: 0
+          maxLength: 255
+        sortOrder:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 10000
+        enabled:
+          type: boolean
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+    AdminUser:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - displayName
+        - status
+        - permissions
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        displayName:
+          type: string
+          minLength: 2
+          maxLength: 40
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - RESTRICTED
+        permissions:
+          "$ref": "#/components/schemas/PermissionSet"
+    AdminUserPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - page
+        - size
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/AdminUser"
+        page:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        size:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+    RestrictionUpdate:
+      type: object
+      additionalProperties: false
+      required:
+        - restricted
+        - reason
+      properties:
+        restricted:
+          type: boolean
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+    RoleUpdate:
+      type: object
+      additionalProperties: false
+      required:
+        - administrator
+        - moderatedBoardIds
+        - reason
+      properties:
+        administrator:
+          type: boolean
+        moderatedBoardIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+          uniqueItems: true
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+    PlanInput:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - priceFen
+        - currency
+        - durationDays
+        - enabled
+        - reason
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        priceFen:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 100000000
+        currency:
+          type: string
+          enum:
+            - CNY
+        durationDays:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 3650
+        enabled:
+          type: boolean
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+    AdminOrder:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - channel
+        - plan
+        - paymentStatus
+        - grantStatus
+        - createdAt
+        - expiresAt
+        - paidAt
+        - grantedAt
+        - grantedUntil
+        - buyerId
+      properties:
+        id:
+          "$ref": "#/components/schemas/OrderId"
+        channel:
+          "$ref": "#/components/schemas/PaymentChannel"
+        plan:
+          "$ref": "#/components/schemas/PlanSnapshot"
+        paymentStatus:
+          type: string
+          enum:
+            - PENDING
+            - SUCCEEDED
+            - CLOSED
+        grantStatus:
+          type: string
+          enum:
+            - NOT_GRANTED
+            - GRANTED
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        paidAt:
+          type: string
+          format: date-time
+          nullable: true
+        grantedAt:
+          type: string
+          format: date-time
+          nullable: true
+        grantedUntil:
+          type: string
+          format: date-time
+          nullable: true
+        buyerId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+    AdminOrderPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - page
+        - size
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/AdminOrder"
+        page:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        size:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+    AlipayNotification:
+      type: object
+      additionalProperties:
+        type: string
+      required:
+        - sign
+        - sign_type
+        - app_id
+        - out_trade_no
+        - trade_no
+        - trade_status
+        - total_amount
+        - seller_id
+      properties:
+        sign:
+          type: string
+        sign_type:
+          type: string
+        app_id:
+          type: string
+        out_trade_no:
+          type: string
+        trade_no:
+          type: string
+        trade_status:
+          type: string
+        total_amount:
+          type: string
+        seller_id:
+          type: string
+        notify_id:
+          type: string
+        notify_time:
+          type: string
+    WechatNotification:
+      type: object
+      additionalProperties: true
+      required:
+        - id
+        - create_time
+        - event_type
+        - resource_type
+        - resource
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 255
+        create_time:
+          type: string
+          format: date-time
+        event_type:
+          type: string
+          minLength: 1
+          maxLength: 255
+        resource_type:
+          type: string
+          minLength: 1
+          maxLength: 255
+        summary:
+          type: string
+        resource:
+          type: object
+          additionalProperties: true
+          required:
+            - algorithm
+            - ciphertext
+            - nonce
+          properties:
+            algorithm:
+              type: string
+              enum:
+                - AEAD_AES_256_GCM
+            ciphertext:
+              type: string
+            nonce:
+              type: string
+            associated_data:
+              type: string
+            original_type:
+              type: string
+    WechatNotificationFailure:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          enum:
+            - FAIL
+        message:
+          type: string
+          minLength: 1
+          maxLength: 200
+    ReportDetail:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - targetType
+        - targetId
+        - reason
+        - status
+        - createdAt
+        - resolvedAt
+        - outcome
+        - resolutionReason
+        - reporterId
+        - boardId
+        - assignedAdminId
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        targetType:
+          type: string
+          enum:
+            - POST
+            - COMMENT
+            - MESSAGE
+        targetId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        status:
+          type: string
+          enum:
+            - OPEN
+            - RESOLVED
+            - REJECTED
+        createdAt:
+          type: string
+          format: date-time
+        resolvedAt:
+          type: string
+          format: date-time
+          nullable: true
+        outcome:
+          type: string
+          enum:
+            - HIDE_CONTENT
+            - RESTRICT_ACCOUNT
+            - NO_ACTION
+            - DISMISS
+            -
+          nullable: true
+        resolutionReason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          nullable: true
+        reporterId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        boardId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+          nullable: true
+        assignedAdminId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+          nullable: true

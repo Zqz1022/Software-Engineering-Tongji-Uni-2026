@@ -1,0 +1,40 @@
+[
+  {
+    "eventId": "3698d026-6a50-4e5e-9293-cbaf124a5c42",
+    "occurredAt": "2026-11-30T08:00:00.000Z",
+    "type": "message.created",
+    "payload": {
+      "id": 7,
+      "conversationId": 2,
+      "sequence": 1,
+      "senderId": 1001,
+      "clientRequestId": "5c590ef7-6c6c-42c4-a6a0-5cf78705b6b8",
+      "body": "一起讨论课程设计吗？",
+      "createdAt": "2026-11-30T08:00:00.000Z"
+    }
+  },
+  {
+    "eventId": "2f37425c-9bc4-4e8a-95f3-6d81b5f9289a",
+    "occurredAt": "2026-11-30T08:00:00.000Z",
+    "type": "read.updated",
+    "payload": {
+      "conversationId": 2,
+      "readUpToSequence": 1,
+      "unreadCount": 0
+    }
+  },
+  {
+    "eventId": "c4100eb5-61de-4a8e-976e-6e50fac79dd5",
+    "occurredAt": "2026-11-30T08:00:00.000Z",
+    "type": "conversation.changed",
+    "payload": {
+      "conversationId": 2
+    }
+  },
+  {
+    "eventId": "f5c14fdf-a2ed-42ba-a8e1-c28d902f11a3",
+    "occurredAt": "2026-11-30T08:00:00.000Z",
+    "type": "heartbeat",
+    "payload": {}
+  }
+]
