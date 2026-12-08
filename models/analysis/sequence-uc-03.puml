@@ -1,0 +1,32 @@
+@startuml
+!include style.iuml
+title UC-03 · 浏览板块帖子
+hide footbox
+skinparam maxMessageSize 245
+
+actor "普通用户" as U
+boundary "板块页面" as UI
+control "论坛控制" as C
+entity "本站会话／账号" as A
+entity "板块" as B
+entity "帖子" as P
+
+U -> UI : 打开板块帖子列表
+UI -> C : 打开板块帖子列表
+C -> A : 校验当前会话与账号状态
+A --> C : 访问资格
+break 会话无效或账号受限
+  C --> UI : 引导登录或拒绝操作
+  UI --> U : 显示原因
+end
+C -> B : 检查板块是否可浏览
+B --> C : 板块状态
+alt 板块可访问
+  C -> P : 按板块读取当前可见帖子
+  P --> C : 帖子列表或空列表
+  C --> UI : 返回列表及当前账号可用入口
+  UI --> U : 展示帖子或空板块提示
+else 板块不存在或不可用
+  C --> UI : 提示板块不可访问
+end
+@enduml

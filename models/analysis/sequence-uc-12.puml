@@ -1,0 +1,48 @@
+@startuml
+!include style.iuml
+title UC-12 · 收发文本消息
+hide footbox
+skinparam maxMessageSize 245
+
+actor "发送者" as U
+boundary "发送尝试" as UI
+control "私聊控制" as C
+entity "本站会话／账号／会话成员" as D
+entity "拉黑关系" as B
+entity "文本消息" as M
+boundary "接收界面" as R
+actor "接收者" as V
+
+U -> UI : 输入文本并发送
+UI -> UI : 生成固定请求标识，保留会话和原文
+UI -> C : 提交会话、请求标识和正文
+C -> D : 校验会话有效、双方账号正常、发送者属该会话且非自聊
+D --> C : 访问资格
+C -> B : 检查双方拉黑关系
+B --> C : 限制结果
+break 无发送资格、已拉黑、正文空白或长度超出 1～2000 个码点
+  C --> UI : 拒绝发送并显示原因
+end
+C -> M : 按发送者与请求标识查找或保存
+M --> C : 原消息、新消息、标识冲突或保存失败
+alt 同标识但会话或原文不同
+  C --> UI : 拒绝冲突
+else 保存失败
+  C --> UI : 报告失败，保留原文及标识以便重试
+else 已持久保存
+  alt 发送确认送达
+    C --> UI : 返回已保存消息编号及服务端时间
+    UI --> U : 显示已确认
+  else 确认超时或断线
+    UI --> U : 显示结果未确认，保留原标识
+  end
+  opt 新消息且接收方在线
+    C -> R : 投递已保存的消息
+    R -> R : 按消息编号去重并更新未读
+    R --> V : 展示新消息
+  end
+end
+note over M,R
+  接收端离线或投递中断时保留已保存消息，重连后从历史补齐。
+end note
+@enduml

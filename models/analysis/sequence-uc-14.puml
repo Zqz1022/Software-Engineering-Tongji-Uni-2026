@@ -1,0 +1,39 @@
+@startuml
+!include style.iuml
+title UC-14 · 拉黑与解除拉黑
+hide footbox
+skinparam maxMessageSize 245
+
+actor "操作用户" as U
+boundary "会话或用户页面" as UI
+control "私聊控制" as C
+entity "本站会话／账号" as A
+entity "拉黑关系" as B
+
+U -> UI : 对目标账号拉黑或解除本人拉黑
+UI -> C : 对目标账号拉黑或解除本人拉黑
+C -> A : 校验当前会话与账号状态
+A --> C : 访问资格
+break 会话无效或账号受限
+  C --> UI : 引导登录或拒绝操作
+  UI --> U : 显示原因
+end
+C -> A : 核对目标账号以及当前操作者
+A --> C : 账号核对结果
+alt 目标无效或试图修改他人发起的关系
+  C --> UI : 拒绝修改
+else 本人操作
+  alt 拉黑
+    C -> B : 保存当前账号发起的拉黑关系
+  else 解除
+    C -> B : 只撤销当前账号发起的拉黑关系
+  end
+  B --> C : 本人方向的设置结果
+  C --> UI : 返回操作结果
+  UI --> U : 刷新本人设置
+end
+note over C,B
+  每次发送重新检查双方关系，任一方向仍有效即拒绝新消息。
+  原会话及其历史保留。
+end note
+@enduml

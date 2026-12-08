@@ -1,0 +1,30 @@
+@startuml
+!include style.iuml
+title UC-09 · 搜索与筛选帖子
+hide footbox
+skinparam maxMessageSize 245
+
+actor "普通用户" as U
+boundary "搜索页面" as UI
+control "论坛控制" as C
+entity "本站会话／账号" as A
+entity "帖子／板块" as P
+
+U -> UI : 提交关键词和校区筛选条件
+UI -> C : 提交关键词和校区筛选条件
+C -> A : 校验当前会话与账号状态
+A --> C : 访问资格
+break 会话无效或账号受限
+  C --> UI : 引导登录或拒绝操作
+  UI --> U : 显示原因
+end
+C -> P : 筛选当前可见帖子：标题或正文命中，且符合所选校区
+P --> C : 搜索结果
+alt 存在匹配项
+  C --> UI : 返回可见帖子列表
+  UI --> U : 展示搜索结果
+else 无匹配项
+  C --> UI : 返回空列表
+  UI --> U : 显示无结果提示
+end
+@enduml

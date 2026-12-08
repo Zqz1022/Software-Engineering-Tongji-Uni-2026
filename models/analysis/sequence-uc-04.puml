@@ -1,0 +1,36 @@
+@startuml
+!include style.iuml
+title UC-04 · 发布帖子
+hide footbox
+skinparam maxMessageSize 245
+
+actor "帖子作者" as U
+boundary "发帖页面" as UI
+control "论坛控制" as C
+entity "本站会话／账号" as A
+entity "板块" as B
+entity "帖子" as P
+
+U -> UI : 提交标题、正文、板块和校区标签
+UI -> C : 提交标题、正文、板块和校区标签
+C -> A : 校验当前会话与账号状态
+A --> C : 访问资格
+break 会话无效或账号受限
+  C --> UI : 引导登录或拒绝操作
+  UI --> U : 显示原因
+end
+C -> B : 检查板块是否允许发布
+B --> C : 板块状态
+alt 板块或校区无效、标题或正文为空
+  C --> UI : 返回输入错误
+else 校验通过
+  C -> P : 以当前账号为作者发布帖子，记录发布时间
+  P --> C : 帖子编号或保存失败
+  alt 保存成功
+    C --> UI : 返回帖子编号与详情
+    UI --> U : 展示已发布帖子
+  else 保存失败
+    C --> UI : 提示发布失败
+  end
+end
+@enduml

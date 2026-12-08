@@ -7,17 +7,28 @@ skinparam linetype polyline
 class "账号" as Account <<引用>>
 class "一对一会话" as Conversation <<entity>> {
   会话标识
+  取得双方唯一会话()
+  读取可见历史()
 }
 class "会话成员" as ConversationMember <<entity>> {
   已确认读取位置
+  统计本人未读()
+  推进已读位置()
 }
 class "文本消息" as TextMessage <<entity>> {
   消息编号、客户端请求标识
   正文、服务端保存时间
+  按原请求确认或保存()
 }
-class "拉黑关系" as BlockRelation <<entity>>
+class "拉黑关系" as BlockRelation <<entity>> {
+  发起拉黑()
+  解除本人拉黑()
+  判断双方能否发送()
+}
 class "发送尝试" as SendAttempt <<boundary>> {
   客户端请求标识、原文、确认状态
+  保留未确认请求()
+  使用原标识重试()
 }
 
 Conversation "1" *-- "2" ConversationMember

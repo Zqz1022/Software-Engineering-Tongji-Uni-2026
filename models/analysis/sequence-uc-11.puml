@@ -1,0 +1,41 @@
+@startuml
+!include style.iuml
+title UC-11 · 查看会话与历史
+hide footbox
+skinparam maxMessageSize 245
+
+actor "会话参与者" as U
+boundary "会话列表／对话页" as UI
+control "私聊控制" as C
+entity "本站会话／账号" as A
+entity "一对一会话／会话成员" as D
+entity "文本消息" as M
+
+U -> UI : 打开会话列表或已有会话
+UI -> C : 打开会话列表或已有会话
+C -> A : 校验当前会话与账号状态
+A --> C : 访问资格
+break 会话无效或账号受限
+  C --> UI : 引导登录或拒绝操作
+  UI --> U : 显示原因
+end
+alt 查看会话列表
+  C -> D : 读取当前账号参与的会话
+  D --> C : 本人会话清单
+  C --> UI : 返回清单
+else 打开会话或重连补齐历史
+  C -> D : 核对当前账号属于该会话
+  D --> C : 参与资格
+  alt 非参与者
+    C --> UI : 拒绝访问
+  else 有参与资格
+    C -> M : 从已知位置读取该会话可见历史
+    M --> C : 按序排列的消息
+    C --> UI : 返回历史；按消息编号去重补齐
+    UI --> U : 展示会话记录
+  end
+end
+note over D,M
+  拉黑后保留原参与者读取历史的资格。
+end note
+@enduml

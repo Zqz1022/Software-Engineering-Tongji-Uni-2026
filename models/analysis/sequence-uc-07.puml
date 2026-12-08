@@ -1,0 +1,34 @@
+@startuml
+!include style.iuml
+title UC-07 · 编辑本人帖子
+hide footbox
+skinparam maxMessageSize 245
+
+actor "帖子作者" as U
+boundary "编辑页面" as UI
+control "论坛控制" as C
+entity "本站会话／账号" as A
+entity "帖子" as P
+entity "板块" as B
+
+U -> UI : 提交本人帖子的修改内容
+UI -> C : 提交本人帖子的修改内容
+C -> A : 校验当前会话与账号状态
+A --> C : 访问资格
+break 会话无效或账号受限
+  C --> UI : 引导登录或拒绝操作
+  UI --> U : 显示原因
+end
+C -> P : 获取帖子作者与当前可见性
+P --> C : 所有权和可见性
+C -> B : 校验修改后的板块
+B --> C : 板块状态
+alt 非作者、帖子不可见或修改内容不符合发布条件
+  C --> UI : 拒绝并保留原帖
+else 作者提交合法修改
+  C -> P : 更新标题、正文、板块与校区，保留作者及发布时间
+  P --> C : 修改结果
+  C --> UI : 返回更新后的详情或保存错误
+  UI --> U : 展示处理结果
+end
+@enduml

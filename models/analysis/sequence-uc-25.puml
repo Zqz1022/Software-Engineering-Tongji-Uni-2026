@@ -1,0 +1,45 @@
+@startuml
+!include style.iuml
+title UC-25 · 查看订单与会员期限
+hide footbox
+skinparam maxMessageSize 245
+
+actor "购买者" as U
+boundary "本人订单页" as UI
+control "订单查询控制" as C
+entity "本站会话／账号" as A
+entity "充值订单／订单快照" as O
+participant "订单绑定的支付平台" as P
+control "支付核验与权益发放" as G
+entity "VIP 权益" as V
+
+U -> UI : 查看本人订单详情或刷新支付结果
+UI -> C : 查看本人订单详情或刷新支付结果
+C -> A : 校验当前会话与账号状态
+A --> C : 访问资格
+break 会话无效或账号受限
+  C --> UI : 引导登录或拒绝操作
+  UI --> U : 显示原因
+end
+C -> O : 核对订单属于当前账号
+O --> C : 本人订单或无权读取
+break 他人订单或订单不存在
+  C --> UI : 拒绝读取订单详情
+end
+opt 请求刷新且通知延迟或结果待核对
+  C -> P : 通过订单绑定的渠道查单
+  P --> C : 查询响应或外部失败
+  alt 响应可信
+    C -> G : 按 UC-26 核验并应用查询结果
+    G --> C : 处理结果
+  else 查单失败或响应不可信
+    C -> C : 保留已有结果，标记本次刷新可重试
+  end
+end
+C -> O : 读取已保存的渠道、金额、支付及权益发放状态
+O --> C : 本单明细
+C -> V : 读取购买账号当前总会员期限
+V --> C : 当前期限或尚无权益
+C --> UI : 返回订单、当前期限及本次刷新结果
+UI --> U : 展示本人订单；查单失败时同时提示重试
+@enduml

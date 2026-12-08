@@ -1,0 +1,35 @@
+@startuml
+!include style.iuml
+title UC-05 · 查看帖子详情
+hide footbox
+skinparam maxMessageSize 245
+
+actor "普通用户" as U
+boundary "帖子详情页" as UI
+control "论坛控制" as C
+entity "本站会话／账号" as A
+entity "帖子／板块" as P
+entity "评论" as M
+entity "VIP 权益" as V
+
+U -> UI : 打开帖子详情
+UI -> C : 打开帖子详情
+C -> A : 校验当前会话与账号状态
+A --> C : 访问资格
+break 会话无效或账号受限
+  C --> UI : 引导登录或拒绝操作
+  UI --> U : 显示原因
+end
+C -> P : 读取帖子、作者、板块及可见性
+P --> C : 帖子详情或不可访问
+alt 不存在、已隐藏或已删除
+  C --> UI : 提示详情不可访问
+else 帖子可见
+  C -> M : 读取该帖公开可见的评论及作者
+  M --> C : 可见评论列表
+  C -> V : 按各作者当前会员期限确定昵称样式
+  V --> C : 作者展示状态
+  C --> UI : 返回详情、评论及有权使用的评论和私聊入口
+  UI --> U : 展示帖子与评论
+end
+@enduml

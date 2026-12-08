@@ -1,0 +1,32 @@
+@startuml
+!include style.iuml
+title UC-06 · 发表评论
+hide footbox
+skinparam maxMessageSize 245
+
+actor "评论作者" as U
+boundary "帖子详情页" as UI
+control "论坛控制" as C
+entity "本站会话／账号" as A
+entity "帖子" as P
+entity "评论" as M
+
+U -> UI : 向帖子提交评论正文
+UI -> C : 向帖子提交评论正文
+C -> A : 校验当前会话与账号状态
+A --> C : 访问资格
+break 会话无效或账号受限
+  C --> UI : 引导登录或拒绝操作
+  UI --> U : 显示原因
+end
+C -> P : 检查帖子可见且开放评论
+P --> C : 帖子和评论开放状态
+alt 正文无效、帖子不可见或评论已关闭
+  C --> UI : 拒绝新增评论
+else 允许评论
+  C -> M : 将评论发表到帖子，记录当前作者与时间
+  M --> C : 已保存的评论或失败
+  C --> UI : 返回结果
+  UI --> U : 显示新评论或错误
+end
+@enduml

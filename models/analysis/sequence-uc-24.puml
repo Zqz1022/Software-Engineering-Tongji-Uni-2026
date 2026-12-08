@@ -1,0 +1,49 @@
+@startuml
+!include style.iuml
+title UC-24 · 续费及按期限使用权益
+hide footbox
+skinparam maxMessageSize 245
+
+actor "用户" as U
+boundary "会员权益页面" as UI
+control "会员权益控制" as C
+control "支付核验与权益发放" as G
+entity "本站会话／账号" as A
+entity "权益发放记录" as R
+entity "VIP 权益" as V
+
+alt 已核验成功的续费订单进入发放
+  G -> C : 提交已确认的购买账号、订单和快照时长
+  group 与订单成功状态在同一提交中，按账号串行累加
+    C -> R : 查询该订单是否已有发放记录
+    R --> C : 本单发放情况
+    alt 本单已发放
+      C --> G : 返回原结果
+    else 首次发放
+      C -> V : 读取购买账号原到期时刻
+      V --> C : 原期限或尚无权益
+      C -> V : 从原期限与发放时刻的较晚者累加快照时长
+      note right of V : 尚无权益时，从发放时刻起算。
+      C -> R : 保存本单计入时长及新到期时间
+      R --> C : 登记结果
+      C --> G : 返回待一并提交的结果，失败时回滚
+    end
+  end
+else 用户访问本人权益
+  U -> UI : 查看当前会员状态
+  UI -> C : 查询本人会员期限
+  C -> A : 校验会话与账号状态
+  A --> C : 访问资格
+  break 资格无效
+    C --> UI : 拒绝访问
+  end
+  C -> V : 按服务端当前时刻核对到期时刻
+  V --> C : 到期时刻和有效性
+  alt 当前时刻早于到期时刻
+    C --> UI : 显示有效期限并启用会员展示
+  else 已到期或尚无权益
+    C --> UI : 停用金色昵称及专属装扮，普通交流及独立管理授权保留
+  end
+  UI --> U : 展示当前权益
+end
+@enduml

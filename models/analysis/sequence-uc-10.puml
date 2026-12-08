@@ -1,0 +1,37 @@
+@startuml
+!include style.iuml
+title UC-10 · 发起私聊
+hide footbox
+skinparam maxMessageSize 245
+
+actor "发起者" as U
+boundary "帖子作者入口" as UI
+control "私聊控制" as C
+entity "本站会话／账号" as A
+entity "拉黑关系" as B
+entity "一对一会话／会话成员" as D
+
+U -> UI : 与帖子作者私聊
+UI -> C : 与帖子作者私聊
+C -> A : 校验当前会话与账号状态
+A --> C : 访问资格
+break 会话无效或账号受限
+  C --> UI : 引导登录或拒绝操作
+  UI --> U : 显示原因
+end
+C -> A : 查询目标账号状态，检查双方是否为同一账号
+A --> C : 双方状态及身份
+C -> B : 检查两个方向的拉黑关系
+B --> C : 当前限制
+alt 自聊、目标受限或任一方向拉黑
+  C --> UI : 拒绝建立会话
+else 允许交谈
+  C -> D : 按双方账号原子取得或创建唯一会话
+  D --> C : 会话标识
+  C --> UI : 返回会话
+  UI --> U : 打开对话
+end
+note over D
+  并发发起复用同一会话，接收者可离线。
+end note
+@enduml

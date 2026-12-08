@@ -7,24 +7,35 @@ skinparam linetype polyline
 class "账号" as Account <<引用>>
 class "VIP 套餐" as VipPlan <<entity>> {
   价格、币种、购买时长、是否在售
+  生成在售套餐快照()
+  更新套餐配置()
 }
 class "充值订单" as PaymentOrder <<entity>> {
   订单编号、绑定渠道、支付／发放状态
+  核对购买人和绑定渠道()
+  确认支付并登记发放()
 }
 class "订单快照" as PlanSnapshot <<value object>> {
   金额、币种、购买时长
+  核对金额与币种()
 }
 class "已核验支付结果" as VerifiedPayment <<entity>> {
   平台交易标识、核验结果
+  判断交易是否成功()
 }
 class "权益发放记录" as BenefitGrant <<entity>> {
   发放时间、计入时长、新到期时间
+  按订单登记唯一发放()
 }
 class "VIP 权益" as VipEntitlement <<entity>> {
   到期时刻
+  判断当前是否有效()
+  按购买时长续期()
 }
 class "主页装扮选择" as ProfileDecoration <<entity>> {
   所选装扮
+  保存本人可用装扮()
+  取得当前展示装扮()
 }
 
 Account "1" -- "0..*" PaymentOrder : 购买
@@ -44,5 +55,11 @@ note bottom of VipEntitlement
   同一订单只发放一次，不同订单分别累加。
   新期限 = max(原期限, 发放时间) + 快照购买时长。
   服务端当前时刻早于到期时刻才享有 VIP。
+  只更新订单购买账号的权益。
+end note
+note right of ProfileDecoration
+  有效 VIP 可保存平台提供的本人装扮。
+  帖子、评论、主页按作者权益统一显示金色昵称。
+  到期改用普通展示，保留普通交流及独立管理授权。
 end note
 @enduml

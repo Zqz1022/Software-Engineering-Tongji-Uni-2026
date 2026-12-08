@@ -1,0 +1,36 @@
+@startuml
+!include style.iuml
+title UC-02 · 维护个人资料
+hide footbox
+skinparam maxMessageSize 245
+
+actor "普通用户" as U
+boundary "本人资料页" as UI
+control "资料控制" as C
+entity "本站会话／账号" as A
+entity "个人资料" as P
+
+U -> UI : 打开本人资料
+UI -> C : 打开本人资料
+C -> A : 校验当前会话与账号状态
+A --> C : 访问资格
+break 会话无效或账号受限
+  C --> UI : 引导登录或拒绝操作
+  UI --> U : 显示原因
+end
+C -> P : 按当前账号读取资料
+P --> C : 昵称、所在校区
+C --> UI : 回显本人资料
+U -> UI : 修改昵称、校区并保存
+UI -> C : 提交变更
+C -> A : 再次确认有效会话及本人身份
+A --> C : 当前账号或访问失败
+alt 无权、夹带受保护字段或资料无效
+  C --> UI : 拒绝变更并提示原因
+else 本人提交合法资料
+  C -> P : 更新本人昵称与校区
+  P --> C : 已保存资料或保存失败
+  C --> UI : 返回保存结果
+  UI --> U : 成功时刷新本人资料
+end
+@enduml

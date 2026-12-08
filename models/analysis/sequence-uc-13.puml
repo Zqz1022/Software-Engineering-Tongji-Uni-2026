@@ -1,0 +1,42 @@
+@startuml
+!include style.iuml
+title UC-13 · 查看未读与标记已读
+hide footbox
+skinparam maxMessageSize 245
+
+actor "接收者" as U
+boundary "会话列表／对话页" as UI
+control "私聊控制" as C
+entity "本站会话／账号" as A
+entity "会话成员" as D
+entity "文本消息" as M
+
+U -> UI : 查看未读数量或确认读取位置
+UI -> C : 查看未读数量或确认读取位置
+C -> A : 校验当前会话与账号状态
+A --> C : 访问资格
+break 会话无效或账号受限
+  C --> UI : 引导登录或拒绝操作
+  UI --> U : 显示原因
+end
+C -> D : 校验本人参与关系，读取已确认位置
+D --> C : 参与资格及读取位置
+break 非参与者
+  C --> UI : 拒绝访问
+end
+alt 查看未读
+  C -> M : 统计已确认位置之后、由对方发来的消息
+  M --> C : 未读数量
+  C --> UI : 显示本人未读数
+else 确认已读到指定消息
+  C -> M : 校验该消息属于当前会话且位置有效
+  M --> C : 位置校验结果
+  alt 无效或跨会话位置
+    C --> UI : 拒绝更新
+  else 合法位置
+    C -> D : 只向前推进到已确认位置
+    D --> C : 最终读取位置
+    C --> UI : 返回读取位置；随后到达的消息继续计未读
+  end
+end
+@enduml

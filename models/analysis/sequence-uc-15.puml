@@ -1,0 +1,36 @@
+@startuml
+!include style.iuml
+title UC-15 · 提交举报
+hide footbox
+skinparam maxMessageSize 245
+
+actor "举报人" as U
+boundary "举报页面" as UI
+control "治理控制" as C
+entity "本站会话／账号" as A
+entity "公开内容／文本消息" as T
+entity "举报／举报证据" as R
+
+U -> UI : 提交对象、原因和选定证据
+UI -> C : 提交对象、原因和选定证据
+C -> A : 校验当前会话与账号状态
+A --> C : 访问资格
+break 会话无效或账号受限
+  C --> UI : 引导登录或拒绝操作
+  UI --> U : 显示原因
+end
+alt 举报帖子或评论
+  C -> T : 检查目标公开内容可见
+else 举报私聊消息
+  C -> T : 核对目标及选定消息均为本人收到的相关消息
+end
+T --> C : 举报资格与可用证据
+alt 原因无效、目标无效或无举报资格
+  C --> UI : 拒绝提交
+else 举报有效
+  C -> R : 保存举报及选定的最小证据
+  R --> C : 举报编号与待处理状态，或失败
+  C --> UI : 返回提交结果
+  UI --> U : 显示举报编号、状态或错误
+end
+@enduml
