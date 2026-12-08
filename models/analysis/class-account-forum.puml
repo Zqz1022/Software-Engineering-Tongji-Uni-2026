@@ -9,33 +9,50 @@ package "登录与账号" {
   class "登录上下文" as LoginContext <<entity>> {
     state、发起浏览器、渠道、应用标识
     失效时间、使用状态
+    校验并占用回调()
+    结束本次授权()
   }
   class "渠道身份" as ChannelIdentity <<entity>> {
     渠道、应用标识、渠道用户标识
+    定位或建立账号映射()
   }
   class "本站会话" as SiteSession <<entity>> {
     会话标识、有效期
+    建立本站会话()
+    判断会话是否有效()
   }
   class "账号" as Account <<entity>> {
     账号标识、正常／受限
+    判断业务访问资格()
+    调整账号限制()
   }
   class "个人资料" as Profile <<entity>> {
     昵称、所在校区
+    更新本人昵称与校区()
   }
 }
 
 package "公开论坛" {
   abstract class "公开内容" as PublicContent <<entity>> {
     内容标识、可见性、发布时间
+    判断是否可见()
+    由作者删除()
+    按治理决定隐藏()
   }
   class "帖子" as Post <<entity>> {
     标题、正文、校区标签、评论是否开放
+    发布帖子()
+    编辑本人帖子()
+    判断是否开放评论()
   }
   class "评论" as Comment <<entity>> {
     正文
+    发表到帖子()
   }
   class "板块" as Board <<entity>> {
     板块标识、名称
+    列出可见帖子()
+    更新板块配置()
   }
 }
 

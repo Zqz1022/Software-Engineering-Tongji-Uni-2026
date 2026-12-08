@@ -1,0 +1,72 @@
+@startuml
+!include style.iuml
+title UC-17 · 管理平台与举报
+hide footbox
+skinparam maxMessageSize 245
+
+actor "管理员" as U
+boundary "平台管理页" as UI
+control "治理控制" as C
+entity "本站会话／账号" as A
+entity "管理员授权" as G
+entity "板块／版主授权" as B
+entity "举报／举报证据" as R
+entity "公开内容" as T
+entity "VIP 套餐／充值订单" as P
+entity "管理审计" as L
+
+U -> UI : 提交管理请求
+UI -> C : 提交管理请求
+C -> A : 校验当前会话与账号状态
+A --> C : 访问资格
+break 会话无效或账号受限
+  C --> UI : 引导登录或拒绝操作
+  UI --> U : 显示原因
+end
+C -> G : 核对管理员授权
+G --> C : 平台管理资格
+break 无管理权限
+  C --> UI : 拒绝管理操作
+end
+alt 调整板块或版主授权范围
+  C -> B : 核对并保存板块配置或版主授权范围
+  B --> C : 变更结果
+else 设置或解除账号限制
+  C -> A : 校验目标和限制条件，更新账号状态
+  A --> C : 变更结果
+else 分派举报
+  C -> R : 核对待处理状态及受派资格，更新受派人
+  R --> C : 分派结果
+else 查阅证据或处置举报
+  C -> R : 核对当前举报授权；私聊证据限于分派给本人的举报
+  R --> C : 资格结果
+  break 无该举报权限
+    C --> UI : 拒绝访问证据
+  end
+  C -> R : 读取选定证据
+  R --> C : 授权范围内的证据
+  opt 请求完成处置
+    break 缺少处置理由
+      C --> UI : 拒绝完成处置
+    end
+    opt 针对公开内容的处置
+      C -> T : 执行对目标内容的处置
+    end
+    C -> R : 保存理由和处理结果，标记已处理
+    R --> C : 处置结果
+  end
+else 维护 VIP 套餐
+  C -> P : 更新在售配置，保留已有订单快照
+  P --> C : 套餐变更结果
+else 查询充值订单
+  C -> P : 只读查询订单及已确认状态
+  P --> C : 订单查询结果
+end
+C -> L : 记录操作人、对象、时间、理由和结果
+L --> C : 审计记录结果
+alt 操作及审计成功
+  C --> UI : 返回变更、证据或查询结果
+else 保存失败
+  C --> UI : 返回失败，写操作与审计一致回滚
+end
+@enduml

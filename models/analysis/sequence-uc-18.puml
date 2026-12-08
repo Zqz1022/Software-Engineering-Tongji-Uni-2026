@@ -1,0 +1,39 @@
+@startuml
+!include style.iuml
+title UC-18 · 重试并确认消息结果
+hide footbox
+skinparam maxMessageSize 245
+
+actor "发送者" as U
+boundary "发送尝试" as UI
+control "私聊控制" as C
+entity "本站会话／账号／会话成员" as D
+entity "拉黑关系" as B
+entity "文本消息" as M
+
+U -> UI : 对失败或未确认的发送重试
+UI -> C : 重新提交原会话、原请求标识及原文
+C -> D : 重新验证当前会话、双方账号及发送者参与资格
+D --> C : 当前访问资格
+C -> B : 检查当前双方拉黑关系
+B --> C : 当前限制
+break 权限已撤销、已拉黑或正文无效
+  C --> UI : 拒绝重试；原参与者可按权限读取历史
+end
+C -> M : 以发送者及原标识原子查找或保存
+alt 已保存且会话与原文相同
+  M --> C : 原消息编号及时间
+  C --> UI : 返回原保存确认
+else 标识与其他会话或正文冲突
+  M --> C : 冲突
+  C --> UI : 拒绝覆盖原消息
+else 首次保存成功
+  M --> C : 新消息编号及时间
+  C --> UI : 返回保存确认
+  ref over C,M : 按 UC-12 投递新保存的消息；接收者离线时由历史补齐
+else 保存失败
+  M --> C : 失败
+  C --> UI : 保留原请求以便重试
+end
+UI --> U : 显示已取得的结果；确认再次丢失时仍标为未确认
+@enduml

@@ -7,7 +7,10 @@ state "已处理" as Resolved
 
 [*] --> Pending : 校验举报资格并保存对象、原因及选定证据
 Pending --> Pending : 管理员分派 / 更新受派人及审计
+Pending : 请求处置 [越权或未填写理由] / 拒绝并保持待处理
+Pending : 处置保存失败 / 回滚举报、内容处置与审计
 Pending --> Resolved : 有处置权限且提供理由\n/ 一致记录举报结果、适用的内容处置和审计
+Resolved --> [*] : 结案，保留结果和审计
 
 note bottom of Pending
   授权板块内的公开举报可由版主处理。

@@ -1,0 +1,43 @@
+@startuml
+!include style.iuml
+title UC-20 · 选择套餐并创建订单
+hide footbox
+skinparam maxMessageSize 245
+
+actor "购买者" as U
+boundary "VIP 充值页" as UI
+control "订单控制" as C
+entity "本站会话／账号" as A
+entity "VIP 套餐" as P
+entity "充值订单／订单快照" as O
+
+U -> UI : 查看可购买的 VIP 套餐
+UI -> C : 查看可购买的 VIP 套餐
+C -> A : 校验当前会话与账号状态
+A --> C : 访问资格
+break 会话无效或账号受限
+  C --> UI : 引导登录或拒绝操作
+  UI --> U : 显示原因
+end
+C -> P : 读取在售套餐的权益、价格、币种与时长
+P --> C : 在售套餐和可用渠道
+C --> UI : 展示购买选项
+U -> UI : 选择套餐及支付宝或微信支付
+UI -> C : 提交创建本人订单请求
+C -> A : 重新确认购买者的有效会话及账号状态
+A --> C : 当前购买者或拒绝
+C -> P : 复核在售状态并取得服务端价格、币种与时长
+P --> C : 套餐快照数据或已下架
+alt 账号无效、套餐下架、渠道无效或篡改购买人／价格
+  C --> UI : 拒绝创建有效订单
+else 允许购买
+  C -> O : 创建绑定本人及渠道的订单，保存套餐快照
+  O --> C : 本人订单编号或保存失败
+  alt 保存成功
+    C --> UI : 返回订单及绑定渠道的支付入口
+    UI --> U : 展示订单金额与支付入口
+  else 保存失败
+    C --> UI : 提示下单失败
+  end
+end
+@enduml

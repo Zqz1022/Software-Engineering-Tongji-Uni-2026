@@ -1,0 +1,33 @@
+@startuml
+!include style.iuml
+title UC-08 · 删除本人内容
+hide footbox
+skinparam maxMessageSize 245
+
+actor "内容作者" as U
+boundary "帖子或评论页面" as UI
+control "论坛控制" as C
+entity "本站会话／账号" as A
+entity "公开内容（帖子或评论）" as P
+
+U -> UI : 确认删除指定帖子或评论
+UI -> C : 确认删除指定帖子或评论
+C -> A : 校验当前会话与账号状态
+A --> C : 访问资格
+break 会话无效或账号受限
+  C --> UI : 引导登录或拒绝操作
+  UI --> U : 显示原因
+end
+C -> P : 核对作者及删除状态
+P --> C : 作者与当前状态
+alt 非作者或未确认
+  C --> UI : 拒绝删除
+else 作者重复删除
+  C --> UI : 返回既有删除结果
+else 作者首次确认
+  C -> P : 标记已删除，保留举报和审计所需记录
+  P --> C : 删除结果
+  C --> UI : 成功时刷新列表、搜索或详情
+  UI --> U : 显示删除结果
+end
+@enduml

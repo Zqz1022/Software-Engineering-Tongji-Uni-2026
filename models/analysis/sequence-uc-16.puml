@@ -1,0 +1,54 @@
+@startuml
+!include style.iuml
+title UC-16 · 处理板块举报
+hide footbox
+skinparam maxMessageSize 245
+
+actor "版主" as U
+boundary "板块治理页" as UI
+control "治理控制" as C
+entity "本站会话／账号" as A
+entity "版主授权" as G
+entity "举报／举报证据" as R
+entity "公开内容" as T
+entity "管理审计" as L
+
+U -> UI : 请求处理板块举报
+UI -> C : 请求处理板块举报
+C -> A : 校验当前会话与账号状态
+A --> C : 访问资格
+break 会话无效或账号受限
+  C --> UI : 引导登录或拒绝操作
+  UI --> U : 显示原因
+end
+C -> R : 读取举报类型、所属板块与当前状态
+R --> C : 授权判断所需信息
+C -> G : 核对当前版主授权板块
+G --> C : 处理资格
+break 跨板块、私聊举报或无版主权限
+  C --> UI : 拒绝查阅和处置
+end
+C -> T : 读取被举报的公开内容
+T --> C : 相关内容
+C --> UI : 展示待处置内容
+U -> UI : 填写理由并提交处置
+UI -> C : 提交处置决定
+C -> A : 重新核对会话及账号状态
+A --> C : 当前访问资格
+C -> G : 重新核对当前版主的板块处置权限
+G --> C : 当前处置资格
+alt 资格失效或缺少理由
+  C --> UI : 拒绝处置，保留原状态
+else 处置有效
+  group 一致保存
+    C -> T : 执行适用的内容处置
+    C -> R : 保存决定和理由，标记已处理
+    C -> L : 记录操作人、对象、时间、理由、结果
+  end
+  alt 保存成功
+    C --> UI : 返回处理结果
+  else 保存失败
+    C --> UI : 撤销本次变更，举报仍待处理
+  end
+end
+@enduml

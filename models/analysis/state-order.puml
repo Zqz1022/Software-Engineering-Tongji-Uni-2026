@@ -14,11 +14,15 @@ Pending --> Processing : 签名或查单可信且业务字段匹配 [支付成�
 Unpaid --> Processing : 关闭与成功结果冲突 [主动查单确认成功]
 Processing --> Processing : 保存中断 / 通知重试或查单重新核验
 Processing --> Granted : 首次成功 / 一致保存交易、发放记录和新期限
-Granted --> Granted : 重复成功或迟到的未支付结果 / 保留已有结果
+Granted --> [*] : 支付与发放均已一致保存
 
 note bottom of Processing
   “待一致保存”表示处理过程或待恢复结果。
   一致保存成功后才向用户报告权益生效。
   未确认成功的结果不增加时长。
+end note
+note bottom of Granted
+  已发放是订单的业务终态，已保存的结果仍可查询。
+  重复通知返回原发放结果，迟到的未支付结果不覆盖成功。
 end note
 @enduml

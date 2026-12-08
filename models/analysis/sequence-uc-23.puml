@@ -1,0 +1,49 @@
+@startuml
+!include style.iuml
+title UC-23 · 使用金色昵称与主页装扮
+hide footbox
+skinparam maxMessageSize 245
+
+actor "访问用户" as U
+boundary "帖子／评论／个人主页" as UI
+control "会员展示控制" as C
+entity "本站会话／账号" as A
+entity "VIP 权益" as V
+entity "主页装扮选择" as D
+
+U -> UI : 查看展示区域或设置本人主页装扮
+UI -> C : 查看展示区域或设置本人主页装扮
+C -> A : 校验当前会话与账号状态
+A --> C : 访问资格
+break 会话无效或账号受限
+  C --> UI : 引导登录或拒绝操作
+  UI --> U : 显示原因
+end
+alt 查看帖子、评论或个人主页
+  C -> V : 按各内容作者或主页所有者、服务端当前时刻判断权益
+  V --> C : 各展示账号的有效状态
+  opt 查看有效 VIP 的个人主页
+    C -> D : 读取主页所有者当前可用的所选装扮
+    D --> C : 所选装扮或默认装扮
+  end
+  C --> UI : 有效 VIP 昵称统一为金色；其他账号使用普通昵称和装扮
+  UI --> U : 展示昵称及适用的主页装扮
+else 保存本人装扮
+  C -> V : 按当前操作账号及服务端时间判断会员是否有效
+  V --> C : 权益有效、已到期或不存在
+  alt 普通用户或会员已到期
+    C --> UI : 拒绝专属装扮设置
+  else VIP 有效
+    C -> D : 核对平台可用选项与本人归属
+    D --> C : 选项及归属校验结果
+    alt 非平台选项或请求修改他人主页
+      C --> UI : 拒绝修改
+    else 可用且属于本人
+      C -> D : 保存所选装扮
+      D --> C : 保存结果
+      C --> UI : 返回已选装扮或保存错误
+      UI --> U : 成功后按选择展示主页
+    end
+  end
+end
+@enduml

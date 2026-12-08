@@ -25,15 +25,9 @@
 | UC-20～UC-26 | 充值订单支付与发放 | [图源](state-order.puml) | [预览](state-order.svg) |
 | UC-23、UC-24、UC-26 | 账号 VIP 权益 | [图源](state-vip.puml) | [预览](state-vip.svg) |
 
-## 顺序图
+## 顺序图与需求追溯
 
-| 用例 | 场景范围 | PlantUML | SVG |
-| --- | --- | --- | --- |
-| UC-01、UC-19 | QQ／微信授权，回调校验，首次建号与会话建立 | [图源](sequence-login.puml) | [预览](sequence-login.svg) |
-| UC-02～UC-09 | 资料维护、帖子浏览与写入、评论和搜索 | [图源](sequence-forum.puml) | [预览](sequence-forum.svg) |
-| UC-10～UC-14、UC-18 | 建立会话、发送及重试、历史补齐、已读与拉黑 | [图源](sequence-chat.puml) | [预览](sequence-chat.svg) |
-| UC-15～UC-17 | 最小证据、版主范围、管理员分派和处置审计 | [图源](sequence-governance.puml) | [预览](sequence-governance.svg) |
-| UC-20～UC-26 | 下单、双渠道核验、幂等发放、查询与权益使用 | [图源](sequence-payment.puml) | [预览](sequence-payment.svg) |
+UC-01 至 UC-26 各有一张独立顺序图。按编号打开[需求追溯矩阵](traceability.md)，可查看每个用例的图源、SVG、用户故事、承担职责的类及相关状态。
 
 ## 生成预览
 

@@ -8,16 +8,24 @@ class "账号" as Account <<引用>>
 class "板块" as Board <<引用>>
 class "公开内容" as PublicContent <<引用>>
 class "文本消息" as TextMessage <<引用>>
-class "版主授权" as ModeratorGrant <<entity>>
-class "管理员授权" as AdminGrant <<entity>>
+class "版主授权" as ModeratorGrant <<entity>> {
+  判断板块管理范围()
+}
+class "管理员授权" as AdminGrant <<entity>> {
+  判断平台管理权限()
+}
 class "举报" as Report <<entity>> {
   举报编号、原因、状态
+  分派待处理举报()
+  按理由完成处置()
 }
 class "举报证据" as ReportEvidence <<entity>> {
   举报人选定的最小必要证据
+  按举报授权提供选定证据()
 }
 class "管理审计" as AuditRecord <<entity>> {
   操作、对象、时间、理由、结果
+  记录管理结果()
 }
 
 Account "1" -- "0..*" Report : 提交
