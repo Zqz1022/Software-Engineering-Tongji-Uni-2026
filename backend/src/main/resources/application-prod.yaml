@@ -9,5 +9,7 @@ server:
       cookie:
         secure: true
 app:
+  chat:
+    public-origin: ${APP_PUBLIC_ORIGIN}
   dev-login:
     enabled: false

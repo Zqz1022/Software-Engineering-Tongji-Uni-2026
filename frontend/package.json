@@ -15,6 +15,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "test:chat-load": "node scripts/chat-load.mjs",
     "format": "prettier --write . ../contracts",
     "format:check": "prettier --check . ../contracts",
     "api:generate": "node scripts/api-types.mjs",

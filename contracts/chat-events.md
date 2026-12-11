@@ -1,6 +1,6 @@
 # 私聊事件协议 v1
 
-负责人周禹佟；对应 US-10—14、18—20、SRS BR-05—08。HTTP 接口见 [OpenAPI](openapi.yaml)，事件载荷见 [JSON Schema](chat-events.schema.json)，可用样例见 [examples](chat-events.examples.json)。这是待实现契约，当前框架未开放 WebSocket。
+负责人周禹佟；对应 US-10—14、18—20、SRS BR-05—08。HTTP 接口见 [OpenAPI](openapi.yaml)，事件载荷见 [JSON Schema](chat-events.schema.json)，可用样例见 [examples](chat-events.examples.json)。本地 chat 分支已实现本协议；使用、验证记录与跨模块验收边界见 [私聊实现说明](../docs/development/chat.md)。实现状态不代表远端合并或故事已关闭。
 
 ## 1. 建连和身份
 
