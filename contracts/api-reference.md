@@ -1,0 +1,211 @@
+# 同济校园论坛 API 接口说明
+
+本页对应 OpenAPI 3.0.3 契约版本 `0.1.0-design` 和 SRS 1.0。表中的接口路径均相对于 `/api/v1`，括号内为 `operationId`。契约共定义 65 个操作，含 1 个 WebSocket 握手。标有 **已实现** 的 6 个操作由现有框架提供，其余 59 个为待实现设计。用户故事的验收依据见[用户故事与接口覆盖](story-coverage.md)。
+
+[认证与会话](#认证与会话) · [用户资料](#用户资料) · [论坛](#论坛) · [私聊](#私聊) · [会员与支付](#会员与支付) · [举报与治理](#举报与治理) · [开发环境](#开发环境)
+
+## 通用约定
+
+| 项目          | 调用约定                                                                                                                                                                                                                             |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 会话与授权    | 业务接口默认要求有效的 `SESSION` Cookie 和正常账号，服务端另查资源归属或管理授权。Cookie 使用 HttpOnly，生产环境使用 Secure、SameSite=Lax。登录公开入口、开发登录和支付通知的访问条件见各模块。                                      |
+| 写请求与 CSRF | 先调用 `GET /auth/csrf`，再在 `POST`、`PUT`、`PATCH`、`DELETE` 请求中携带 Cookie 和 `X-CSRF-TOKEN`。匿名发起授权也需要 CSRF。登录或注销后重新获取。两条支付通知路径按平台协议验签，豁免 CSRF。                                       |
+| 参数与正文    | `{…}` 表示必填路径参数。表中标为查询的参数均可省略，另有明确标注的除外。正文通常使用 `application/json`，字段默认必填，标注可选的可省略。本站 JSON 请求拒绝未知字段，作者、购买人等身份由服务端确定。                                |
+| 文本          | 纯文本按 Unicode 码点计数并在页面转义。昵称和标题先去除首尾空白再校验。正文和消息保留原文，纯空白会被拒绝。                                                                                                                          |
+| 编号与时间    | 资源数字 ID 和已保存消息的 `sequence` 使用 `1–9007199254740991` 的安全整数。部分游标和计数允许 `0`。请求去重键用 UUID 字符串，订单 ID 用 32 位小写十六进制字符串。API 时间为 UTC 的 RFC3339 字符串，保留毫秒精度，页面使用北京时间。 |
+| 分页          | 表中“分页”指查询参数 `page`（默认 `1`，从 `1` 开始）和 `size`（默认 `20`，范围 `1–100`）。返回 `items`、`page`、`size`、`total`，超出尾页时 `items` 为空。消息历史使用专用游标。                                                     |
+| 响应          | 表中列出 YAML 声明的响应状态。`204` 无正文，`303` 按 `Location` 跳转，`101` 为 WebSocket 升级。常规列表或资源直接返回 JSON。                                                                                                         |
+
+普通接口错误使用 `ApiError`，含 `code`、`message`、`status`，客户端按 `code` 分支。支付通知使用各渠道自己的应答格式。既有框架还可能返回兼容错误码 `REQUEST_REJECTED`。完整说明见[接口维护说明](README.md)。
+
+| HTTP | 常见业务码及含义                                                                                               |
+| ---- | -------------------------------------------------------------------------------------------------------------- |
+| 400  | `INVALID_REQUEST`，字段、长度、枚举或游标非法。                                                                |
+| 401  | `UNAUTHENTICATED`，未登录或会话失效。                                                                          |
+| 403  | `FORBIDDEN`，CSRF 校验失败或权限不足。`ACCOUNT_RESTRICTED` 表示账号受限，`VIP_REQUIRED` 表示操作要求有效会员。 |
+| 404  | `NOT_FOUND`，资源不存在或调用者无权读取该资源，例如他人的订单、会话、举报。                                    |
+| 409  | 业务冲突，具体错误码见对应模块。                                                                               |
+| 429  | `RATE_LIMITED`，按响应头 `Retry-After` 指定的秒数重试。                                                        |
+| 500  | `INTERNAL_ERROR`，内部失败。写入结果待确认时，通过查询或接口约定的幂等键恢复。                                 |
+| 503  | `PROVIDER_UNAVAILABLE` 或 `FEATURE_UNAVAILABLE`，第三方暂时不可用或渠道／模式未启用。                          |
+
+## 认证与会话
+
+| 接口                            | 用途（operationId）                                                  | 请求                                                               | 正常响应                                      | 其他状态                |
+| ------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------- | ----------------------- |
+| `GET /auth/options`             | **已实现**。获取开发登录能力（`getLoginOptions`）                    | 公开                                                               | `200 LoginOptions`                            | —                       |
+| `GET /auth/csrf`                | **已实现**。获取当前会话的 CSRF 请求头名称与 token（`getCsrfToken`） | 公开                                                               | `200 Csrf`                                    | —                       |
+| `GET /auth/me`                  | **已实现**。读取当前账号（`getCurrentUser`）                         | 当前会话                                                           | `200 User`                                    | 401、403                |
+| `POST /auth/logout`             | **已实现**。注销当前会话（`logout`）                                 | 当前会话和 CSRF                                                    | `204`                                         | 403                     |
+| `GET /auth/providers`           | 查询 QQ、微信的可用性（`listLoginProviders`）                        | 公开                                                               | `200 LoginProviders`                          | 400、500                |
+| `POST /auth/{provider}/start`   | 发起第三方登录（`startSocialLogin`）                                 | 公开，携带 CSRF。正文可选字段 `returnTo`                           | `200 LoginRedirect`                           | 400、403、429、500、503 |
+| `GET /auth/{provider}/callback` | 处理授权回调（`completeSocialLogin`）                                | 浏览器顶层访问。查询 `code`、`state`、`error`、`error_description` | `303`，返回 `Location`，成功时轮换会话 Cookie | 500                     |
+| `GET /auth/permissions`         | 读取本人实时管理授权（`getPermissions`）                             | 当前会话                                                           | `200 PermissionSet`                           | 400、401、403、500      |
+
+- `LoginOptions` 含布尔值 `devLoginEnabled`。`Csrf` 含 `headerName`（固定为 `X-CSRF-TOKEN`）和 `token`。框架返回的 `User` 含 `id`、`displayName`、`status`（`ACTIVE` 或 `RESTRICTED`）。
+- `LoginProviders.items` 固定包含 `QQ`、`WECHAT` 各一项，每项含 `provider` 和 `enabled`。`{provider}` 也使用这两个枚举值。登录发起接口接收 JSON 对象，`returnTo` 默认 `/`，还可选 `/chat`、`/vip` 或 `/account`。
+- `LoginRedirect` 含 `authorizationUrl` 和 `expiresAt`。浏览器将当前页面跳转至 `authorizationUrl`。服务端把一次性 `state` 绑定到浏览器会话、渠道和应用，有效期 5 分钟。同一浏览器再次发起授权会使旧上下文失效。
+- 回调成功后轮换会话和 CSRF，跳到已保存的站内路径。取消或校验失败时跳到 `/login?error=…`，错误码为 `AUTH_CANCELLED`、`AUTH_CONTEXT_INVALID`、`AUTH_CODE_INVALID`、`ACCOUNT_RESTRICTED`、`PROVIDER_UNAVAILABLE`、`FEATURE_UNAVAILABLE` 或 `LOGIN_FAILED`。
+- `PermissionSet` 含 `administrator` 和 `moderatedBoardIds`。会员状态由会员模块独立返回，各模块在服务端重新检查管理授权。
+
+## 用户资料
+
+| 接口                          | 用途（operationId）                          | 请求                    | 正常响应         | 其他状态                |
+| ----------------------------- | -------------------------------------------- | ----------------------- | ---------------- | ----------------------- |
+| `GET /users/me/profile`       | 读取本人资料与展示权益（`getMyProfile`）     | —                       | `200 PublicUser` | 400、401、403、500      |
+| `PATCH /users/me/profile`     | 一次更新本人昵称与校区（`updateMyProfile`）  | `displayName`、`campus` | `200 PublicUser` | 400、401、403、500      |
+| `GET /users/{userId}/profile` | 查看指定用户的公开主页（`getPublicProfile`） | —                       | `200 PublicUser` | 400、401、403、404、500 |
+
+- `PublicUser` 含 `id`、`displayName`、`avatarUrl`、`campus` 和 `membership`（`MembershipView`）。头像或校区未设置时，对应字段可为 `null`。受限账号仍可保留公开作者身份，私聊资格由私聊模块判断。
+- 昵称去除首尾空白后须有 2–40 个码点，校区从论坛模块的 `GET /campuses` 取值。首次登录可以没有校区，编辑资料时必须同时提交昵称和校区。头像沿用首次登录的可信渠道资料，缺失时页面使用默认图标。
+
+## 论坛
+
+| 接口                            | 用途（operationId）                        | 请求                                     | 正常响应          | 其他状态                     |
+| ------------------------------- | ------------------------------------------ | ---------------------------------------- | ----------------- | ---------------------------- |
+| `GET /boards`                   | **已实现**。读取启用的板块（`listBoards`） | —                                        | `200 BoardList`   | 401、403                     |
+| `GET /campuses`                 | 读取固定校区列表（`listCampuses`）         | —                                        | `200 CampusList`  | 400、401、403、500           |
+| `GET /posts`                    | 浏览、搜索及筛选帖子（`listPosts`）        | 查询分页、`boardId`、`campus`、`keyword` | `200 PostPage`    | 400、401、403、404、500      |
+| `POST /posts`                   | 发布帖子（`createPost`）                   | `title`、`body`、`boardId`、`campus`     | `201 Post`        | 400、401、403、404、500      |
+| `GET /posts/{postId}`           | 读取帖子详情（`getPost`）                  | —                                        | `200 Post`        | 400、401、403、404、500      |
+| `PUT /posts/{postId}`           | 编辑本人帖子（`updatePost`）               | `title`、`body`、`boardId`、`campus`     | `200 Post`        | 400、401、403、404、500      |
+| `DELETE /posts/{postId}`        | 软删除本人帖子（`deletePost`）             | —                                        | `204`             | 400、401、403、404、500      |
+| `GET /posts/{postId}/comments`  | 分页读取可见评论（`listComments`）         | 查询分页                                 | `200 CommentPage` | 400、401、403、404、500      |
+| `POST /posts/{postId}/comments` | 发表评论（`createComment`）                | `body`                                   | `201 Comment`     | 400、401、403、404、409、500 |
+| `DELETE /comments/{commentId}`  | 软删除本人评论（`deleteComment`）          | —                                        | `204`             | 400、401、403、404、500      |
+
+- `BoardList.items` 为板块数组，每项含 `id`、`code`、`name`、`description`，按排序值及 ID 升序。`CampusList.items` 每项含 `code`、`name`，固定顺序为 `SIPING`（四平路）、`JIADING`（嘉定）、`HUXI`（沪西）、`HUBEI`（沪北）。
+- 列表按 `createdAt`、`id` 降序。关键词去除首尾空白后须有 1–100 个字符，在标题或正文中做字面子串匹配，与板块、校区筛选取交集。例如 `GET /api/v1/posts?boardId=1&campus=JIADING&keyword=组队`。指定停用或不存在的板块返回 `404`，合法的空结果返回空列表。
+- `PostPage.items` 返回 `PostSummary`，含 `id`、`title`、`excerpt`、`boardId`、`campus`、`author`、`commentCount`、`createdAt`、`updatedAt` 和 `commentsEnabled`。详情 `Post` 另含正文 `body` 和 `permissions`，其中 `canEdit`、`canDelete`、`canComment`、`canReport`、`canChatWithAuthor` 供界面展示。
+- 发帖和编辑提交完整字段，标题 1–120 个码点，正文 1–20000 个码点。编辑要求原帖可见、调用者为作者、目标板块有效。移动板块时同步更新相关公开举报的管理范围。作者重复删除返回 `204`，他人删除返回 `403`。
+- `CommentPage.items` 返回 `Comment`，每项含 `id`、`postId`、`body`、`author`、`createdAt`、`canDelete`、`canReport`，按 `createdAt`、`id` 升序。评论正文 1–2000 个码点。父帖隐藏、删除或所属板块停用时，普通用户无法读取帖子及评论。帖子关闭评论时，提交评论返回 `409 COMMENTS_CLOSED`。
+
+## 私聊
+
+会话和历史仅供参与者读取。发起会话要求双方账号正常、双方均未拉黑。对方离线时也可发起。拉黑后双方无法发送新消息，历史仍可读取。解除只影响本人发起的拉黑关系。
+
+| 接口                                                 | 用途（operationId）                                  | 请求                                                                                       | 正常响应               | 其他状态                     |
+| ---------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------ | ---------------------- | ---------------------------- |
+| `POST /chat/conversations`                           | 创建或打开双方唯一会话（`openConversation`）         | `targetUserId`                                                                             | `200 Conversation`     | 400、401、403、404、409、500 |
+| `GET /chat/conversations`                            | 读取本人会话列表，按 ID 升序（`listConversations`）  | 查询分页                                                                                   | `200 ConversationPage` | 400、401、403、500           |
+| `GET /chat/conversations/{conversationId}`           | 读取本人会话与未读状态（`getConversation`）          | —                                                                                          | `200 Conversation`     | 400、401、403、404、500      |
+| `GET /chat/conversations/{conversationId}/messages`  | 读取历史或断线补齐（`listMessages`）                 | 查询 `beforeSequence`、`afterSequence`、`throughSequence`、`limit`                         | `200 MessageWindow`    | 400、401、403、404、500      |
+| `POST /chat/conversations/{conversationId}/messages` | 保存并确认一条消息（`sendMessage`）                  | `clientRequestId`、`body`                                                                  | `200 Message`          | 400、401、403、404、409、500 |
+| `PUT /chat/conversations/{conversationId}/read`      | 推进本人已读位置（`markConversationRead`）           | `readUpToSequence`                                                                         | `200 Conversation`     | 400、401、403、404、500      |
+| `GET /chat/blocks`                                   | 读取本人拉黑列表，按目标用户 ID 升序（`listBlocks`） | 查询分页                                                                                   | `200 BlockPage`        | 400、401、403、500           |
+| `PUT /chat/blocks/{userId}`                          | 拉黑另一账号，可重复提交（`blockUser`）              | —                                                                                          | `204`                  | 400、401、403、404、409、500 |
+| `DELETE /chat/blocks/{userId}`                       | 解除本人发起的拉黑，可重复提交（`unblockUser`）      | —                                                                                          | `204`                  | 400、401、403、404、500      |
+| `POST /chat/socket-tickets`                          | 获取一次性握手票据（`createSocketTicket`）           | 当前会话和 CSRF                                                                            | `201 SocketTicket`     | 400、401、403、429、500      |
+| `GET /chat/events`                                   | 升级为私聊事件 WebSocket（`connectChatEvents`）      | 必填查询 `ticket`，会话 Cookie、同源 `Origin` 和 WebSocket 握手头，子协议 `campus-chat.v1` | `101`                  | 400、401、403、500           |
+
+### 消息、历史与已读
+
+- `Conversation` 含 `id`、`peer`（`PublicUser`）、`lastMessage`（空会话为 `null`）、`lastSequence`、`readUpToSequence`、`unreadCount`、`canSend`、`blockedByMe`、`createdAt`。`ConversationPage.items` 返回会话数组。`BlockPage.items` 的每项含被拉黑的 `user` 和 `createdAt`。
+- `Message` 含 `id`、`conversationId`、`sequence`、`senderId`、`clientRequestId`、`body`、`createdAt`。正文 1–2000 个码点。首次保存和有效重试均返回 `200`。服务端先检查当前发送资格，再按发送者和 `clientRequestId` 去重。同键、同会话、同原文返回原消息，同键换会话或换正文返回 `409 IDEMPOTENCY_CONFLICT`。拒绝自聊和拉黑场景分别用 `SELF_CHAT`、`CHAT_BLOCKED`，向受限账号发送可收到 `TARGET_RESTRICTED`。
+- `MessageWindow` 含 `items`、`highWatermark`（本轮的序号上界）、`hasMore`、`nextBeforeSequence`、`nextAfterSequence`，消息始终按 `sequence` 升序。`limit` 默认 `50`、范围 `1–100`。无游标时取最新一批。`beforeSequence` 取严格小于游标的最近一批，`afterSequence` 取游标之后最早的一批，两者互斥。补齐后续页时带上首次返回的 `highWatermark` 作为 `throughSequence`，取值须介于 `afterSequence` 与当前 `lastSequence` 之间。对应方向仍有下一页时才返回非空的下一游标。
+- 已读位置可从 `0` 开始，最大为会话的 `lastSequence`，服务端保存旧值与请求值中的较大值。仅对方消息计入未读，序号超过已读位置的消息继续计数。
+
+### 实时事件
+
+`SocketTicket` 含 `ticket`、`expiresAt`、`webSocketPath`（`/api/v1/chat/events`）。票据绑定当前用户和 `SESSION`，有效 30 秒且只能消费一次。浏览器使用子协议 `campus-chat.v1` 建连，发出 `Upgrade`、`Connection`、`Sec-WebSocket-Key`、`Sec-WebSocket-Version`、`Sec-WebSocket-Protocol` 等握手头。
+
+握手成功后，服务端推送 `message.created`、`read.updated`、`conversation.changed` 和 `heartbeat`。发送消息和确认已读走 HTTP。断线重连时重新申请票据，以最后连续收到的序号为游标补齐，再与缓冲的实时事件合并去重。事件载荷、关闭码和恢复流程见[私聊事件协议](chat-events.md)。
+
+## 会员与支付
+
+### 套餐、订单与装扮
+
+| 接口                                         | 用途（operationId）                                        | 请求                                   | 正常响应             | 其他状态                          |
+| -------------------------------------------- | ---------------------------------------------------------- | -------------------------------------- | -------------------- | --------------------------------- |
+| `GET /membership/plans`                      | 获取在售 VIP 套餐，按 ID 升序（`listPlans`）               | —                                      | `200 PlanList`       | 400、401、403、500                |
+| `GET /membership/payment-options`            | 查询各渠道在桌面端、移动端的可用性（`listPaymentOptions`） | —                                      | `200 PaymentOptions` | 400、401、403、500                |
+| `POST /membership/orders`                    | 创建本人订单并保存套餐快照（`createOrder`）                | `planId`、`channel`、`clientRequestId` | `201 Order`          | 400、401、403、404、409、500、503 |
+| `GET /membership/orders`                     | 分页列出本人订单，按创建时间及 ID 降序（`listOrders`）     | 查询分页                               | `200 OrderPage`      | 400、401、403、500                |
+| `GET /membership/orders/{orderId}`           | 查询本人订单的已保存结果（`getOrder`）                     | —                                      | `200 Order`          | 400、401、403、404、500           |
+| `POST /membership/orders/{orderId}/checkout` | 获取本人订单的支付入口（`checkoutOrder`）                  | `clientType`（`DESKTOP` 或 `MOBILE`）  | `200 Checkout`       | 400、401、403、404、409、500、503 |
+| `POST /membership/orders/{orderId}/refresh`  | 向支付平台查单并恢复一致结果（`refreshOrder`）             | —                                      | `200 Order`          | 400、401、403、404、429、500、503 |
+| `POST /membership/orders/{orderId}/close`    | 核对渠道状态后关闭未支付订单（`closeOrder`）               | —                                      | `200 Order`          | 400、401、403、404、500、503      |
+| `GET /membership/me`                         | 读取本人实时会员状态（`getMyMembership`）                  | —                                      | `200 MembershipView` | 400、401、403、500                |
+| `GET /membership/decorations`                | 读取平台内置装扮目录（`listDecorations`）                  | —                                      | `200 DecorationList` | 400、401、403、500                |
+| `PUT /membership/me/decoration`              | 设置或清除本人装扮（`setMyDecoration`）                    | `decorationCode`，传 `null` 表示清除   | `200 MembershipView` | 400、401、403、404、500           |
+
+- `PlanList.items` 返回 `Plan`，含 `id`、`name`、`priceFen`、`currency`、`durationDays`、`enabled`。金额以人民币分计（1–100000000），`currency` 固定 `CNY`，购买时长 1–3650 天，每天按 24 小时计算。`PaymentOptions.items` 固定包含 `ALIPAY`、`WECHAT_PAY` 两个 `channel`，各自提供 `desktopEnabled`、`mobileEnabled`。
+- `Order` 含 `id`、`channel`、`plan` 快照（`planId`、`name`、`priceFen`、`currency`、`durationDays`）、`paymentStatus`、`grantStatus`、`createdAt`、`expiresAt`、`paidAt`、`grantedAt`、`grantedUntil`。支付状态为 `PENDING`、`SUCCEEDED` 或 `CLOSED`，权益状态为 `NOT_GRANTED` 或 `GRANTED`，支付与发放时间及发放后有效期可为空。`OrderPage.items` 返回订单数组。
+- 订单有效期为 30 分钟。下单按购买人和 `clientRequestId` 去重，相同请求仍返回原订单及 `201`，换套餐或渠道返回 `409 IDEMPOTENCY_CONFLICT`。未启用的渠道或支付模式返回 `503 FEATURE_UNAVAILABLE`。结账只接受本人未过期的待支付订单，状态不符时返回 `409 ORDER_NOT_PAYABLE`。
+- `Checkout` 含 `orderId`、`mode`、`url`、`expiresAt`。支付宝桌面与移动端均返回 `REDIRECT`。微信桌面端用 `QR_CODE`（Native），移动端用 `REDIRECT`（H5）。
+- 普通详情读取数据库中已有的状态。主动查单按购买人和订单每 5 秒最多一次，第三方失败保留原状态。关闭时以渠道核验结果为准，若支付已成功，则返回成功订单并发放权益。未调用过支付平台的订单可以在本站直接关闭。
+- `MembershipView` 含 `active`、`expiresAt`、`goldName`、`decorationCode`，其中到期时间和装扮代码可为空。服务器当前时间早于 `expiresAt` 时会员有效，续费从原到期时间与发放时刻的较晚者累加。到期后停用金色昵称和专属装扮。`DecorationList.items` 的每项含 `code`、`name`、`previewPath`、`vipOnly`。普通账号可查看目录或清除选择，设置装扮要求有效 VIP，否则返回 `403 VIP_REQUIRED`。
+
+### 支付平台通知
+
+这两条接口由支付平台调用。服务端核验签名、商户或应用、订单、渠道、金额、币种及交易状态，微信通知还需解密。通知和可信查单进入同一发放流程，事务提交后才确认处理成功，同一订单只发放一次。
+
+| 接口                           | 用途（operationId）                                | 请求                                                                 | 正常响应                                            | 其他状态 |
+| ------------------------------ | -------------------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------- | -------- |
+| `POST /payments/alipay/notify` | 接收支付宝通知（`receiveAlipayNotification`）      | `application/x-www-form-urlencoded`，正文为 `AlipayNotification`     | `200 text/plain`，正文为小写 `success` 或 `failure` | 500      |
+| `POST /payments/wechat/notify` | 接收微信支付通知（`receiveWechatPayNotification`） | `application/json`，正文为 `WechatNotification`，另需 4 个微信签名头 | `204`，已处理或已幂等处理                           | 400、500 |
+
+- 支付宝必填表单字段为 `sign`、`sign_type`、`app_id`、`out_trade_no`、`trade_no`、`trade_status`、`total_amount`、`seller_id`，可选 `notify_id`、`notify_time`。事务成功或重复可信成功返回 `success`，校验失败或暂时无法处理时返回 `failure`。
+- 微信必填请求头为 `Wechatpay-Timestamp`、`Wechatpay-Nonce`、`Wechatpay-Serial`、`Wechatpay-Signature`。JSON 必填 `id`、`create_time`、`event_type`、`resource_type`、`resource`，可选 `summary`。`resource` 必填 `algorithm`（`AEAD_AES_256_GCM`）、`ciphertext`、`nonce`，可选 `associated_data`、`original_type`。`400` 用于签名、解密或业务校验失败，`500` 用于保存失败，两者均返回 `code: FAIL` 和 `message`。详见[外部集成说明](../docs/development/external-integrations.md)。
+
+## 举报与治理
+
+### 提交和查询本人举报
+
+| 接口                      | 用途（operationId）                                       | 请求                                                          | 正常响应         | 其他状态                |
+| ------------------------- | --------------------------------------------------------- | ------------------------------------------------------------- | ---------------- | ----------------------- |
+| `POST /reports`           | 举报可见公开内容或本人收到的私聊消息（`createReport`）    | `targetType`、`targetId`、`reason`，私聊举报还需 `messageIds` | `201 Report`     | 400、401、403、404、500 |
+| `GET /reports`            | 查看本人举报列表，按创建时间及 ID 降序（`listMyReports`） | 查询分页                                                      | `200 ReportPage` | 400、401、403、500      |
+| `GET /reports/{reportId}` | 查看本人举报状态（`getMyReport`）                         | —                                                             | `200 Report`     | 400、401、403、404、500 |
+
+- `targetType` 可为 `POST`、`COMMENT`、`MESSAGE`。私聊证据从同一会话、同一被举报发送者发来的消息中选择 1–20 条，ID 互不重复且必须包含 `targetId`，举报人须为接收者。服务端保存所选证据快照。帖子和评论举报禁止提交 `messageIds`。
+- `Report` 含 `id`、`targetType`、`targetId`、`reason`、`status`、`createdAt`、`resolvedAt`、`outcome`、`resolutionReason`。`status` 为 `OPEN`、`RESOLVED` 或 `REJECTED`，处理时间、结果与处置理由可为空。`ReportPage.items` 返回举报数组。提交的举报和处置理由长度为 1–1000。
+
+### 举报队列、证据与处置
+
+版主只处理获授权板块的公开内容。管理员可查看全站举报队列，只有被分派该私聊举报的管理员能读取选定的私聊证据并处置。
+
+| 接口                                             | 用途（operationId）                             | 请求                                                                | 正常响应              | 其他状态                     |
+| ------------------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------- | --------------------- | ---------------------------- |
+| `GET /moderation/reports`                        | 读取获授权的举报队列（`listModerationReports`） | 查询分页、`status`（`OPEN`、`RESOLVED`、`REJECTED`）                | `200 ReportQueue`     | 400、401、403、500           |
+| `GET /moderation/reports/{reportId}/evidence`    | 读取指定举报的获授权证据（`getReportEvidence`） | —                                                                   | `200 ReportEvidence`  | 400、401、403、404、500      |
+| `PUT /moderation/reports/{reportId}/assignment`  | 管理员分派或撤销私聊举报（`assignReport`）      | `adminUserId`（`null` 撤销）、`reason`                              | `200 ReportQueueItem` | 400、401、403、404、409、500 |
+| `POST /moderation/reports/{reportId}/resolution` | 处理举报并保存处置理由（`resolveReport`）       | `action`、`reason`                                                  | `200 Report`          | 400、401、403、404、409、500 |
+| `POST /moderation/content-actions`               | 按板块授权直接处置公开内容（`moderateContent`） | `targetType`（`POST` 或 `COMMENT`）、`targetId`、`action`、`reason` | `201 Audit`           | 400、401、403、404、409、500 |
+
+- 队列按创建时间及 ID 升序，公开举报按内容当前所属板块确定范围。`ReportQueue.items` 返回 `ReportQueueItem`，含 `id`、`targetType`、`targetId`、`status`、`createdAt`、`resolvedAt`、`outcome`、`reporterId`、`boardId`、`assignedAdminId`。`boardId` 和 `assignedAdminId` 可为空。
+- `ReportEvidence` 含 `report`（`ReportDetail`，比队列项多 `reason`、`resolutionReason`）、`messages` 和 `contentSnapshot`。公开举报返回内容快照及空消息数组。私聊举报返回选定消息的快照，`contentSnapshot` 为 `null`。证据读取记录脱敏审计。
+- 只有 `OPEN` 的私聊举报可分派，目标须为正常管理员。首次处置仅适用于 `OPEN` 举报。公开举报可用 `HIDE_CONTENT`、`NO_ACTION`、`DISMISS`。私聊举报可用 `RESTRICT_ACCOUNT`、`NO_ACTION`、`DISMISS`，限制对象由证据确定。重复相同处置返回原结果，改用其他处置返回 `409 REPORT_ALREADY_RESOLVED`。处置、举报状态和审计在同一事务保存。
+- 直接处置的 `HIDE` 适用于帖子和评论，`CLOSE_COMMENTS`、`OPEN_COMMENTS` 适用于未删除的帖子。`Audit` 含 `id`、`actorId`、`action`、`targetType`、`targetId`（字符串）、`reason`、`createdAt`、`result`（`SUCCEEDED`）。
+
+### 管理员后台
+
+以下接口均要求管理员授权。管理写操作提交理由，并记录操作者、对象和时间。
+
+| 接口                                    | 用途（operationId）                                     | 请求                                                                 | 正常响应             | 其他状态                     |
+| --------------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------- | -------------------- | ---------------------------- |
+| `GET /admin/boards`                     | 读取全部板块，含停用板块（`listAdminBoards`）           | —                                                                    | `200 BoardAdminList` | 400、401、403、500           |
+| `POST /admin/boards`                    | 创建板块（`createBoard`）                               | `code`、`name`、`description`、`sortOrder`、`enabled`、`reason`      | `201 BoardAdmin`     | 400、401、403、409、500      |
+| `PUT /admin/boards/{boardId}`           | 修改、停用或重新启用板块（`updateBoard`）               | `name`、`description`、`sortOrder`、`enabled`、`reason`              | `200 BoardAdmin`     | 400、401、403、404、500      |
+| `GET /admin/users`                      | 查询账号及授权，按 ID 升序（`listAdminUsers`）          | 查询分页、`keyword`（昵称字面子串）                                  | `200 AdminUserPage`  | 400、401、403、500           |
+| `PUT /admin/users/{userId}/restriction` | 限制或恢复账号（`updateRestriction`）                   | `restricted`、`reason`                                               | `200 AdminUser`      | 400、401、403、404、409、500 |
+| `PUT /admin/users/{userId}/roles`       | 替换账号的管理授权（`updateRoles`）                     | `administrator`、`moderatedBoardIds`（去重的板块 ID 数组）、`reason` | `200 AdminUser`      | 400、401、403、404、409、500 |
+| `GET /admin/membership/plans`           | 读取全部套餐，含下架项，按 ID 升序（`listAdminPlans`）  | —                                                                    | `200 PlanList`       | 400、401、403、500           |
+| `POST /admin/membership/plans`          | 创建套餐（`createPlan`）                                | `name`、`priceFen`、`currency`、`durationDays`、`enabled`、`reason`  | `201 Plan`           | 400、401、403、500           |
+| `PUT /admin/membership/plans/{planId}`  | 修改或下架套餐（`updatePlan`）                          | `name`、`priceFen`、`currency`、`durationDays`、`enabled`、`reason`  | `200 Plan`           | 400、401、403、404、500      |
+| `GET /admin/membership/orders`          | 查询订单，按创建时间及 ID 降序（`listAdminOrders`）     | 查询分页、`buyerId`、`orderId`                                       | `200 AdminOrderPage` | 400、401、403、500           |
+| `GET /admin/audit-events`               | 查询治理审计，按创建时间及 ID 降序（`listAuditEvents`） | 查询分页、`actorId`、`targetType`、`targetId`（字符串）              | `200 AuditPage`      | 400、401、403、500           |
+
+- `BoardAdmin` 由普通板块字段加 `sortOrder` 和 `enabled` 组成。`BoardAdminList.items` 按 `sortOrder`、`id` 升序。创建时的 `code` 限 1–40 字符，以小写字母开头，其余可为小写字母、数字或连字符，创建后固定。重复代码返回 `409 BOARD_CODE_CONFLICT`。停用后该板块的内容从普通列表、搜索和详情中隐藏，重新启用时只恢复未删除、未隐藏的内容。
+- `AdminUser` 含 `id`、`displayName`、`status`、`permissions`（`PermissionSet`），`AdminUserPage.items` 返回账号数组。限制账号会关闭该账号的 WebSocket 并拒绝新的业务访问。禁止限制本人或限制、撤权最后一个正常管理员，冲突码为 `LAST_ADMIN_PROTECTED`。替换管理授权时校验板块均存在。
+- 套餐变更只影响新订单。`AdminOrderPage.items` 中的 `AdminOrder` 比普通 `Order` 多 `buyerId`，查询只读。`AuditPage.items` 返回审计记录数组。
+
+## 开发环境
+
+| 接口                | 用途（operationId）                                                      | 请求                                  | 正常响应                 | 其他状态      |
+| ------------------- | ------------------------------------------------------------------------ | ------------------------------------- | ------------------------ | ------------- |
+| `POST /dev/session` | **已实现**。用固定开发身份建立普通用户会话（`createDevelopmentSession`） | `userId`，范围 `1001–1004`，另需 CSRF | `200 User`，会话标识轮换 | 400、403、404 |
+
+开发登录公开给 `dev`／`test` 环境的调用者，生产环境不注册该路由。流程为先请求 `GET /auth/csrf`，再带上 Cookie 和 CSRF 请求头建立会话。登录后重新获取 CSRF，可用 `GET /auth/me` 确认当前用户。
+
+接口字段、长度、枚举及各状态的精确定义以 [OpenAPI 契约](openapi.yaml)为准。
