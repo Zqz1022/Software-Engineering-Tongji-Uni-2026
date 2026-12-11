@@ -23,20 +23,22 @@
 
 - [第一次课后至第二次课前的阶段调研报告](docs/design/tongji-campus-forum-research-plan.md)，包含竞品资料、功能比较、四类业务角色和增量建议；历史需求来源编号见[登记表](docs/requirements/source-register.md)。
 - [选题 Issue #1](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/1)。
-- [用户故事清单 1.1](docs/requirements/user-stories.md)，按业务分组维护 US-01 至 US-28，包含 26 条功能故事、2 条非功能故事及 Given / When / Then 验收标准。
+- [用户故事清单 1.2](docs/requirements/user-stories.md)，按业务分组维护 US-01 至 US-28，包含 26 条功能故事、2 条非功能故事及 Given / When / Then 验收标准。
 - [软件需求规格说明书（SRS）1.0](docs/requirements/software-requirements-specification.md)，包含 26 项功能需求、3 项非功能需求、8 项约束条件及验收标准。
 - [用例与场景说明](docs/requirements/use-cases-and-scenarios.md)，包含完整用例目录，以及第三方登录、私聊消息、VIP 充值细化场景。
 - [需求模型索引与图源](models/requirements/README.md)，提供用例图及 3 张活动图的 PlantUML 源文件和 SVG 预览。
 
 报告采用公开资料分析与校园场景分析方法，由 OpenAI Codex 辅助整理，资料来源和 AI 使用范围列于正文。
 
+当前需求以 SRS 1.0 加[US-02 头像变更记录](docs/requirements/changes/CR-2026-12-11-us02-avatar.md)为准，原 srs-v1.0 Release 保持不变。
+
 ## 开发约定
 
-- [US-02 个人资料实现与验收](docs/development/us02-profile.md)：昵称和校区编辑、公共读取接口、测试方法及与 QQ 分支的迁移协调。
+- [US-02 个人资料实现与验收](docs/development/us02-profile.md)：头像、昵称和校区编辑、公共读取接口、测试方法及与 QQ 分支的迁移协调。
 - [项目框架与协作开发约定](docs/development/project-bootstrap-and-collaboration.md)：记录 Vue 3／Spring Boot／MySQL 技术栈、工程目录、业务模块、Issue 与 PR 流程、CI、框架验收标准和三个增量安排。
 - [用户故事分工与验收安排](docs/development/user-story-assignment.md)：28 条故事的四人分配、逐条验收要点、跨组接口和手动建立 Issue 的步骤。
 
-开发前请阅读[四人实施与联调约定](docs/development/implementation-contracts.md)，其中关联完整的[故事与接口覆盖](contracts/story-coverage.md)、[数据设计](docs/development/data-design.md)、[私聊事件](contracts/chat-events.md)、[外部接入配置](docs/development/external-integrations.md)和[验收清单](docs/development/acceptance-matrix.md)。尚未实现的接口标为 planned；本分支已实现 US-02 的四个资料/校区操作，详情见资料实现文档。
+开发前请阅读[四人实施与联调约定](docs/development/implementation-contracts.md)，其中关联完整的[故事与接口覆盖](contracts/story-coverage.md)、[数据设计](docs/development/data-design.md)、[私聊事件](contracts/chat-events.md)、[外部接入配置](docs/development/external-integrations.md)和[验收清单](docs/development/acceptance-matrix.md)。尚未实现的接口标为 planned；本分支已实现 US-02 的资料、校区与头像操作，详情见资料实现文档。
 
 ## 本地开发
 
@@ -78,9 +80,9 @@ pnpm dev
 
 不安装全局 pnpm 时，也可在 frontend 中分别用 `npx --yes --registry=https://registry.npmjs.org/ pnpm@10.32.1 install --frozen-lockfile` 和 `npx --yes --registry=https://registry.npmjs.org/ pnpm@10.32.1 dev` 启动，Node 版本要求相同。
 
-访问 <http://127.0.0.1:5173>，选择开发用户一至四中的一个进入应用。顶部可以切换“广场／聊天／VIP”，右上角头像菜单提供“编辑账号”和“退出登录”。编辑账号可保存昵称及校区，广场、聊天和 VIP 主体继续展示开发中提示；刷新页面保持当前页面与会话，退出后受保护页面要求重新登录。四个账号均为普通开发身份，不对应具体组员，也不赋予 VIP 或管理权限。
+访问 <http://127.0.0.1:5173>，选择开发用户一至四中的一个进入应用。顶部可以切换“广场／聊天／VIP”，右上角头像菜单提供“编辑账号”和“退出登录”。编辑账号可上传头像并保存昵称及校区，广场、聊天和 VIP 主体继续展示开发中提示；刷新页面保持当前页面与会话，退出后受保护页面要求重新登录。四个账号均为普通开发身份，不对应具体组员，也不赋予 VIP 或管理权限。
 
-框架已提供应用导航、登录态、板块接口联通和测试基础，US-02 已实现昵称与校区编辑；QQ／微信真实登录、帖子评论、私聊、支付、装扮和治理按用户故事继续实现。板块接口保留供联调与测试使用，首页不再展示示例板块。开发登录只在 dev/test 中启用，部署配置关闭该入口。
+框架已提供应用导航、登录态、板块接口联通和测试基础，US-02 已实现头像、昵称与校区编辑；QQ／微信真实登录、帖子评论、私聊、支付、装扮和治理按用户故事继续实现。板块接口保留供联调与测试使用，首页不再展示示例板块。开发登录只在 dev/test 中启用，部署配置关闭该入口。
 
 - [开发与协作指南](docs/development/README.md)：版本安装、Windows 命令、模块认领、配置、测试和排错。
 - [接口契约](contracts/openapi.yaml)及[接口维护说明](contracts/README.md)。

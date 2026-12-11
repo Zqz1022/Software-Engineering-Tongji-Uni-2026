@@ -31,13 +31,21 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return response.json() as Promise<T>
 }
 
-async function write<T>(method: 'POST' | 'PATCH', path: string, data?: unknown): Promise<T> {
+async function write<T>(
+  method: 'POST' | 'PATCH' | 'PUT',
+  path: string,
+  data?: unknown,
+): Promise<T> {
   // Obtain the token for the current session; login/logout rotate or invalidate it.
   const csrf = await request<Csrf>('/auth/csrf')
+  const multipart = data instanceof FormData
   return request<T>(path, {
     method,
-    headers: { 'Content-Type': 'application/json', [csrf.headerName]: csrf.token },
-    body: data === undefined ? undefined : JSON.stringify(data),
+    headers: {
+      ...(multipart ? {} : { 'Content-Type': 'application/json' }),
+      [csrf.headerName]: csrf.token,
+    },
+    body: multipart ? data : data === undefined ? undefined : JSON.stringify(data),
   })
 }
 
@@ -49,5 +57,10 @@ export const api = {
   boards: () => request<components['schemas']['BoardList']>('/boards'),
   myProfile: () => request<PublicUser>('/users/me/profile'),
   updateMyProfile: (input: ProfileUpdate) => write<PublicUser>('PATCH', '/users/me/profile', input),
+  updateMyAvatar: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return write<components['schemas']['AvatarResponse']>('PUT', '/users/me/avatar', form)
+  },
   campuses: () => request<components['schemas']['CampusList']>('/campuses'),
 }

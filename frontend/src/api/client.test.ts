@@ -4,6 +4,23 @@ import { api, ApiError } from './client'
 afterEach(() => vi.unstubAllGlobals())
 
 describe('API client', () => {
+  it('uploads multipart with CSRF and lets the browser set the boundary', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ headerName: 'X-CSRF-TOKEN', token: 'avatar-token' })),
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify({ avatarUrl: '/saved.png' })))
+    vi.stubGlobal('fetch', fetch)
+    const file = new File(['png'], 'avatar.png', { type: 'image/png' })
+    await api.updateMyAvatar(file)
+    const [url, request] = fetch.mock.calls[1]!
+    expect(url).toBe('/api/v1/users/me/avatar')
+    expect(request.method).toBe('PUT')
+    expect(request.headers).toEqual({ 'X-CSRF-TOKEN': 'avatar-token' })
+    expect(request.body).toBeInstanceOf(FormData)
+    expect(request.body.get('file')).toBe(file)
+  })
   it('uses PATCH and a fresh CSRF token when saving only the editable profile fields', async () => {
     const fetch = vi
       .fn()

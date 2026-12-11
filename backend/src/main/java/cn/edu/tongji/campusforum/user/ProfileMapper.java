@@ -30,4 +30,7 @@ public interface ProfileMapper {
             WHERE id = #{id}
             """)
     void update(long id, String displayName, Campus campus, Instant now);
+
+    @Update("UPDATE app_user SET avatar_url = #{url}, updated_at = #{now} WHERE id = #{id}")
+    void updateAvatar(long id, String url, Instant now);
 }

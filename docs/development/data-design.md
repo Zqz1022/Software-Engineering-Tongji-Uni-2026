@@ -1,6 +1,6 @@
 # 业务数据与一致性设计
 
-版本 1.0，2026-11-30。对应 [SRS 1.0](../requirements/software-requirements-specification.md) 与 [OpenAPI](../../contracts/openapi.yaml)。本文定义目标逻辑表结构；V1/V2 已提供 Spring Session、app_user、forum_board。本次 US-02 的 V3 新增 avatar_url、campus、updated_at 及会员展示读取用的 membership_entitlement、membership_decoration；其余字段和表仍按对应功能逐步实施。迁移与 QQ 分支的协调见 [US-02 实现说明](us02-profile.md)。
+版本 1.0，2026-11-30。对应 [SRS 1.0](../requirements/software-requirements-specification.md) 与 [OpenAPI](../../contracts/openapi.yaml)。本文定义目标逻辑表结构；V1/V2 已提供 Spring Session、app_user、forum_board。本次 US-02 的 V3 新增 avatar_url、campus、updated_at 及会员展示读取用的 membership_entitlement、membership_decoration；V4 新增 user_avatar 保存规范化头像；其余字段和表仍按对应功能逐步实施。迁移与 QQ 分支的协调见 [US-02 实现说明](us02-profile.md)。
 
 ## 1. 类型与迁移规则
 
@@ -14,6 +14,7 @@
 | 表 | 字段与类型 | 约束与索引 |
 | --- | --- | --- |
 | app_user（已有） | id；display_name VARCHAR(80)；status ACTIVE/RESTRICTED；created_at；新增 avatar_url VARCHAR(2048) 可空、campus VARCHAR(16) 可空、administrator BOOLEAN 默认 false、updated_at | API 昵称 2—40 码点；不要求昵称唯一；校区 CHECK 为四个代码或 null；id 不复用 |
+| user_avatar（V4） | user_id FK app_user 主键；version CHAR(36) ASCII/binary；image MEDIUMBLOB；updated_at DATETIME(3) | 每人一张当前 PNG，事务内替换图片和 app_user.avatar_url；版本变化，旧 URL 返回 404；读取需正常账号 |
 | external_identity | id；user_id FK app_user；provider QQ/WECHAT；app_id VARCHAR(128)；subject VARCHAR(255)；created_at | UNIQUE(provider,app_id,subject)；UNIQUE(user_id)（本期无渠道绑定）；无 password/access_token 列 |
 | oauth_context | state_hash CHAR(64)；session_hash CHAR(64)；provider；app_id；return_to VARCHAR(200)；expires_at；consumed_at 可空 | state_hash 主键；每次发起撤销该浏览器旧上下文；state 为 32 字节 CSPRNG，以 base64url 发送，仅存 SHA-256；过期记录定期清理 |
 | user_board_role | user_id FK；board_id FK forum_board；created_at | 联合主键(user_id,board_id)；管理员 flag 独立于板块授权；VIP 不存入此表 |
@@ -21,7 +22,7 @@
 
 首次授权：state 在短事务内原子标记已消费后，再调用外部平台；失败必须重新发起，不能复用 state。外部调用不持有数据库锁。得到可信 subject 后，在一个建号事务中插入 app_user + external_identity；唯一冲突回滚整个候选事务（不能遗留孤儿用户），在新事务读既有映射并检查账号状态。不同浏览器合法授权并发只产生一个账号。
 
-已有映射不刷新本站昵称/校区/角色。首次昵称采用可用渠道昵称，trim 后长度不合法则使用“校园用户”+本地 ID；头像只允许可信 HTTPS URL 或 null，前端加载失败回默认图标。平台 token 仅用于本次服务端身份请求，不写业务表、日志或 Cookie。
+已有映射不刷新本站头像/昵称/校区/角色。首次昵称采用可用渠道昵称，trim 后长度不合法则使用“校园用户”+本地 ID；首次渠道头像只允许可信 HTTPS URL 或 null；用户上传后使用服务端生成的本站相对地址，前端加载失败回默认图标。头像上传在用户锁下原子替换 user_avatar 与 avatar_url，不保存原始文件名和元数据。平台 token 仅用于本次服务端身份请求，不写业务表、日志或 Cookie。
 
 建号事务提交且账号正常后，通过统一 SessionLoginService 建立会话，轮换 session ID、清除旧 CSRF 并保存 SecurityContext。如果会话保存失败，账号可以已存在，但不得向浏览器报告登录成功；重新登录复用映射。
 

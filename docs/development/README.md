@@ -37,7 +37,7 @@ nvm 为不同 Node 版本分别维护全局工具。在一个 Node 版本中安�
 
 ## 2. 当前可用能力
 
-- [US-02 资料编辑](us02-profile.md)：从头像菜单编辑本人昵称及校区，保存后刷新和再次登录仍生效；包含接口、公共读取服务与迁移合并说明。
+- [US-02 资料编辑](us02-profile.md)：从头像菜单上传本人头像并编辑昵称及校区，保存后刷新和再次登录仍生效；包含接口、公共读取服务与迁移合并说明。
 - Flyway 管理 Spring Session 表、基础用户表和板块表；迁移写入四个校园板块。
 - dev/test 配置额外加载四个固定普通用户，ID 为 1001—1004。正式迁移不创建这些用户。
 - 页面先获取 CSRF token，再建立开发会话；登录更换会话标识与 CSRF token，JDBC 持久化会话。
@@ -70,7 +70,7 @@ Spring Boot、MyBatis、Flyway 等库的具体版本固定在 pom 和父 BOM 中
 
 ## 4. 接口与数据开发
 
-登录后的公共布局位于 `frontend/src/layouts/AppLayout.vue`：顶部导航对应广场 `/`、聊天 `/chat`、VIP `/vip`，头像菜单进入编辑账号 `/account` 或退出登录。四个页面均受登录保护，分别位于 forum、chat、membership、user 模块。编辑账号页面已实现昵称和校区保存；其余三个页面使用共享的 `DevelopmentPage.vue` 展示开发中提示；功能开发时替换对应模块的页面主体，沿用公共导航和会话。头像暂用默认图标，真实头像随账号资料功能接入。
+登录后的公共布局位于 `frontend/src/layouts/AppLayout.vue`：顶部导航对应广场 `/`、聊天 `/chat`、VIP `/vip`，头像菜单进入编辑账号 `/account` 或退出登录。四个页面均受登录保护，分别位于 forum、chat、membership、user 模块。编辑账号页面已实现头像上传与昵称和校区保存；其余三个页面使用共享的 `DevelopmentPage.vue` 展示开发中提示；功能开发时替换对应模块的页面主体，沿用公共导航和会话。顶部和资料页共用 UserAvatar，读取保存后的实际头像，缺失或加载失败时显示默认图标。
 
 接口规范见 [契约维护说明](../../contracts/README.md)。后端请求校验失败返回 400，未认证返回 401，权限或 CSRF 不通过返回 403；前端不把失败展示成成功。Cookie 不进入 localStorage，会员及管理身份由后端判定。
 

@@ -9,6 +9,7 @@ import {
 } from 'element-plus'
 import { useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
+import UserAvatar from '../components/UserAvatar.vue'
 import { useSessionStore } from '../modules/auth/session'
 
 const router = useRouter()
@@ -82,7 +83,7 @@ async function handleAccountCommand(command: string) {
             :disabled="loggingOut"
             @keydown.esc.stop.prevent="closeAccountMenu"
           >
-            <span class="avatar"><AppIcon name="account" /></span>
+            <UserAvatar :src="session.avatarUrl" alt="当前账号头像" />
             <span class="account-name">{{ session.user?.displayName }}</span>
             <AppIcon name="chevron" />
           </button>

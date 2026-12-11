@@ -11,7 +11,7 @@
 - [外部集成](../docs/development/external-integrations.md)：QQ／微信登录、两种支付的协议与配置。
 - [开发验收清单](../docs/development/acceptance-matrix.md)：每个人要交付的正常、失败、权限和并发证据。
 
-原框架的 6 个 HTTP 操作标记为 `implemented`：GET /auth/options、/auth/csrf、/auth/me、/boards，POST /auth/logout、/dev/session；这仅指已有代码，不代表用户故事完成。US-02 另实现 GET/PATCH /users/me/profile、GET /users/{userId}/profile 和 GET /campuses；会员展示读取基础不代表 US-25 完成。其余 HTTP 操作和 WebSocket 仍为开发约定，实施 PR 同步接口、实现、测试和此状态。开发登录不是 QQ／微信授权适配器。
+原框架的 6 个 HTTP 操作标记为 `implemented`：GET /auth/options、/auth/csrf、/auth/me、/boards，POST /auth/logout、/dev/session；这仅指已有代码，不代表用户故事完成。US-02 另实现 GET/PATCH /users/me/profile、GET /users/{userId}/profile 、GET /campuses，以及 PUT /users/me/avatar、GET /users/{userId}/avatar；会员展示读取基础不代表 US-25 完成。其余 HTTP 操作和 WebSocket 仍为开发约定，实施 PR 同步接口、实现、测试和此状态。开发登录不是 QQ／微信授权适配器。
 
 在 frontend 目录执行：
 
@@ -40,7 +40,7 @@ pnpm typecheck
 | 幂等       | 消息由发送者+clientRequestId、订单创建由购买者+clientRequestId 去重。同键不同内容 409。支付结果按订单去重。一般 POST 不承诺自动去重，结果未知时先查询；按钮 pending 时禁用。                     |
 | 权限       | permission/canX 字段只用于界面提示；服务端每次查询账号、资源归属及授权。未登录 401；受限及明确权限不足 403；他人会话/订单/举报与不存在对象统一 404。                                             |
 
-普通账号首次登录校区为空；编辑本人资料时必须选择一个校区；发帖校区始终必填。头像来自首次可信渠道资料，缺失时用内置图标，本期不提供头像上传。后续登录不覆盖本站昵称及校区。
+普通账号首次登录校区为空；编辑本人资料时必须选择一个校区；发帖校区始终必填。首次渠道头像作为初始值；US-02 已扩展本人 JPEG/PNG 上传，2 MiB、宽高各 4096 像素上限，详情见[需求变更](../docs/requirements/changes/CR-2026-12-11-us02-avatar.md)。缺失或加载失败显示默认图标，后续登录不覆盖本站头像、昵称及校区。
 
 ## 错误码与前端处理
 
@@ -80,3 +80,5 @@ GET /posts?page=1&size=20&boardId=1&campus=JIADING&keyword=组队；三个筛选
 先在 Issue 记录受影响 US、operationId 和协作者，再同步改契约、类型、实现与测试；不要在 Java DTO、前端和文档中分别发明字段。新增必填字段、枚举或权限变化必须让调用者参与评审。本契约的接口选择、长度和状态是开发设计决定；改变 SRS 验收语义时另走需求变更，不能只改契约。
 
 本次文档与契约由 OpenAI Codex 辅助编写，PR 人工评审和实际实现测试各自留证。设计版本不等同软件 Release。
+
+头像上传使用 multipart/form-data，仅 file 一项，浏览器自动设置 boundary；仍需当前会话的 X-CSRF-TOKEN。400 INVALID_AVATAR 表示图片格式/内容/尺寸不合法，413 AVATAR_TOO_LARGE 表示超出文件或请求上限。保存成功返回版本化同源相对 URL，PublicUser.avatarUrl 可为可信外部 HTTPS 或本站相对地址。图像 GET 仍需正常账号，返回 PNG 与 Cache-Control: no-store。
