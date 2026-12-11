@@ -4,6 +4,27 @@ import { api, ApiError } from './client'
 afterEach(() => vi.unstubAllGlobals())
 
 describe('API client', () => {
+  it('uses PATCH and a fresh CSRF token when saving only the editable profile fields', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ headerName: 'X-CSRF-TOKEN', token: 'profile-token' })),
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 1001 })))
+    vi.stubGlobal('fetch', fetch)
+    await api.updateMyProfile({ displayName: '同济同学', campus: 'JIADING' })
+    expect(fetch).toHaveBeenNthCalledWith(
+      2,
+      '/api/v1/users/me/profile',
+      expect.objectContaining({
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: expect.objectContaining({ 'X-CSRF-TOKEN': 'profile-token' }),
+        body: JSON.stringify({ displayName: '同济同学', campus: 'JIADING' }),
+      }),
+    )
+  })
+
   it('uses the current session CSRF token for writes', async () => {
     const fetch = vi
       .fn()

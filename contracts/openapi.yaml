@@ -3,7 +3,7 @@ openapi: 3.0.3
 info:
   title: 同济校园论坛 API
   version: 0.1.0-design
-  description: SRS 1.0 的开发契约。x-implementation=planned 表示尚未实现；implemented 仅标记原框架接口，不表示故事验收通过。业务规则、错误码与实施顺序见 contracts/README.md 及 docs/development/implementation-contracts.md。
+  description: SRS 1.0 的开发契约。x-implementation=planned 表示尚未实现；implemented 表示已有代码，不表示完整故事或跨模块验收通过。业务规则、错误码与实施顺序见 contracts/README.md 及 docs/development/implementation-contracts.md。
 servers:
   - url: "/api/v1"
 security:
@@ -329,7 +329,7 @@ paths:
         - User
       summary: 读取本人资料及展示权益
       description: 读取本人资料及展示权益
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-02
         - US-25
@@ -355,7 +355,7 @@ paths:
         - User
       summary: 更新本人昵称与校区
       description: 昵称 trim 后 2—40 码点；校区必须在枚举内。未知字段拒绝，不能修改头像来源、身份映射、账号状态、会员或角色。两字段一并提交。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-02
       responses:
@@ -389,7 +389,7 @@ paths:
         - User
       summary: 查看用户公开主页
       description: 必须登录。只返回公开资料及有效展示权益，不返回第三方标识、会话、管理范围或订单。受限目标保留公开作者身份，私聊入口由 chat 判定。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-02
         - US-25
@@ -427,7 +427,7 @@ paths:
         - Forum
       summary: 读取四个校区枚举
       description: 固定顺序：SIPING 四平路、JIADING 嘉定、HUXI 沪西、HUBEI 沪北。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-02
         - US-04

@@ -24,7 +24,7 @@
 | 周禹佟 | chat；/chat、/chat/:conversationId | 唯一会话/历史 → HTTP 消息与去重 → 推送/重连 → 已读/拉黑 → 负载验收 | AccountPolicy、UserDirectory、MembershipReader；向 moderation 提供受控证据快照 |
 | 李灏文 | membership；/vip、/vip/orders/:orderId | 套餐/订单快照 → 渠道适配与一致发放 → 查询补偿 → 到期/装扮 → 管理接口 | AccountPolicy、UserDirectory；为 forum/user 提供统一展示权益 |
 
-以上为路由设计，当前框架只有导航和开发中页面。沿用 AppLayout、session store 和公共 api/client，不复制导航或自行保存 token。登录页启用能力分别从 /auth/options（开发）与 /auth/providers（真实渠道）读取；后者实现前不可直接加入运行页面。受保护路由含管理页面，但服务端始终再次授权。
+以上为路由设计；US-02 已实现 /account 的昵称与校区编辑，其余功能按各自分支推进。沿用 AppLayout、session store 和公共 api/client，不复制导航或自行保存 token。登录页启用能力分别从 /auth/options（开发）与 /auth/providers（真实渠道）读取；后者实现前不可直接加入运行页面。US-02 当前实现及公共读取接口见 [资料编辑交接](us02-profile.md)。受保护路由含管理页面，但服务端始终再次授权。
 
 ## 3. 公共对象及调用边界
 

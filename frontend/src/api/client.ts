@@ -2,6 +2,9 @@ import type { components } from './schema'
 
 export type User = components['schemas']['User']
 export type Board = components['schemas']['Board']
+export type PublicUser = components['schemas']['PublicUser']
+export type ProfileUpdate = components['schemas']['ProfileUpdate']
+export type CampusItem = components['schemas']['CampusItem']
 type Csrf = components['schemas']['Csrf']
 
 export class ApiError extends Error {
@@ -28,11 +31,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return response.json() as Promise<T>
 }
 
-async function post<T>(path: string, data?: unknown): Promise<T> {
+async function write<T>(method: 'POST' | 'PATCH', path: string, data?: unknown): Promise<T> {
   // Obtain the token for the current session; login/logout rotate or invalidate it.
   const csrf = await request<Csrf>('/auth/csrf')
   return request<T>(path, {
-    method: 'POST',
+    method,
     headers: { 'Content-Type': 'application/json', [csrf.headerName]: csrf.token },
     body: data === undefined ? undefined : JSON.stringify(data),
   })
@@ -41,7 +44,10 @@ async function post<T>(path: string, data?: unknown): Promise<T> {
 export const api = {
   options: () => request<components['schemas']['LoginOptions']>('/auth/options'),
   me: () => request<User>('/auth/me'),
-  devLogin: (userId: number) => post<User>('/dev/session', { userId }),
-  logout: () => post<void>('/auth/logout'),
+  devLogin: (userId: number) => write<User>('POST', '/dev/session', { userId }),
+  logout: () => write<void>('POST', '/auth/logout'),
   boards: () => request<components['schemas']['BoardList']>('/boards'),
+  myProfile: () => request<PublicUser>('/users/me/profile'),
+  updateMyProfile: (input: ProfileUpdate) => write<PublicUser>('PATCH', '/users/me/profile', input),
+  campuses: () => request<components['schemas']['CampusList']>('/campuses'),
 }

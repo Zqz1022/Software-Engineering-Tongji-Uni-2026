@@ -11,7 +11,7 @@
 - [外部集成](../docs/development/external-integrations.md)：QQ／微信登录、两种支付的协议与配置。
 - [开发验收清单](../docs/development/acceptance-matrix.md)：每个人要交付的正常、失败、权限和并发证据。
 
-原框架的 6 个 HTTP 操作标记为 `implemented`：GET /auth/options、/auth/csrf、/auth/me、/boards，POST /auth/logout、/dev/session；这仅指已有代码，不代表用户故事完成。其余 HTTP 操作和 WebSocket 均为开发约定，实施 PR 同步接口、实现、测试和此状态。开发登录不是 QQ／微信授权适配器。
+原框架的 6 个 HTTP 操作标记为 `implemented`：GET /auth/options、/auth/csrf、/auth/me、/boards，POST /auth/logout、/dev/session；这仅指已有代码，不代表用户故事完成。US-02 另实现 GET/PATCH /users/me/profile、GET /users/{userId}/profile 和 GET /campuses；会员展示读取基础不代表 US-25 完成。其余 HTTP 操作和 WebSocket 仍为开发约定，实施 PR 同步接口、实现、测试和此状态。开发登录不是 QQ／微信授权适配器。
 
 在 frontend 目录执行：
 
@@ -58,7 +58,7 @@ pnpm typecheck
 | 503  | PROVIDER_UNAVAILABLE / FEATURE_UNAVAILABLE                           | 第三方暂时失败／对应渠道或模式未启用；保留已有数据，重新发起登录或查询订单。       |
 | 500  | INTERNAL_ERROR                                                       | 提示失败或结果待确认；利用幂等键及查询恢复，不能直接当作未写入。                   |
 
-原框架还会返回 REQUEST_REJECTED（例如 requireActive），本轮保持兼容；实现账号公共能力时迁移为上表的明确业务码并更新框架测试。所有新业务操作要求通用 500 错误处理；原有 6 条契约保留其兼容定义。
+US-02 已将 requireActive 的受限错误改为 ACCOUNT_RESTRICTED，并补充接口测试；其余使用 ResponseStatusException 的兼容错误仍为 REQUEST_REJECTED。所有新业务操作要求通用 500 错误处理；原有 6 条契约保留其兼容定义。
 
 OAuth 回调固定跳转错误码为 AUTH_CANCELLED、AUTH_CONTEXT_INVALID、AUTH_CODE_INVALID、ACCOUNT_RESTRICTED、PROVIDER_UNAVAILABLE、FEATURE_UNAVAILABLE、LOGIN_FAILED。登录页给出可读提示；不得转发平台 error_description 原文。支付通知应答不采用本表，按 OpenAPI 中的渠道定义执行。
 

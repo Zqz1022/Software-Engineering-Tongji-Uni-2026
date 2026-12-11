@@ -2,8 +2,13 @@ spring:
   application:
     name: campus-forum
   jackson:
+    mapper:
+      allow-coercion-of-scalars: false
     deserialization:
       fail-on-unknown-properties: true
+    datatype:
+      enum:
+        fail-on-numbers-for-enums: true
   datasource:
     url: ${DB_URL:jdbc:mysql://localhost:3307/campus_forum?connectionTimeZone=UTC}
     username: ${DB_USERNAME:campus}
