@@ -3,7 +3,7 @@ openapi: 3.0.3
 info:
   title: 同济校园论坛 API
   version: 0.1.0-design
-  description: SRS 1.0 的开发契约。x-implementation=planned 表示尚未实现；implemented 仅标记原框架接口，不表示故事验收通过。业务规则、错误码与实施顺序见 contracts/README.md 及 docs/development/implementation-contracts.md。
+  description: SRS 1.0 的开发契约。x-implementation=planned 表示尚未实现；implemented 表示已有代码，不表示完整故事或跨模块验收通过。业务规则、错误码与实施顺序见 contracts/README.md 及 docs/development/implementation-contracts.md。
 servers:
   - url: "/api/v1"
 security:
@@ -329,7 +329,7 @@ paths:
         - User
       summary: 读取本人资料及展示权益
       description: 读取本人资料及展示权益
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-02
         - US-25
@@ -354,8 +354,8 @@ paths:
       tags:
         - User
       summary: 更新本人昵称与校区
-      description: 昵称 trim 后 2—40 码点；校区必须在枚举内。未知字段拒绝，不能修改头像来源、身份映射、账号状态、会员或角色。两字段一并提交。
-      x-implementation: planned
+      description: 昵称 trim 后 2—40 码点；校区必须在枚举内。未知字段拒绝，不能在此接口指定头像 URL、身份映射、账号状态、会员或角色。两字段一并提交；头像通过 updateMyAvatar 独立上传。
+      x-implementation: implemented
       x-user-stories:
         - US-02
       responses:
@@ -389,7 +389,7 @@ paths:
         - User
       summary: 查看用户公开主页
       description: 必须登录。只返回公开资料及有效展示权益，不返回第三方标识、会话、管理范围或订单。受限目标保留公开作者身份，私聊入口由 chat 判定。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-02
         - US-25
@@ -420,6 +420,102 @@ paths:
             minimum: 1
             maximum: 9007199254740991
       x-access: active-session-and-resource-authorization
+  "/users/me/avatar":
+    put:
+      operationId: updateMyAvatar
+      tags: [User]
+      summary: 上传并替换本人头像
+      description: 仅接收名为 file 的一个 JPEG/PNG 文件，不接受其他文件、表单字段或查询参数。最大 2097152 字节，宽高各不超过 4096 像素；服务端核验实际格式与 MIME，居中裁剪并缩小到不超过 512×512 的 PNG，剥离原文件名和元数据。账号来自会话，事务内替换当前图片及头像 URL；失败不覆盖旧头像。不改昵称、校区、身份映射或权益，不自动重试请求。
+      x-implementation: implemented
+      x-user-stories: [US-02]
+      x-access: active-session-and-resource-authorization
+      parameters:
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: 非空 JPEG/PNG，最多 2097152 字节。
+            encoding:
+              file:
+                contentType: image/jpeg, image/png
+      responses:
+        "200":
+          description: 保存成功，返回包含新版本号的本站头像地址
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/AvatarResponse"
+        "400":
+          description: INVALID_AVATAR（图片不合法）或 INVALID_REQUEST（字段不合法）；不写入
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiError"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "413":
+          description: AVATAR_TOO_LARGE；文件超过 2 MiB 或 multipart 请求超过 3 MiB
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiError"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+  "/users/{userId}/avatar":
+    get:
+      operationId: getUserAvatar
+      tags: [User]
+      summary: 读取本站存储的用户头像
+      description: 仅正常登录账号可读取。始终输出 image/png 并禁止缓存；头像属于公开作者资料，受限目标的头像仍可读取。没有本站头像、用户不存在或版本已替换均返回 404。第三方初始头像直接使用 PublicUser.avatarUrl，不经此接口代理。
+      x-implementation: implemented
+      x-user-stories: [US-02]
+      x-access: active-session-and-resource-authorization
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            "$ref": "#/components/schemas/ResourceId"
+        - name: v
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      responses:
+        "200":
+          description: 经服务端重编码的 PNG 图片
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "500":
+          "$ref": "#/components/responses/InternalError"
   "/campuses":
     get:
       operationId: listCampuses
@@ -427,7 +523,7 @@ paths:
         - Forum
       summary: 读取四个校区枚举
       description: 固定顺序：SIPING 四平路、JIADING 嘉定、HUXI 沪西、HUBEI 沪北。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-02
         - US-04
@@ -2857,7 +2953,8 @@ components:
           type: string
           minLength: 1
           maxLength: 2048
-          format: uri
+          format: uri-reference
+          description: 首次渠道提供的可信 HTTPS 地址，或用户上传后的 /api/v1/users/{id}/avatar?v={version} 同源相对地址；后续登录不覆盖本站头像。
           nullable: true
         campus:
           type: string
@@ -2870,6 +2967,16 @@ components:
           nullable: true
         membership:
           "$ref": "#/components/schemas/MembershipView"
+    AvatarResponse:
+      type: object
+      additionalProperties: false
+      required: [avatarUrl]
+      properties:
+        avatarUrl:
+          type: string
+          format: uri-reference
+          maxLength: 2048
+          pattern: '^/api/v1/users/[1-9][0-9]*/avatar\?v=[0-9a-f-]{36}$'
     ProfileUpdate:
       type: object
       additionalProperties: false

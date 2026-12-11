@@ -24,7 +24,7 @@
 | 周禹佟 | chat；/chat、/chat/:conversationId | 唯一会话/历史 → HTTP 消息与去重 → 推送/重连 → 已读/拉黑 → 负载验收 | AccountPolicy、UserDirectory、MembershipReader；向 moderation 提供受控证据快照 |
 | 李灏文 | membership；/vip、/vip/orders/:orderId | 套餐/订单快照 → 渠道适配与一致发放 → 查询补偿 → 到期/装扮 → 管理接口 | AccountPolicy、UserDirectory；为 forum/user 提供统一展示权益 |
 
-以上为路由设计，当前框架只有导航和开发中页面。沿用 AppLayout、session store 和公共 api/client，不复制导航或自行保存 token。登录页启用能力分别从 /auth/options（开发）与 /auth/providers（真实渠道）读取；后者实现前不可直接加入运行页面。受保护路由含管理页面，但服务端始终再次授权。
+以上为路由设计；US-02 已实现 /account 的头像上传及昵称与校区编辑，其余功能按各自分支推进。沿用 AppLayout、session store 和公共 api/client，不复制导航或自行保存 token。登录页启用能力分别从 /auth/options（开发）与 /auth/providers（真实渠道）读取；后者实现前不可直接加入运行页面。US-02 当前实现及公共读取接口见 [资料编辑交接](us02-profile.md)。受保护路由含管理页面，但服务端始终再次授权。
 
 ## 3. 公共对象及调用边界
 
@@ -75,3 +75,5 @@ PublicUser 由输出组装层组合 UserBasic 和 MembershipReader，auth/user �
 本轮补充了字段上限、校区代码、消息游标、支付模式、30 分钟订单期限、固定日时长、举报状态及管理员保护等实施细节。它们是本分支供人工评审的设计约定，不是假定已经实现的业务事实。要改变这些值，统一修改契约、数据设计和测试，不让不同模块采取不同默认值。
 
 本文件和配套契约由 OpenAI Codex 辅助编写；实施与验收结果由后续 PR 记录。SRS 发布分支的评审状态保持原样，本轮不改写已发布标签或冒充课程评审完成。
+
+US-02 头像范围以 [2026-12-11 变更记录](../requirements/changes/CR-2026-12-11-us02-avatar.md)为准；应用中的头像统一使用 UserAvatar，不能把本站相对头像地址当作第三方登录身份。
