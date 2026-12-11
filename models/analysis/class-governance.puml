@@ -2,12 +2,12 @@
 !include style.iuml
 title 分析类图 · 举报与治理（UC-15～UC-17）
 hide empty members
-skinparam linetype polyline
 
 class "账号" as Account <<引用>>
 class "板块" as Board <<引用>>
 class "公开内容" as PublicContent <<引用>>
 class "文本消息" as TextMessage <<引用>>
+!startsub classes
 class "版主授权" as ModeratorGrant <<entity>> {
   判断板块管理范围()
 }
@@ -27,7 +27,9 @@ class "管理审计" as AuditRecord <<entity>> {
   操作、对象、时间、理由、结果
   记录管理结果()
 }
+!endsub
 
+!startsub relations
 Account "1" -- "0..*" Report : 提交
 Report "0..*" --> "0..1" PublicContent : 公开对象
 Report "0..*" --> "0..1" TextMessage : 私聊对象
@@ -38,6 +40,7 @@ ModeratorGrant "0..*" --> "1" Board : 授权范围
 Account "1" -- "0..1" AdminGrant
 AuditRecord "0..*" --> "1" Account : 操作人
 AuditRecord "0..*" --> "0..1" Report : 可关联
+!endsub
 
 note bottom of Report
   每条举报恰有一个对象：公开内容或文本消息。

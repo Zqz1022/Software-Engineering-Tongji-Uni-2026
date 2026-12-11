@@ -2,9 +2,9 @@
 !include style.iuml
 title 分析类图 · VIP 订单与权益（UC-20～UC-26）
 hide empty members
-skinparam linetype polyline
 
 class "账号" as Account <<引用>>
+!startsub classes
 class "VIP 套餐" as VipPlan <<entity>> {
   价格、币种、购买时长、是否在售
   生成在售套餐快照()
@@ -37,7 +37,9 @@ class "主页装扮选择" as ProfileDecoration <<entity>> {
   保存本人可用装扮()
   取得当前展示装扮()
 }
+!endsub
 
+!startsub relations
 Account "1" -- "0..*" PaymentOrder : 购买
 PaymentOrder "0..*" --> "1" VipPlan : 来源套餐
 PaymentOrder "1" *-- "1" PlanSnapshot
@@ -46,6 +48,7 @@ PaymentOrder "1" -- "0..1" BenefitGrant
 BenefitGrant "0..*" --> "1" VipEntitlement : 增加时长
 Account "1" -- "0..1" VipEntitlement
 Account "1" -- "0..1" ProfileDecoration
+!endsub
 
 note bottom of PlanSnapshot
   创建时按在售套餐保存快照。

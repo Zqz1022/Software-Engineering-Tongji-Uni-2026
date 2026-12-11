@@ -1,0 +1,34 @@
+@startuml
+!include style.iuml
+title 分析类图 · 系统总览（UC-01～UC-26）
+set namespaceSeparator none
+hide empty members
+skinparam nodesep 75
+skinparam minClassWidth 108
+skinparam ranksep 115
+
+package "登录、账号与论坛" {
+  !includesub class-account-forum.puml!classes
+}
+
+package "一对一私聊" {
+  !includesub class-chat.puml!classes
+}
+
+package "举报与治理" {
+  !includesub class-governance.puml!classes
+}
+
+package "VIP 订单与权益" {
+  !includesub class-membership.puml!classes
+}
+
+!includesub class-account-forum.puml!relations
+!includesub class-chat.puml!relations
+!includesub class-governance.puml!relations
+!includesub class-membership.puml!relations
+
+legend bottom
+  总图按四个业务域展示类与关系。每条举报的对象为公开内容或私聊消息，二者择一。
+endlegend
+@enduml

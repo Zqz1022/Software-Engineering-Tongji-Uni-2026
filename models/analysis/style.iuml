@@ -1,6 +1,9 @@
 skinparam defaultFontName "Noto Sans SC"
 skinparam defaultFontSize 14
 skinparam shadowing false
+skinparam linetype ortho
+skinparam nodesep 85
+skinparam ranksep 145
 skinparam ArrowColor #355C7D
 skinparam classBackgroundColor #F4F8FC
 skinparam classBorderColor #355C7D

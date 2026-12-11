@@ -5,7 +5,7 @@ skinparam defaultFontName PingFang SC
 skinparam defaultFontSize 14
 skinparam shadowing false
 skinparam packageStyle rectangle
-skinparam linetype polyline
+skinparam linetype ortho
 skinparam nodesep 22
 skinparam ranksep 42
 skinparam actorBackgroundColor #EAF2FA

@@ -2,9 +2,9 @@
 !include style.iuml
 title 分析类图 · 一对一私聊（UC-10～UC-14、UC-18）
 hide empty members
-skinparam linetype polyline
 
 class "账号" as Account <<引用>>
+!startsub classes
 class "一对一会话" as Conversation <<entity>> {
   会话标识
   取得双方唯一会话()
@@ -30,7 +30,9 @@ class "发送尝试" as SendAttempt <<boundary>> {
   保留未确认请求()
   使用原标识重试()
 }
+!endsub
 
+!startsub relations
 Conversation "1" *-- "2" ConversationMember
 ConversationMember "0..*" -- "1" Account
 Conversation "1" -- "0..*" TextMessage : 保存
@@ -39,6 +41,7 @@ BlockRelation "0..*" --> "1" Account : 发起方
 BlockRelation "0..*" --> "1" Account : 被拉黑方
 SendAttempt ..> Conversation : 指定
 SendAttempt ..> TextMessage : 取得保存确认
+!endsub
 
 note top of Conversation
   两名成员是不同账号，同一对账号仅有一个会话。
