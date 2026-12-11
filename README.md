@@ -86,6 +86,7 @@ pnpm dev
 
 - [开发与协作指南](docs/development/README.md)：版本安装、Windows 命令、模块认领、配置、测试和排错。
 - [接口契约](contracts/openapi.yaml)及[接口维护说明](contracts/README.md)。
+- [私聊实现与验收](docs/development/chat.md)：US-10—14、US-18、US-20 的本地实现、演示步骤、性能工具和手动协作边界。
 - [部署准备说明](deploy/README.md)：镜像构建、Nginx 与 HTTPS 接入边界。
 
 ## 本地检查与 CI

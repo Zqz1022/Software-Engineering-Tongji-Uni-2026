@@ -18,6 +18,8 @@ Nginx 默认只监听本机 8088，由服务器上的 HTTPS 入口转发到该�
 
 ## 环境边界
 
+`deploy/.env` 必须设置 `APP_PUBLIC_ORIGIN` 为浏览器实际访问的完整来源（协议、域名、非默认端口，无路径和尾部斜杠），例如 `https://forum.example.edu.cn`。Compose 显式向后端传入该值，WebSocket 握手逐字匹配 Origin；HTTPS 入口和 Nginx 须保留原始 Origin 及 Upgrade/Connection。单实例 outbox/连接注册表不支持直接水平扩容；多实例需另行设计路由。
+
 - 部署只使用 prod 配置，不加载开发账号；开发登录显式关闭，混合启用 dev/test 会拒绝启动。
 - 当前交付为工程框架，prod 页面不提供模拟登录。QQ／微信、支付的应用资质、真实配置和回调能力随业务 Issue 接入。
 - 外部域名、HTTPS 证书、运行服务器、部署凭据和上线决定在发布任务中记录。当前 CI 负责验证与保存构建产物；自动发布到实际服务器的步骤在部署目标明确后接入，不把本地镜像构建声明为已上线。

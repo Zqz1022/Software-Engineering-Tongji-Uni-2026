@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch, onBeforeUnmount } from 'vue'
 import {
   ElAlert,
   ElDropdown,
@@ -11,9 +11,20 @@ import { useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import UserAvatar from '../components/UserAvatar.vue'
 import { useSessionStore } from '../modules/auth/session'
+import { useChatStore } from '../modules/chat/store'
 
 const router = useRouter()
 const session = useSessionStore()
+const chat = useChatStore()
+watch(
+  () => session.user?.id,
+  (id) => {
+    if (id) chat.start(id)
+    else chat.stop()
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => chat.stop())
 const error = ref('')
 const loggingOut = ref(false)
 const accountDropdown = ref<DropdownInstance>()
@@ -66,6 +77,12 @@ async function handleAccountCommand(command: string) {
             exact-active-class="nav-link--active"
           >
             {{ item.label }}
+            <span
+              v-if="item.to === '/chat' && chat.totalUnread"
+              class="nav-unread"
+              :aria-label="`${chat.totalUnread} 条未读私信`"
+              >{{ chat.totalUnread }}</span
+            >
           </RouterLink>
         </nav>
         <el-dropdown

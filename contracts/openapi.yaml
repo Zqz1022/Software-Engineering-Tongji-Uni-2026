@@ -902,7 +902,7 @@ paths:
         - Chat
       summary: 创建或取得双方唯一会话
       description: 新建/已有均返回 200。双方正常、不自聊且无任一方向拉黑。冲突码 SELF_CHAT 或 CHAT_BLOCKED；对方离线允许。唯一性按排序后的两个用户 ID。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-10
       responses:
@@ -939,7 +939,7 @@ paths:
         - Chat
       summary: 读取本人会话列表
       description: 按 id ASC 稳定分页；客户端可对已加载项按末条消息时间展示。只返回本人参与的会话，拉黑不删除历史。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-11
         - US-13
@@ -985,7 +985,7 @@ paths:
         - Chat
       summary: 读取本人会话及未读状态
       description: 读取本人会话及未读状态
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-11
         - US-13
@@ -1024,7 +1024,7 @@ paths:
         - Chat
       summary: 读取历史或重连补齐
       description: beforeSequence 与 afterSequence 互斥；throughSequence 仅与 afterSequence 同用且不小于它。无游标取最新 limit 条；before 取严格小于游标的最近记录；after 取大于游标且不超过固定 highWatermark 的最早记录。items 总按 sequence ASC。首次补齐返回 highWatermark，后续传 throughSequence 固定上界；next 游标仅 hasMore 时非 null。详情见 chat-events.md。 throughSequence 不得超过当前 lastSequence，越界返回 400。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-11
         - US-18
@@ -1094,7 +1094,7 @@ paths:
         - Chat
       summary: 保存并确认消息
       description: 首次与同请求重试均 200，成功表示事务已提交。每次先校验当前发送资格；双方拉黑 CHAT_BLOCKED、对方受限 TARGET_RESTRICTED。senderId+clientRequestId 全局去重；同会话同原文返回原消息，不同会话或正文 IDEMPOTENCY_CONFLICT。正文不 trim 后存储，纯空白拒绝。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-12
         - US-18
@@ -1141,7 +1141,7 @@ paths:
         - Chat
       summary: 单调推进本人已读位置
       description: 指定已展示的本会话 sequence，0 表示初始位置；不得超过 lastSequence。保存 max(旧值,输入)，只把对方且 sequence<=位置的消息计为已读；请求期间新到消息仍计未读。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-13
       responses:
@@ -1185,7 +1185,7 @@ paths:
         - Chat
       summary: 读取本人拉黑列表
       description: 按目标用户 id ASC；不暴露对方拉黑列表。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-14
       responses:
@@ -1230,7 +1230,7 @@ paths:
         - Chat
       summary: 拉黑另一账号
       description: 不能拉黑自己；可拉黑受限账号；重复操作 204。与发送串行检查，提交后双方禁止新发送，历史保留。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-14
       responses:
@@ -1265,7 +1265,7 @@ paths:
         - Chat
       summary: 解除本人发起的拉黑
       description: 只撤销本人方向，重复操作 204；任一方向仍拉黑则不能发送。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-14
       responses:
@@ -1299,7 +1299,7 @@ paths:
         - Chat
       summary: 获取 WebSocket 一次性握手票据
       description: CSRF 保护。256-bit 随机票据，绑定用户及当前 SESSION，有效 30 秒，仅可消费一次；服务端只存 hash。握手仍需 Cookie 和同源 Origin。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-12
         - US-19
@@ -1330,7 +1330,7 @@ paths:
         - Chat
       summary: 建立只推送事件的 WebSocket
       description: 协议 campus-chat.v1，握手还需 Upgrade、Connection、Sec-WebSocket-Key、Sec-WebSocket-Version、Sec-WebSocket-Protocol。仅支持同源 Origin 与有效 SESSION。事件格式见 chat-events.schema.json；发送及保存确认走 HTTP，不在 WebSocket 上接受业务写命令。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-12
         - US-13

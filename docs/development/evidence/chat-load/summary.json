@@ -1,0 +1,26 @@
+{
+  "run": "e01d6559-7aa9-4557-8dfa-427a1bfca691",
+  "date": "2026-12-11T10:38:40.902Z",
+  "durationSeconds": 300,
+  "ratePerSecond": 5,
+  "users": 20,
+  "messages": 1500,
+  "receiverDisplaySamples": 1500,
+  "p95Ms": 256.6582000000053,
+  "failures": 0,
+  "saved": 1500,
+  "missing": 0,
+  "duplicates": 0,
+  "visibleDuplicates": 0,
+  "passed": true,
+  "environment": {
+    "os": "win32 10.0.26100",
+    "cpu": "13th Gen Intel(R) Core(TM) i7-13650HX",
+    "logicalCpus": 20,
+    "totalRamGiB": 32,
+    "node": "v22.23.1",
+    "browser": "158.0.8127.108",
+    "network": "single host loopback; frontend Vite -> backend -> Docker MySQL 8.4.8",
+    "measurement": "controller monotonic clock before HTTP request to receiver DOM insertion + two animation frames + visible message bounds; all attempts retained"
+  }
+}
