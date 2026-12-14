@@ -4,6 +4,7 @@
 
 ## 阅读入口与当前状态
 
+- [按模块阅读 API](api-reference.md)：65 个操作的请求、响应、权限和业务规则，方便人阅读的版本。
 - [故事与接口覆盖](story-coverage.md)：28 条 US 的负责人和 operationId。
 - [四人实施约定](../docs/development/implementation-contracts.md)：模块依赖、跨模块服务、页面及联调顺序。
 - [数据设计](../docs/development/data-design.md)：表、字段、唯一约束、事务与状态。
