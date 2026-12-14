@@ -32,7 +32,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 async function write<T>(
-  method: 'POST' | 'PATCH' | 'PUT',
+  method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   path: string,
   data?: unknown,
 ): Promise<T> {
@@ -63,4 +63,38 @@ export const api = {
     return write<components['schemas']['AvatarResponse']>('PUT', '/users/me/avatar', form)
   },
   campuses: () => request<components['schemas']['CampusList']>('/campuses'),
+  publicProfile: (id: number) => request<PublicUser>(`/users/${id}/profile`),
+  conversations: (page = 1) =>
+    request<components['schemas']['ConversationPage']>(`/chat/conversations?page=${page}&size=100`),
+  conversation: (id: number) =>
+    request<components['schemas']['Conversation']>(`/chat/conversations/${id}`),
+  openConversation: (targetUserId: number) =>
+    write<components['schemas']['Conversation']>('POST', '/chat/conversations', { targetUserId }),
+  messages: (
+    id: number,
+    query: {
+      beforeSequence?: number
+      afterSequence?: number
+      throughSequence?: number
+      limit?: number
+    } = {},
+  ) => {
+    const params = new URLSearchParams(
+      Object.entries(query).map(([key, value]) => [key, String(value)]),
+    )
+    return request<components['schemas']['MessageWindow']>(
+      `/chat/conversations/${id}/messages?${params}`,
+    )
+  },
+  sendMessage: (id: number, input: components['schemas']['MessageInput']) =>
+    write<components['schemas']['Message']>('POST', `/chat/conversations/${id}/messages`, input),
+  markRead: (id: number, readUpToSequence: number) =>
+    write<components['schemas']['Conversation']>('PUT', `/chat/conversations/${id}/read`, {
+      readUpToSequence,
+    }),
+  block: (id: number) => write<void>('PUT', `/chat/blocks/${id}`),
+  unblock: (id: number) => write<void>('DELETE', `/chat/blocks/${id}`),
+  blocks: (page = 1) =>
+    request<components['schemas']['BlockPage']>(`/chat/blocks?page=${page}&size=100`),
+  socketTicket: () => write<components['schemas']['SocketTicket']>('POST', '/chat/socket-tickets'),
 }
