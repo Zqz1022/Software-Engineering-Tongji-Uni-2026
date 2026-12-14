@@ -1,0 +1,57 @@
+@startuml
+!include style.iuml
+title 数据库 ER · 举报与审计（HLD-03）
+left to right direction
+entity "app_user（引用）" as u {
+  {field} id : BIGINT [PK]
+}
+entity "forum_board（引用）" as board {
+  {field} id : BIGINT [PK]
+}
+entity "chat_message（引用）" as msg {
+  {field} id : BIGINT [PK]
+}
+entity "forum_post／forum_comment（引用）" as post {
+  {field} id : BIGINT [PK]
+}
+entity "moderation_report" as report {
+  {field} id : BIGINT [PK]
+  {field} reporter_id / target_author_id [FK]
+  {field} target_type / target_id
+  {field} board_id? / assigned_admin_id? / resolved_by? [FK]
+  {field} reason / status / outcome?
+  {field} resolution_reason? / created_at / resolved_at?
+}
+entity "moderation_evidence" as evidence {
+  {field} id : BIGINT [PK]
+  {field} report_id : BIGINT [FK]
+  {field} source_message_id? : BIGINT [FK]
+  {field} snapshot : JSON / created_at
+}
+entity "audit_event" as audit {
+  {field} id : BIGINT [PK]
+  {field} actor_id : BIGINT [FK]
+  {field} action / target_type / target_id
+  {field} reason / result / created_at
+}
+u ||--o{ report : reporter_id
+u ||--o{ report : target_author_id
+u |o--o{ report : assigned_admin_id 可空
+u |o--o{ report : resolved_by 可空
+board |o--o{ report : board_id 可空
+report ||--|{ evidence : report_id
+msg |o--o{ evidence : source_message_id 可空
+u ||--o{ audit : actor_id
+report ..> post : POST 或 COMMENT 目标
+report ..> msg : MESSAGE 目标
+audit ..> report : 多态审计对象
+legend bottom
+  目标逻辑关系；[PK] 主键，[FK] 外键，[UK] 唯一键，? 可空。
+  实线为表外键；虚线为应用级关联，不构造跨表伪外键。
+  同名引用表在各视图中为同一表；字段完整定义见 data-design.md。
+  虚线 target_type + target_id 是应用级多态引用；audit 同样可指向其他治理对象。
+  每条举报至少一份证据；公开目标一份快照由服务保证。
+  私聊证据唯一键：(report_id,source_message_id)，须为同一会话／发送者的所选消息。
+  私聊 board_id 为空；只有当前受派的正常管理员可访问所选证据。
+endlegend
+@enduml

@@ -1,0 +1,64 @@
+@startuml
+!include style.iuml
+title 数据库 ER · 一对一私聊（HLD-03）
+left to right direction
+entity "app_user（引用）" as u {
+  {field} id : BIGINT [PK]
+}
+entity "chat_conversation" as conv {
+  {field} id : BIGINT [PK]
+  {field} user_low_id / user_high_id [FK,UK组合]
+  {field} last_sequence : BIGINT
+  {field} created_at
+}
+entity "chat_message" as msg {
+  {field} id : BIGINT [PK]
+  {field} conversation_id / sender_id [FK]
+  {field} sequence : BIGINT
+  {field} client_request_id : UUID
+  {field} body / created_at
+}
+entity "chat_read_position" as read {
+  {field} conversation_id : BIGINT [PK,FK]
+  {field} user_id : BIGINT [PK,FK]
+  {field} read_up_to_sequence : BIGINT
+}
+entity "chat_block" as block {
+  {field} owner_id : BIGINT [PK,FK]
+  {field} target_id : BIGINT [PK,FK]
+  {field} created_at
+}
+entity "chat_socket_ticket" as ticket {
+  {field} ticket_hash : CHAR(64) [PK]
+  {field} user_id : BIGINT [FK]
+  {field} session_hash / expires_at / consumed_at?
+}
+entity "chat_outbox" as outbox {
+  {field} id : UUID [PK]
+  {field} recipient_id / conversation_id [FK]
+  {field} message_id? : BIGINT [FK]
+  {field} event_type / payload : JSON
+  {field} created_at / delivered_at?
+}
+u ||--o{ conv : user_low_id
+u ||--o{ conv : user_high_id
+conv ||--o{ msg : conversation_id
+u ||--o{ msg : sender_id
+conv ||--o{ read : conversation_id
+u ||--o{ read : user_id
+u ||--o{ block : owner_id
+u ||--o{ block : target_id
+u ||--o{ ticket : user_id
+u ||--o{ outbox : recipient_id
+conv ||--o{ outbox : conversation_id
+msg |o--o{ outbox : message_id 可空
+legend bottom
+  目标逻辑关系；[PK] 主键，[FK] 外键，[UK] 唯一键，? 可空。
+  实线为表外键；虚线为应用级关联，不构造跨表伪外键。
+  同名引用表在各视图中为同一表；字段完整定义见 data-design.md。
+  low < high；同一用户对唯一；发送者及已读用户必须属于会话，由服务校验。
+  消息唯一键：(conversation_id,sequence) 和 (sender_id,client_request_id)。
+  每会话逻辑上两名成员；已读位置由服务为双方维护，外键本身不限制成员数。
+  消息与 outbox 同事务；ticket.session_hash 绑定本站会话，非 Session 主键外键。
+endlegend
+@enduml

@@ -1,0 +1,43 @@
+@startuml
+!include style.iuml
+title 概要设计 · 逻辑架构（HLD-01）
+top to bottom direction
+actor "普通用户／VIP／版主／管理员" as person
+component "浏览器：Vue 3 页面与路由\n会话 store／API client／UserAvatar" as browser
+component "站点入口：HTTPS + Nginx\n静态资源／API 转发／WebSocket 升级" as proxy
+rectangle "Spring Boot · 单应用实例" {
+  component "接入层\nSecurity／Controller／WebSocket" as api
+  component "业务服务层\nauth · user · forum · chat\nmembership · moderation" as services
+  component "持久化层\nMyBatis／Spring Session JDBC／Flyway" as persistence
+  component "外部渠道适配器\n身份核验／支付核验" as gateways
+  component "后台工作器\noutbox 推送／支付查询补偿" as workers
+  api -down-> services : 业务请求
+  services -down-> persistence : 本地事务与查询
+  services -right-> gateways : 事务外网络调用
+  workers -[norank]-> services : 复用业务服务
+  workers -[norank]-> persistence : 读取已提交 outbox
+}
+database "MySQL 8.4\n业务数据／会话／outbox" as db
+cloud "QQ／微信网站登录" as login
+cloud "支付宝／微信支付" as payment
+person -down-> browser
+browser -down-> proxy : HTTPS + Cookie／CSRF\nWSS 接收事件
+proxy -down-> api : 同源转发
+persistence -down-> db : JDBC
+ gateways -right-> login : 兑换授权码／核验身份
+ gateways -right-> payment : 下单／查单／关单
+note right of proxy
+  浏览器授权回调、平台支付通知均进入本站 /api。
+  支付通知按平台验签，不使用浏览器 CSRF。
+end note
+note bottom of workers
+  提交后推送，投递前再次校验权限。
+  网络失败不回滚已保存消息，历史用于恢复。
+end note
+legend bottom
+  完整目标逻辑架构；模块细分见依赖图。
+  生产 HTTPS，开发 HTTP 仅限回环地址；数据库与后端不直接暴露公网。
+  QQ／微信及支付的浏览器跳转与回调细节见外部接口约定。
+  推送、第三方渠道和补偿能力按各自故事实施。
+endlegend
+@enduml

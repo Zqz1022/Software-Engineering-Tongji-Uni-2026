@@ -1,0 +1,85 @@
+@startuml
+!include style.iuml
+title 数据库 ER · 账号、论坛与会话基础（HLD-03）
+left to right direction
+entity "app_user" as u {
+  {field} id : BIGINT [PK]
+  {field} display_name / status
+  {field} avatar_url? / campus?
+  {field} administrator : BOOLEAN
+  {field} created_at / updated_at
+}
+entity "user_avatar" as av {
+  {field} user_id : BIGINT [PK,FK]
+  {field} version : UUID
+  {field} image : MEDIUMBLOB
+  {field} updated_at
+}
+entity "external_identity" as ident {
+  {field} id : BIGINT [PK]
+  {field} user_id : BIGINT [FK,UK]
+  {field} provider / app_id / subject [UK组合]
+}
+entity "oauth_context" as oauth {
+  {field} state_hash : CHAR(64) [PK]
+  {field} session_hash / provider / app_id
+  {field} return_to / expires_at / consumed_at?
+}
+entity "forum_board" as board {
+  {field} id : BIGINT [PK]
+  {field} code : VARCHAR(40) [UK]
+  {field} name / description / sort_order / enabled
+}
+entity "user_board_role" as role {
+  {field} user_id : BIGINT [PK,FK]
+  {field} board_id : BIGINT [PK,FK]
+  {field} created_at
+}
+entity "forum_post" as post {
+  {field} id : BIGINT [PK]
+  {field} author_id / board_id : BIGINT [FK]
+  {field} campus / title / body
+  {field} visibility / comments_enabled
+  {field} created_at / updated_at
+}
+entity "forum_comment" as comment {
+  {field} id : BIGINT [PK]
+  {field} author_id / post_id : BIGINT [FK]
+  {field} body / visibility
+  {field} created_at / updated_at
+}
+entity "administration_guard" as guard {
+  {field} id : TINYINT [PK] 固定1
+}
+entity "SPRING_SESSION" as session {
+  {field} PRIMARY_ID : CHAR(36) [PK]
+  {field} SESSION_ID : CHAR(36) [UK]
+  {field} PRINCIPAL_NAME? / EXPIRY_TIME
+  {field} CREATION_TIME / LAST_ACCESS_TIME
+}
+entity "SPRING_SESSION_ATTRIBUTES" as attrs {
+  {field} SESSION_PRIMARY_ID : CHAR(36) [PK,FK]
+  {field} ATTRIBUTE_NAME : VARCHAR(200) [PK]
+  {field} ATTRIBUTE_BYTES : BLOB
+}
+u ||--o| av : user_id
+u ||--o| ident : user_id
+u ||--o{ role : user_id
+board ||--o{ role : board_id
+board ||--o{ post : board_id
+u ||--o{ post : author_id
+post ||--o{ comment : post_id
+u ||--o{ comment : author_id
+session ||--o{ attrs : SESSION_PRIMARY_ID
+u ..> session : principal 由会话框架关联
+oauth ..> session : session_hash 绑定浏览器
+guard ..> u : 角色变更先锁固定行
+legend bottom
+  目标逻辑关系；[PK] 主键，[FK] 外键，[UK] 唯一键，? 可空。
+  实线为表外键；虚线为应用级关联，不构造跨表伪外键。
+  同名引用表在各视图中为同一表；字段完整定义见 data-design.md。
+  正式渠道账号恰有一个身份映射；开发 fixture 无渠道身份，物理外键允许 0..1。
+  oauth_context 不保存用户外键；会话 hash 不等于 Session 表主键。
+  V1～V4 的实际结构与目标字段分开识别；administrator 等按治理功能迁移。
+endlegend
+@enduml

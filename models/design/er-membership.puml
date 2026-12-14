@@ -1,0 +1,61 @@
+@startuml
+!include style.iuml
+title 数据库 ER · 会员与支付（HLD-03）
+left to right direction
+entity "app_user（引用）" as u {
+  {field} id : BIGINT [PK]
+}
+entity "membership_plan" as plan {
+  {field} id : BIGINT [PK]
+  {field} name / price_fen / currency / duration_days
+  {field} enabled / created_at / updated_at
+}
+entity "membership_order" as order {
+  {field} id : CHAR(32) [PK]
+  {field} buyer_id / plan_id [FK]
+  {field} client_request_id : UUID
+  {field} plan_name / price_fen / currency / duration_days
+  {field} channel / payment_status / grant_status
+  {field} provider_request_started / expires_at
+  {field} paid_at? / granted_at? / granted_until?
+}
+entity "payment_transaction" as tx {
+  {field} id : BIGINT [PK]
+  {field} order_id : CHAR(32) [FK,UK]
+  {field} channel / merchant_id / provider_trade_id [UK组合]
+  {field} app_id / amount_fen / currency
+  {field} paid_at / verified_at
+}
+entity "membership_grant" as grant {
+  {field} order_id : CHAR(32) [PK,FK]
+  {field} user_id : BIGINT [FK]
+  {field} duration_days / granted_at
+  {field} previous_expires_at? / new_expires_at
+}
+entity "membership_entitlement" as ent {
+  {field} user_id : BIGINT [PK,FK]
+  {field} expires_at?
+  {field} selected_decoration_code? [FK]
+  {field} updated_at
+}
+entity "membership_decoration" as dec {
+  {field} code : VARCHAR(40) [PK]
+  {field} name / preview_path / vip_only
+}
+u ||--o{ order : buyer_id
+plan ||--o{ order : plan_id
+order ||--o| tx : order_id
+order ||--o| grant : order_id
+u ||--o{ grant : user_id
+u ||--o| ent : user_id
+dec |o--o{ ent : selected_decoration_code 可空
+legend bottom
+  目标逻辑关系；[PK] 主键，[FK] 外键，[UK] 唯一键，? 可空。
+  实线为表外键；虚线为应用级关联，不构造跨表伪外键。
+  同名引用表在各视图中为同一表；字段完整定义见 data-design.md。
+  订单唯一键：(buyer_id,client_request_id)；套餐快照在订单内保存，后续改价不更新历史。
+  grant.user_id 必须等于订单 buyer_id，由发放事务校验；不是到 entitlement 的物理外键。
+  交易、grant、订单 SUCCEEDED/GRANTED 与新权益期限一次提交。
+  会员有效性由 expires_at 和服务端时间计算，不把管理员或版主身份当 VIP。
+endlegend
+@enduml

@@ -1,0 +1,7 @@
+!include ../analysis/style.iuml
+skinparam nodesep 70
+skinparam ranksep 110
+skinparam componentStyle rectangle
+skinparam classAttributeIconSize 0
+hide circle
+skinparam linetype polyline

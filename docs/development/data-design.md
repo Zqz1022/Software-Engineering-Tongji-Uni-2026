@@ -1,6 +1,6 @@
 # 业务数据与一致性设计
 
-版本 1.0，2026-11-30。对应 [SRS 1.0](../requirements/software-requirements-specification.md) 与 [OpenAPI](../../contracts/openapi.yaml)。本文定义目标逻辑表结构；V1/V2 已提供 Spring Session、app_user、forum_board。本次 US-02 的 V3 新增 avatar_url、campus、updated_at 及会员展示读取用的 membership_entitlement、membership_decoration；V4 新增 user_avatar 保存规范化头像；其余字段和表仍按对应功能逐步实施。迁移与 QQ 分支的协调见 [US-02 实现说明](us02-profile.md)。
+版本 1.1，2026-12-14。对应 [SRS 1.0](../requirements/software-requirements-specification.md)、[US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md)与 [OpenAPI](../../contracts/openapi.yaml)，由[概要设计 HLD-0.1](../design/outline-design-specification.md)引用。本文定义目标逻辑表结构；V1/V2 已提供 Spring Session、app_user、forum_board。US-02 的 V3 新增 avatar_url、campus、updated_at 及会员展示读取用的 membership_entitlement、membership_decoration；V4 新增 user_avatar 保存规范化头像；其余字段和表按对应功能逐步实施。迁移与 QQ 分支的协调见 [US-02 实现说明](us02-profile.md)。
 
 ## 1. 类型与迁移规则
 
@@ -108,4 +108,35 @@ AccountPolicy 提供 lockUsers(Set<Long> ids): Map<Long,UserBasic>（必须在�
 
 dev/test 的普通身份沿用 1001—1004，不把开发身份当组员账号。后续各模块按验收清单准备普通用户 A/B/C、有效/过期 VIP、板块 X/Y 版主、两个管理员和受限账号；用独立测试库/fixture 构建，不往 prod 迁移插入演示身份。mock subject 使用明确 test 命名空间，不能与真实 QQ/微信应用标识混用。
 
-本设计由 OpenAI Codex 辅助整理，具体迁移、索引执行计划及并发验证在对应实现 PR 提交，表格不作为运行证据。
+## 9. ER 视图与范式说明
+
+四个[数据库 ER 视图](../../models/design/README.md)分别展开账号论坛、私聊、会员支付及治理，共 24 张业务／辅助表与 2 张 Spring Session 表。实线表示外键；oauth_context.session_hash、chat_socket_ticket.session_hash 与 Session 的绑定是应用级关联。moderation_report 和 audit_event 的 target_type＋target_id 为多态对象引用，由所属业务服务验证，不伪造跨多张表的单一外键。
+
+### 9.1 规范化基础
+
+- 第一范式：身份渠道、消息、交易、授权分别成行，不把用户列表、权限列表或消息列表拼进一个字段。证据 snapshot 和 outbox.payload 是有固定结构的历史／事件快照，业务查询与授权使用独立的关系字段。
+- 第二范式：复合主键表 user_board_role、chat_block、chat_read_position、SPRING_SESSION_ATTRIBUTES 的关系属性依赖完整主键。例如已读位置同时取决于会话和用户，不能只归到用户或会话其中之一。
+- 第三范式：板块名称保留在 forum_board，当前套餐描述保留在 membership_plan，装扮目录保留在 membership_decoration；引用方存标识，不复制可变的当前描述。账号、身份、会话与权益分开维护，避免以角色字符串混合管理范围和会员期限。
+
+本设计保留少量历史快照和派生信息，因此不作“所有字段完全无冗余”的笼统声明。跨表复制、历史快照和聚合值应分别分析，不能仅凭字段在两表出现就判定违反第三范式。下表明确每项冗余的语义与维护规则。
+
+### 9.2 历史事实与受控冗余
+
+| 项目 | 保留理由 | 一致维护规则 |
+| --- | --- | --- |
+| membership_order 的套餐名称、价格、币种与时长 | 表示该订单成立时的交易事实，依赖订单而非当前套餐版本 | 下单生成后不随套餐更新；支付和发放均核对订单快照 |
+| membership_grant 的用户、时长和新旧期限 | 保留单次发放的审计事实 | 以 order_id 唯一；user_id 与购买人一致、时长与快照一致，在同一发放事务核对 |
+| membership_entitlement.expires_at 与订单发放结果 | 保存当前权益聚合结果，供高频展示 | 用户锁下与 grant、订单状态一起更新；判断有效性使用统一时钟，不另存 VIP 标志 |
+| chat_conversation.last_sequence | 为同一会话分配已提交消息顺序 | 会话行锁下递增，与消息和 outbox 同事务；回滚不留下已提交序号缺口 |
+| moderation_report 的 target_author_id、board_id | 支持权限过滤、处理队列及目标定位，属于有意保留的派生信息 | 从可信业务对象取得；帖子迁移板块时同事务更新相关举报范围；处置前再次校验 |
+| moderation_evidence.snapshot | 保留举报提交时的最小证据，原内容被修改／删除后仍可处置 | 创建后不以当前正文覆盖；读取遵守证据授权，不扩展到完整私聊 |
+| chat_outbox.payload | 保存事务提交时待投递的事件 | 与业务同事务写入；允许重投递，客户端去重；历史恢复以消息表为准 |
+| app_user.avatar_url 与 user_avatar.version | 保存对外展示地址，支持第三方初始头像和本站头像 | 本站上传时同事务更新图片、版本和地址；再次登录不覆盖；旧本站版本返回 404 |
+
+### 9.3 实际迁移与目标关系
+
+当前 V1～V4 共创建 7 张表：SPRING_SESSION、SPRING_SESSION_ATTRIBUTES、app_user、forum_board、membership_decoration、membership_entitlement、user_avatar。ER 图中其余表及 app_user.administrator 等目标字段由对应功能新增迁移，不能据图宣称已经建表。
+
+普通渠道账号在业务上恰有一个 external_identity；开发 fixture 无此映射，因此物理关系允许 0..1。管理员授权在分析层是独立职责，在目标表中由 app_user.administrator 表达；会话成员在分析层独立建模，持久层由会话两端与 chat_read_position 共同表达。分析对象到存储结构的转换不改变原用例权限。
+
+本设计由 OpenAI Codex 辅助整理；版本 1.1 补充 ER 对照、范式与冗余理由，不更改既有迁移。具体迁移、索引执行计划及并发验证在对应实现 PR 提交。

@@ -2,10 +2,10 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 版本与日期 | 1.0，2026-11-30 |
+| 版本与日期 | 1.1，2026-12-14 |
 | 需求基线 | [SRS 1.0](../requirements/software-requirements-specification.md)、[28 条故事](../requirements/user-stories.md)、[场景](../requirements/use-cases-and-scenarios.md) |
-| 工作分支 | docs/development-contracts，从待评审的 docs/srs-v1.0-release（4f16df5）创建 |
-| 范围 | 开发契约及设计；不实现故事、不宣称真实第三方接入或验收通过 |
+| 概要设计 | [HLD-0.1](../design/outline-design-specification.md)，本文维护其模块间接口细节 |
+| 范围 | 模块职责、公共服务、权限及联调约定；实施状态见各功能 PR |
 
 ## 1. 开发前先读什么
 
@@ -13,7 +13,7 @@
 
 [故事分工](user-story-assignment.md)保留每人 7 条故事。FR/UC 与 US 数字并不总相同，用[故事—接口表](../../contracts/story-coverage.md)定位操作，用用例目录定位规约；远端实际 Issue 编号由组长填写，不将 US-01 当成 GitHub #1。
 
-本分支依赖尚待批准的 SRS 分支。评审时以 docs/srs-v1.0-release 为比较基线查看新增契约；SRS 合入后，再同步 main 并将 PR 基线切到 main。若上游采用 squash/rebase 合并，需要把本分支独有提交重放到新 main 后检查差异；不得把同一批 SRS 改动再次提交。本轮不自动开 PR、推送或合并。
+当前基线为已发布 SRS 1.0 加[US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md)。需求编号、接口与模型按各自版本关联；开发契约随功能 PR 更新，不改写已发布需求标签。
 
 ## 2. 按功能模块交付
 
@@ -72,8 +72,8 @@ PublicUser 由输出组装层组合 UserBasic 和 MembershipReader，auth/user �
 
 ## 6. 本轮设计决定与版本边界
 
-本轮补充了字段上限、校区代码、消息游标、支付模式、30 分钟订单期限、固定日时长、举报状态及管理员保护等实施细节。它们是本分支供人工评审的设计约定，不是假定已经实现的业务事实。要改变这些值，统一修改契约、数据设计和测试，不让不同模块采取不同默认值。
+本轮补充了字段上限、校区代码、消息游标、支付模式、30 分钟订单期限、固定日时长、举报状态及管理员保护等实施细节。它们是各模块共同遵循的设计约定，具体实现由代码和测试记录确认。要改变这些值，统一修改契约、数据设计和测试，不让不同模块采取不同默认值。
 
-本文件和配套契约由 OpenAI Codex 辅助编写；实施与验收结果由后续 PR 记录。SRS 发布分支的评审状态保持原样，本轮不改写已发布标签或冒充课程评审完成。
+本文件和配套契约由 OpenAI Codex 辅助编写；设计与接口确认记录于[概要设计评审单](../reviews/lesson06-design-review.md)，功能实施与验收由相应 PR 留证。版本 1.1 清理历史分支说明并关联概要设计，不改变公共服务签名。
 
 US-02 头像范围以 [2026-12-11 变更记录](../requirements/changes/CR-2026-12-11-us02-avatar.md)为准；应用中的头像统一使用 UserAvatar，不能把本站相对头像地址当作第三方登录身份。
