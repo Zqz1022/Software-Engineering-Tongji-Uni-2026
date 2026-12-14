@@ -19,6 +19,11 @@ export const router = createRouter({
         },
         { path: 'vip', name: 'vip', component: () => import('../modules/membership/VipPage.vue') },
         {
+          path: 'users/:userId',
+          name: 'user-profile',
+          component: () => import('../modules/user/PublicProfilePage.vue'),
+        },
+        {
           path: 'account',
           name: 'account',
           component: () => import('../modules/user/AccountPage.vue'),
