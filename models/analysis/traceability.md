@@ -1,11 +1,13 @@
-# 需求与分析模型追溯矩阵
+# 需求与分析模型追溯矩阵 v1
 
-依据[用例与场景说明](../../docs/requirements/use-cases-and-scenarios.md)和[SRS 1.0](../../docs/requirements/software-requirements-specification.md)。每行的顺序图以该行用例为主场景。状态列列出与该用例直接相关的生命周期片段。
+版本 v1，2026-12-14；随[需求分析规约 RAS-1.0](../../docs/requirements/requirements-analysis-specification.md)评审定稿，签署版本见[评审单](../../docs/reviews/lesson05-analysis-review.md)。
+
+依据[用例与场景说明](../../docs/requirements/use-cases-and-scenarios.md)、[SRS 1.0](../../docs/requirements/software-requirements-specification.md)及[US-02 头像变更](../../docs/requirements/changes/CR-2026-12-11-us02-avatar.md)。每行的顺序图以该行用例为主场景。状态列列出与该用例直接相关的生命周期片段。
 
 | 需求 ID／用户故事 | 用例 | 类及职责 | 相关状态 | 独立顺序图 |
 | --- | --- | --- | --- | --- |
 | FR-01／[US-01](../../docs/requirements/user-stories.md#us-01)<a id="fr-01"></a> | UC-01 使用 QQ 登录 | [登录上下文.校验并占用回调()、渠道身份.定位或建立账号映射()、本站会话.建立本站会话()](class-account-forum.puml) | [等待授权回调 → 已完成／失败](state-login.puml) | [图源](sequence-uc-01.puml) · [预览](sequence-uc-01.svg) |
-| FR-02／[US-02](../../docs/requirements/user-stories.md#us-02)<a id="fr-02"></a> | UC-02 维护个人资料 | [个人资料.更新本人昵称与校区()](class-account-forum.puml) | — | [图源](sequence-uc-02.puml) · [预览](sequence-uc-02.svg) |
+| FR-02／[US-02](../../docs/requirements/user-stories.md#us-02)<a id="fr-02"></a> | UC-02 维护个人资料 | [个人资料.更新本人昵称与校区()、校验并保存本人头像()](class-account-forum.puml) | — | [图源](sequence-uc-02.puml) · [预览](sequence-uc-02.svg) |
 | FR-03／[US-03](../../docs/requirements/user-stories.md#us-03)<a id="fr-03"></a> | UC-03 浏览板块帖子 | [板块.列出可见帖子()、公开内容.判断是否可见()](class-account-forum.puml) | [公开可见](state-content.puml) | [图源](sequence-uc-03.puml) · [预览](sequence-uc-03.svg) |
 | FR-04／[US-04](../../docs/requirements/user-stories.md#us-04)<a id="fr-04"></a> | UC-04 发布帖子 | [帖子.发布帖子()、公开内容.发布时间](class-account-forum.puml) | [发布 → 公开可见](state-content.puml) | [图源](sequence-uc-04.puml) · [预览](sequence-uc-04.svg) |
 | FR-05／[US-05](../../docs/requirements/user-stories.md#us-05)<a id="fr-05"></a> | UC-05 查看帖子详情 | [公开内容.判断是否可见()、帖子.判断是否开放评论()、评论.正文](class-account-forum.puml)；[VIP 权益.判断当前是否有效()](class-membership.puml) | [公开可见／治理隐藏／已删除](state-content.puml) | [图源](sequence-uc-05.puml) · [预览](sequence-uc-05.svg) |
@@ -33,61 +35,7 @@
 
 ## 从类反查需求
 
-课堂上可从任一类出发，点击需求编号跳到上表，再打开对应顺序图。四张分图共定义 26 个类，[系统总类图](class-overview.svg)汇集这些类及其关系。标为 `<<引用>>` 的类沿用其所属视图的定义。
-
-### 登录与论坛
-
-[类图预览](class-account-forum.svg)
-
-| 类 | 业务职责 | 协作对象 | 代表性需求与用例 |
-| --- | --- | --- | --- |
-| 登录上下文 | 将回调绑定到发起浏览器、应用和渠道，一次授权只占用一次。 | 渠道身份 | [FR-01／UC-01](#fr-01)、[FR-19／UC-19](#fr-19) |
-| 渠道身份 | 以渠道、应用和渠道用户标识定位原账号，首次登录建立映射。 | 登录上下文、账号 | [FR-01／UC-01](#fr-01)、[FR-19／UC-19](#fr-19) |
-| 本站会话 | 记录登录成功后的有效会话，后续访问据此识别账号。 | 账号 | [FR-01／UC-01](#fr-01)、[FR-19／UC-19](#fr-19) |
-| 账号 | 区分正常与受限状态，确定访问资格和资源归属。 | 本站会话、个人资料、管理员授权 | [FR-02／UC-02](#fr-02)、[FR-17／UC-17](#fr-17) |
-| 个人资料 | 只更新当前账号的昵称和校区。 | 账号 | [FR-02／UC-02](#fr-02) |
-| 公开内容 | 为帖子和评论统一保存作者、发布时间和可见性。 | 账号、帖子、评论 | [FR-05／UC-05](#fr-05)、[FR-08／UC-08](#fr-08)、[FR-16／UC-16](#fr-16) |
-| 帖子 | 归属一个板块，记录校区标签，校验作者编辑及评论开放条件。 | 板块、评论 | [FR-04／UC-04](#fr-04)、[FR-06／UC-06](#fr-06)、[FR-07／UC-07](#fr-07) |
-| 评论 | 将有作者和时间的正文发布到允许评论的帖子下。 | 帖子、公开内容 | [FR-05／UC-05](#fr-05)、[FR-06／UC-06](#fr-06) |
-| 板块 | 组织可见帖子，并接受获授权的配置变更。 | 帖子、版主授权 | [FR-03／UC-03](#fr-03)、[FR-17／UC-17](#fr-17) |
-
-### 一对一私聊
-
-[类图预览](class-chat.svg)
-
-| 类 | 业务职责 | 协作对象 | 代表性需求与用例 |
-| --- | --- | --- | --- |
-| 一对一会话 | 为同一对账号保留唯一会话，从中读取双方可见的历史。 | 会话成员、文本消息 | [FR-10／UC-10](#fr-10)、[FR-11／UC-11](#fr-11) |
-| 会话成员 | 记录本人的已读位置，仅向前推进，并统计对方发来的未读消息。 | 一对一会话、账号、文本消息 | [FR-11／UC-11](#fr-11)、[FR-13／UC-13](#fr-13) |
-| 文本消息 | 按发送者和请求标识保存一次，重试可取回同一消息编号。 | 会话成员、发送尝试 | [FR-12／UC-12](#fr-12)、[FR-18／UC-18](#fr-18) |
-| 拉黑关系 | 记录谁拉黑了谁，发送前检查双方两个方向。 | 账号、一对一会话 | [FR-10／UC-10](#fr-10)、[FR-14／UC-14](#fr-14) |
-| 发送尝试 | 确认丢失时保留原标识和原文，恢复后重试。 | 一对一会话、文本消息 | [FR-12／UC-12](#fr-12)、[FR-18／UC-18](#fr-18) |
-
-### 举报与治理
-
-[类图预览](class-governance.svg)
-
-| 类 | 业务职责 | 协作对象 | 代表性需求与用例 |
-| --- | --- | --- | --- |
-| 版主授权 | 限定版主可以处置的板块和公开举报。 | 账号、板块、举报 | [FR-16／UC-16](#fr-16) |
-| 管理员授权 | 判断操作人是否具有平台管理资格。 | 账号、举报、管理审计 | [FR-17／UC-17](#fr-17) |
-| 举报 | 保存对象和原因，记录分派、处置理由和处理状态。 | 举报证据、管理审计 | [FR-15／UC-15](#fr-15)、[FR-16／UC-16](#fr-16)、[FR-17／UC-17](#fr-17) |
-| 举报证据 | 保留选定的最小证据，按举报和处理授权提供。 | 举报、文本消息、公开内容 | [FR-15／UC-15](#fr-15)、[FR-17／UC-17](#fr-17) |
-| 管理审计 | 记录管理操作人、对象、时间、理由和结果。 | 账号、举报 | [FR-16／UC-16](#fr-16)、[FR-17／UC-17](#fr-17) |
-
-### VIP 订单与权益
-
-[类图预览](class-membership.svg)
-
-| 类 | 业务职责 | 协作对象 | 代表性需求与用例 |
-| --- | --- | --- | --- |
-| VIP 套餐 | 提供在售价格、币种和时长，创建订单时生成快照。 | 充值订单、订单快照 | [FR-17／UC-17](#fr-17)、[FR-20／UC-20](#fr-20) |
-| 充值订单 | 绑定购买者和渠道，记录支付结果及发放状态。 | 账号、订单快照、权益发放记录 | [FR-20／UC-20](#fr-20)、[FR-25／UC-25](#fr-25)、[FR-26／UC-26](#fr-26) |
-| 订单快照 | 保留下单时的金额、币种和时长，供支付核对与续期使用。 | VIP 套餐、充值订单 | [FR-20／UC-20](#fr-20)、[FR-22／UC-22](#fr-22)、[FR-24／UC-24](#fr-24) |
-| 已核验支付结果 | 表示可采信的平台交易结果，供订单判断支付是否成功。 | 充值订单 | [FR-21／UC-21](#fr-21)、[FR-22／UC-22](#fr-22)、[FR-26／UC-26](#fr-26) |
-| 权益发放记录 | 每笔订单至多有一条发放记录，保存本次计入时长与新期限。 | 充值订单、VIP 权益 | [FR-24／UC-24](#fr-24)、[FR-26／UC-26](#fr-26) |
-| VIP 权益 | 按服务端时间判断有效性，从原期限与发放时间的较晚者续期。 | 账号、权益发放记录 | [FR-23／UC-23](#fr-23)、[FR-24／UC-24](#fr-24) |
-| 主页装扮选择 | 保存本人选择的平台装扮，按当前会员资格展示。 | 账号、VIP 权益 | [FR-23／UC-23](#fr-23) |
+[CRC 卡](crc-cards.md)集中维护 26 个类的职责、协作对象及反向需求链接。按卡片中的 FR／UC 链接返回本矩阵，再打开对应顺序图；四张领域分图中的引用类不重复计数。
 
 ## 跨用例的质量需求
 
@@ -96,3 +44,13 @@
 | NFR-01／NFC-01 权限隔离 | [US-19](../../docs/requirements/user-stories.md#us-19) | UC-11 会话参与资格、UC-16 板块管理范围、[UC-17 举报证据授权](sequence-uc-17.puml)、UC-23 有效会员校验、[UC-25 订单归属](sequence-uc-25.puml) |
 | NFR-02／NFC-02 消息性能与可靠性 | [US-20](../../docs/requirements/user-stories.md#us-20)、[US-18](../../docs/requirements/user-stories.md#us-18) | [UC-12 保存确认及接收端显示](sequence-uc-12.puml)、UC-11 历史补齐、[UC-18 原标识重试](sequence-uc-18.puml)。SRS 的 P95 时延及完整性指标由负载测试验收。 |
 | NFR-03／NFC-03 外部故障与恢复 | [US-01](../../docs/requirements/user-stories.md#us-01)、[US-21](../../docs/requirements/user-stories.md#us-21)、[US-23](../../docs/requirements/user-stories.md#us-23)、[US-24](../../docs/requirements/user-stories.md#us-24)、[US-27](../../docs/requirements/user-stories.md#us-27)、[US-28](../../docs/requirements/user-stories.md#us-28) | [UC-01](sequence-uc-01.puml) 与 UC-19 登录失败后重新授权；UC-21、UC-22 渠道失败；UC-25 查单重试；[UC-26 发放中断后恢复](sequence-uc-26.puml) |
+
+## 版本与变更覆盖
+
+| 版本 | 日期 | 变化 |
+| --- | --- | --- |
+| v1 | 2026-12-14 | 汇总 FR-01～26、NFR-01～03 → 用例／质量场景 → 类职责、状态及顺序图；CRC 独立成册；补入 US-02 头像变更 |
+
+CR-2026-12-11 涉及 FR-02／UC-02／US-02，以及 FR-01／UC-01／US-01、FR-19／UC-19／US-21 的重复登录行为。对应个人资料类、UC-02 的头像分支及 UC-01／UC-19 的资料保留说明；取消或失败保留原头像，不要求新增持久化状态。
+
+CON-01～08 的分析落点见[需求分析规约第 6 节](../../docs/requirements/requirements-analysis-specification.md#6-非功能需求与约束的分析落点)。工程约束继续由设计、变更与评审材料承接，不增加伪业务用例。
