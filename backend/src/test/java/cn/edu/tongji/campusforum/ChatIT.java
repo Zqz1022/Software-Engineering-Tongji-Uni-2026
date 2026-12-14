@@ -192,6 +192,20 @@ class ChatIT {
         code(() -> evidence.snapshotReceived(1002, List.of(one.id(), one.id())), 400, "INVALID_REQUEST");
         assertThat(evidence.snapshotReceived(1002, List.of(one.id(), two.id())).messages()).hasSize(2);
     }
+    @Test void httpEnforcesAuthenticationCsrfAndRejectsSpoofedFields() throws Exception {
+        mvc.perform(get("/api/v1/chat/conversations")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/v1/chat/conversations").with(user("1001")).contentType("application/json")
+                .content("{\"targetUserId\":1002}")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/chat/conversations").with(user("1001")).with(csrf()).contentType("application/json")
+                .content("{\"targetUserId\":1002,\"senderId\":1003}")).andExpect(status().isBadRequest());
+        long id = chat.open(1001, 1002).id();
+        mvc.perform(post("/api/v1/chat/conversations/" + id + "/messages").with(user("1001")).with(csrf()).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("body", "合法", "clientRequestId", UUID.randomUUID().toString()))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.senderId").value(1001));
+        mvc.perform(get("/api/v1/chat/conversations/"+id).with(user("1003"))).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/chat/conversations?page=0").with(user("1001"))).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/chat/conversations?size=101").with(user("1001"))).andExpect(status().isBadRequest());
+    }
     @Test void accountLockRequiresATransactionAndMissingUsersFail() {
         assertThatThrownBy(() -> accounts.lockUsers(Set.of(1001L))).isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
         new TransactionTemplate(manager).execute(status -> {
