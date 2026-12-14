@@ -50,5 +50,7 @@ mybatis:
     map-underscore-to-camel-case: true
     arg-name-based-constructor-auto-mapping: true
 app:
+  chat:
+    public-origin: ${APP_PUBLIC_ORIGIN:http://127.0.0.1:5173}
   dev-login:
     enabled: false

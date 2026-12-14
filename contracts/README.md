@@ -12,7 +12,7 @@
 - [外部集成](../docs/development/external-integrations.md)：QQ／微信登录、两种支付的协议与配置。
 - [开发验收清单](../docs/development/acceptance-matrix.md)：每个人要交付的正常、失败、权限和并发证据。
 
-原框架的 6 个 HTTP 操作标记为 `implemented`：GET /auth/options、/auth/csrf、/auth/me、/boards，POST /auth/logout、/dev/session；这仅指已有代码，不代表用户故事完成。US-02 另实现 GET/PATCH /users/me/profile、GET /users/{userId}/profile 、GET /campuses，以及 PUT /users/me/avatar、GET /users/{userId}/avatar；会员展示读取基础不代表 US-25 完成。其余 HTTP 操作和 WebSocket 仍为开发约定，实施 PR 同步接口、实现、测试和此状态。开发登录不是 QQ／微信授权适配器。
+原框架的 6 个 HTTP 操作标记为 `implemented`：GET /auth/options、/auth/csrf、/auth/me、/boards，POST /auth/logout、/dev/session；这仅指已有代码，不代表用户故事完成。US-02 另实现 GET/PATCH /users/me/profile、GET /users/{userId}/profile 、GET /campuses，以及 PUT /users/me/avatar、GET /users/{userId}/avatar；会员展示读取基础不代表 US-25 完成。私聊模块另实现会话、历史、发送、已读、拉黑、一次性票据及只读 WebSocket 共 11 个操作；其余业务操作仍按 planned 维护。实现不代表故事已完成跨模块验收，完整操作说明随验收文档 PR 补充。开发登录不是 QQ／微信授权适配器。
 
 在 frontend 目录执行：
 

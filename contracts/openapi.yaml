@@ -1330,7 +1330,7 @@ paths:
         - Chat
       summary: 建立只推送事件的 WebSocket
       description: 协议 campus-chat.v1，握手还需 Upgrade、Connection、Sec-WebSocket-Key、Sec-WebSocket-Version、Sec-WebSocket-Protocol。仅支持同源 Origin 与有效 SESSION。事件格式见 chat-events.schema.json；发送及保存确认走 HTTP，不在 WebSocket 上接受业务写命令。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-12
         - US-13

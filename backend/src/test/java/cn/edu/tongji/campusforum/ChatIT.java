@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import cn.edu.tongji.campusforum.chat.ChatModels.*;
 import cn.edu.tongji.campusforum.chat.ChatService;
+import cn.edu.tongji.campusforum.chat.ChatSocketHandler;
 import cn.edu.tongji.campusforum.chat.api.ChatEvidence;
 import cn.edu.tongji.campusforum.common.BusinessException;
 import cn.edu.tongji.campusforum.user.api.AccountPolicy;
@@ -21,6 +22,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -37,6 +39,7 @@ class ChatIT {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired PlatformTransactionManager manager;
+    @MockitoBean ChatSocketHandler sockets;
 
     @BeforeEach @AfterEach
     void clean() {
