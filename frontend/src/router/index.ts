@@ -12,6 +12,11 @@ export const router = createRouter({
       children: [
         { path: '', name: 'home', component: () => import('../modules/forum/PlazaPage.vue') },
         { path: 'chat', name: 'chat', component: () => import('../modules/chat/ChatPage.vue') },
+        {
+          path: 'chat/:conversationId',
+          name: 'conversation',
+          component: () => import('../modules/chat/ChatPage.vue'),
+        },
         { path: 'vip', name: 'vip', component: () => import('../modules/membership/VipPage.vue') },
         {
           path: 'account',
