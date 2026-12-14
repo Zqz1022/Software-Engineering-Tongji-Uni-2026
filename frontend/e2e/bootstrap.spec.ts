@@ -50,7 +50,7 @@ test('application navigation preserves the session and logout protects every pag
   await accountMenu.click()
   await page.getByRole('menuitem', { name: '编辑账号' }).click()
   await expect(page).toHaveURL(new RegExp('/account$'))
-  await expect(page.getByRole('heading', { name: '编辑账号正在开发中' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '编辑账号' })).toBeVisible()
   await accountMenu.click()
   await page.getByRole('menuitem', { name: '退出登录' }).click()
   await expect(page).toHaveURL(new RegExp('/login$'))
@@ -86,7 +86,7 @@ test('login, navigation and avatar menu work on a phone viewport', async ({ page
     animations: 'disabled',
   })
   await page.getByRole('menuitem', { name: '编辑账号' }).click()
-  await expect(page.getByRole('heading', { name: '编辑账号正在开发中' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '编辑账号' })).toBeVisible()
   await page.getByRole('button', { name: '账号菜单' }).click()
   await page.getByRole('menuitem', { name: '退出登录' }).click()
   await expect(page).toHaveURL(new RegExp('/login$'))

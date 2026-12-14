@@ -209,7 +209,7 @@ export interface paths {
         head?: never;
         /**
          * 更新本人昵称与校区
-         * @description 昵称 trim 后 2—40 码点；校区必须在枚举内。未知字段拒绝，不能修改头像来源、身份映射、账号状态、会员或角色。两字段一并提交。
+         * @description 昵称 trim 后 2—40 码点；校区必须在枚举内。未知字段拒绝，不能在此接口指定头像 URL、身份映射、账号状态、会员或角色。两字段一并提交；头像通过 updateMyAvatar 独立上传。
          */
         patch: operations["updateMyProfile"];
         trace?: never;
@@ -226,6 +226,46 @@ export interface paths {
          * @description 必须登录。只返回公开资料及有效展示权益，不返回第三方标识、会话、管理范围或订单。受限目标保留公开作者身份，私聊入口由 chat 判定。
          */
         get: operations["getPublicProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/me/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 上传并替换本人头像
+         * @description 仅接收名为 file 的一个 JPEG/PNG 文件，不接受其他文件、表单字段或查询参数。最大 2097152 字节，宽高各不超过 4096 像素；服务端核验实际格式与 MIME，居中裁剪并缩小到不超过 512×512 的 PNG，剥离原文件名和元数据。账号来自会话，事务内替换当前图片及头像 URL；失败不覆盖旧头像。不改昵称、校区、身份映射或权益，不自动重试请求。
+         */
+        put: operations["updateMyAvatar"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{userId}/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取本站存储的用户头像
+         * @description 仅正常登录账号可读取。始终输出 image/png 并禁止缓存；头像属于公开作者资料，受限目标的头像仍可读取。没有本站头像、用户不存在或版本已替换均返回 404。第三方初始头像直接使用 PublicUser.avatarUrl，不经此接口代理。
+         */
+        get: operations["getUserAvatar"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1176,11 +1216,18 @@ export interface components {
             /** Format: int64 */
             id: number;
             displayName: string;
-            /** Format: uri */
+            /**
+             * Format: uri-reference
+             * @description 首次渠道提供的可信 HTTPS 地址，或用户上传后的 /api/v1/users/{id}/avatar?v={version} 同源相对地址；后续登录不覆盖本站头像。
+             */
             avatarUrl: string | null;
             /** @enum {string|null} */
             campus: "SIPING" | "JIADING" | "HUXI" | "HUBEI" | null;
             membership: components["schemas"]["MembershipView"];
+        };
+        AvatarResponse: {
+            /** Format: uri-reference */
+            avatarUrl: string;
         };
         ProfileUpdate: {
             displayName: string;
@@ -2163,6 +2210,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicUser"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateMyAvatar: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 由 /auth/csrf 返回的 token；登录或注销后重新获取。 */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description 非空 JPEG/PNG，最多 2097152 字节。
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 保存成功，返回包含新版本号的本站头像地址 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvatarResponse"];
+                };
+            };
+            /** @description INVALID_AVATAR（图片不合法）或 INVALID_REQUEST（字段不合法）；不写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description AVATAR_TOO_LARGE；文件超过 2 MiB 或 multipart 请求超过 3 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getUserAvatar: {
+        parameters: {
+            query: {
+                v: string;
+            };
+            header?: never;
+            path: {
+                userId: components["schemas"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 经服务端重编码的 PNG 图片 */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
                 };
             };
             400: components["responses"]["BadRequest"];

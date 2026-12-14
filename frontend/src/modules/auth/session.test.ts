@@ -6,12 +6,34 @@ import { useSessionStore } from './session'
 beforeEach(() => setActivePinia(createPinia()))
 
 describe('session state', () => {
+  it('restores the saved avatar and clears it when logging out', async () => {
+    vi.spyOn(api, 'me').mockResolvedValue({ id: 1001, displayName: '校园用户', status: 'ACTIVE' })
+    vi.spyOn(api, 'myProfile').mockResolvedValue({
+      id: 1001,
+      displayName: '校园用户',
+      avatarUrl: '/api/v1/users/1001/avatar?v=current',
+      campus: null,
+      membership: { active: false, goldName: false, expiresAt: null, decorationCode: null },
+    })
+    const session = useSessionStore()
+    await session.restore()
+    expect(session.avatarUrl).toContain('v=current')
+    session.applyAvatar(1002, '/wrong-user')
+    expect(session.avatarUrl).toContain('v=current')
+    vi.spyOn(api, 'logout').mockResolvedValue(undefined)
+    await session.logout()
+    expect(session.profile).toBeNull()
+    expect(session.avatarUrl).toBeNull()
+  })
+
   it('drops stale user data when the server reports an expired session', async () => {
     const session = useSessionStore()
     session.user = { id: 1001, displayName: '开发用户一', status: 'ACTIVE' }
     vi.spyOn(api, 'me').mockRejectedValue(new ApiError(401, 'UNAUTHENTICATED', '请先登录'))
+    vi.spyOn(api, 'myProfile').mockRejectedValue(new ApiError(401, 'UNAUTHENTICATED', '请先登录'))
     await session.restore()
     expect(session.user).toBeNull()
+    expect(session.avatarUrl).toBeNull()
   })
 
   it('does not claim logout succeeded when the server could not invalidate the session', async () => {

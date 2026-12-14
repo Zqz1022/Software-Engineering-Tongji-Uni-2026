@@ -1,6 +1,6 @@
 # 开发与协作指南
 
-技术与流程依据：[项目框架与协作开发约定](project-bootstrap-and-collaboration.md)。框架已通过 PR #40 合入 main。开发契约以待合入的 SRS 1.0 分支为基础，集成顺序见[四人实施与联调约定](implementation-contracts.md)。
+技术与流程依据：[项目框架与协作开发约定](project-bootstrap-and-collaboration.md)。框架已通过 PR #40 合入 main。SRS 1.0 与开发契约已合入 main，实施约定见[四人实施与联调约定](implementation-contracts.md)。
 
 ## 1. 环境与首次启动
 
@@ -37,6 +37,7 @@ nvm 为不同 Node 版本分别维护全局工具。在一个 Node 版本中安�
 
 ## 2. 当前可用能力
 
+- [US-02 资料编辑](us02-profile.md)：从头像菜单上传本人头像并编辑昵称及校区，保存后刷新和再次登录仍生效；包含接口、公共读取服务与迁移合并说明。
 - Flyway 管理 Spring Session 表、基础用户表和板块表；迁移写入四个校园板块。
 - dev/test 配置额外加载四个固定普通用户，ID 为 1001—1004。正式迁移不创建这些用户。
 - 页面先获取 CSRF token，再建立开发会话；登录更换会话标识与 CSRF token，JDBC 持久化会话。
@@ -50,7 +51,7 @@ nvm 为不同 Node 版本分别维护全局工具。在一个 Node 版本中安�
 本轮人员与故事分配见[用户故事分工与验收安排](user-story-assignment.md)，包含全部 28 条故事的负责人、建议 Milestone 和验收要点；组长手动维护远端 Issue。
 
 1. 在 Issue 中确定 US／工程任务、主要负责人、验收条件、依赖和 Milestone。姓名分配在 Issue 中记录。
-2. 所需契约合入后从最新 main 创建短期任务分支；当前契约分支依赖 SRS 发布分支，按实施约定记录 PR 基线及同步顺序。
+2. 所需契约合入后从最新 main 创建短期任务分支；功能分支按实际合并顺序同步 main，重点协调迁移编号。
 3. 在对应业务模块添加页面、接口、测试与迁移。修改共享契约、登录规则或公共目录前，在 Issue／PR 中说明影响。
 4. 先用 OpenAPI 约定接口，执行类型生成；前端可围绕接口开发，后端用验收场景验证行为。
 5. 本地检查通过后提交 PR，附验证证据和 AI 使用说明。部分工作用 Refs，完整交付才用 Closes。
@@ -69,7 +70,7 @@ Spring Boot、MyBatis、Flyway 等库的具体版本固定在 pom 和父 BOM 中
 
 ## 4. 接口与数据开发
 
-登录后的公共布局位于 `frontend/src/layouts/AppLayout.vue`：顶部导航对应广场 `/`、聊天 `/chat`、VIP `/vip`，头像菜单进入编辑账号 `/account` 或退出登录。四个页面均受登录保护，分别位于 forum、chat、membership、user 模块。当前页面使用共享的 `DevelopmentPage.vue` 展示开发中提示；功能开发时替换对应模块的页面主体，沿用公共导航和会话。头像暂用默认图标，真实头像随账号资料功能接入。
+登录后的公共布局位于 `frontend/src/layouts/AppLayout.vue`：顶部导航对应广场 `/`、聊天 `/chat`、VIP `/vip`，头像菜单进入编辑账号 `/account` 或退出登录。四个页面均受登录保护，分别位于 forum、chat、membership、user 模块。编辑账号页面已实现头像上传与昵称和校区保存；其余三个页面使用共享的 `DevelopmentPage.vue` 展示开发中提示；功能开发时替换对应模块的页面主体，沿用公共导航和会话。顶部和资料页共用 UserAvatar，读取保存后的实际头像，缺失或加载失败时显示默认图标。
 
 接口规范见 [契约维护说明](../../contracts/README.md)。后端请求校验失败返回 400，未认证返回 401，权限或 CSRF 不通过返回 403；前端不把失败展示成成功。Cookie 不进入 localStorage，会员及管理身份由后端判定。
 
