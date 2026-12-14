@@ -59,7 +59,7 @@ package "公开论坛" {
 
 !startsub relations
 LoginContext ..> ChannelIdentity : 核验后取得
-ChannelIdentity "1" -- "1" Account : 定位
+ChannelIdentity "1..*" -- "1" Account : 定位
 Account "1" -- "0..*" SiteSession : 建立
 Account "1" *-- "1" Profile
 Account "1" -- "0..*" PublicContent : 创作
@@ -72,7 +72,6 @@ Post "1" -- "0..*" Comment : 评论
 note top of ChannelIdentity
   渠道、应用标识、渠道用户标识共同唯一。
   首次登录原子创建普通账号和身份映射。
-  本期每个账号使用一个渠道身份，不跨渠道绑定。
 end note
 note bottom of Comment
   普通详情只显示可见帖子的可见评论。
