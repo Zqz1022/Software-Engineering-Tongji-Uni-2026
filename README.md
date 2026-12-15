@@ -27,6 +27,7 @@
 - [软件需求规格说明书（SRS）1.0](docs/requirements/software-requirements-specification.md)，包含 26 项功能需求、3 项非功能需求、8 项约束条件及验收标准。
 - [用例与场景说明](docs/requirements/use-cases-and-scenarios.md)，包含完整用例目录，以及第三方登录、私聊消息、VIP 充值细化场景。
 - [需求模型索引与图源](models/requirements/README.md)，提供用例图及 3 张活动图的 PlantUML 源文件和 SVG 预览。
+- [需求分析规约 1.0](docs/requirements/requirements-analysis-specification.md)，汇编[分析模型](models/analysis/README.md)、[CRC 卡](models/analysis/crc-cards.md)与[追溯矩阵 v1](models/analysis/traceability.md)；签字入口为[分析规约评审单](docs/reviews/lesson05-analysis-review.md)。
 
 报告采用公开资料分析与校园场景分析方法，由 OpenAI Codex 辅助整理，资料来源和 AI 使用范围列于正文。
 
