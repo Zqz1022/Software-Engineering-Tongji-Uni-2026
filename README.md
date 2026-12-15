@@ -36,6 +36,7 @@
 ## 开发约定
 
 - [US-02 个人资料实现与验收](docs/development/us02-profile.md)：头像、昵称和校区编辑、公共读取接口、测试方法及与 QQ 分支的迁移协调。
+- [US-03 浏览板块帖子](docs/development/us03-plaza.md)：广场、帖子列表接口、开发数据与验收步骤。
 - [项目框架与协作开发约定](docs/development/project-bootstrap-and-collaboration.md)：记录 Vue 3／Spring Boot／MySQL 技术栈、工程目录、业务模块、Issue 与 PR 流程、CI、框架验收标准和三个增量安排。
 - [用户故事分工与验收安排](docs/development/user-story-assignment.md)：28 条故事的四人分配、逐条验收要点、跨组接口和手动建立 Issue 的步骤。
 
@@ -81,9 +82,9 @@ pnpm dev
 
 不安装全局 pnpm 时，也可在 frontend 中分别用 `npx --yes --registry=https://registry.npmjs.org/ pnpm@10.32.1 install --frozen-lockfile` 和 `npx --yes --registry=https://registry.npmjs.org/ pnpm@10.32.1 dev` 启动，Node 版本要求相同。
 
-访问 <http://127.0.0.1:5173>，选择开发用户一至四中的一个进入应用。顶部可以切换“广场／聊天／VIP”，右上角头像菜单提供“编辑账号”和“退出登录”。编辑账号可上传头像并保存昵称及校区，广场、聊天和 VIP 主体继续展示开发中提示；刷新页面保持当前页面与会话，退出后受保护页面要求重新登录。四个账号均为普通开发身份，不对应具体组员，也不赋予 VIP 或管理权限。
+访问 <http://127.0.0.1:5173>，选择开发用户一至四中的一个进入应用。顶部可以切换“广场／聊天／VIP”，右上角头像菜单提供“编辑账号”和“退出登录”。编辑账号可上传头像并保存昵称及校区。广场可切换四个板块，查看公开帖子摘要、作者和评论数。刷新页面保持所选板块、页码与会话，退出后受保护页面要求重新登录。四个账号均为普通开发身份，不对应具体组员，也不赋予 VIP 或管理权限。
 
-框架已提供应用导航、登录态、板块接口联通和测试基础，US-02 已实现头像、昵称与校区编辑；QQ／微信真实登录、帖子评论、私聊、支付、装扮和治理按用户故事继续实现。板块接口保留供联调与测试使用，首页不再展示示例板块。开发登录只在 dev/test 中启用，部署配置关闭该入口。
+发帖和帖子详情入口已接入受保护路由，暂时显示开发中提示，具体功能分别由 US-04 和 US-05 实现。开发登录及示例帖子仅用于 dev/test。部署配置关闭开发登录。
 
 - [开发与协作指南](docs/development/README.md)：版本安装、Windows 命令、模块认领、配置、测试和排错。
 - [接口契约](contracts/openapi.yaml)及[接口维护说明](contracts/README.md)。
@@ -110,6 +111,6 @@ pnpm test
 pnpm build
 ```
 
-后端开发服务运行时，在 frontend 中执行 `pnpm exec playwright install chromium` 和 `pnpm test:e2e`，验证登录、顶部导航、头像菜单、刷新与退出流程，同时通过带会话的请求验证板块接口联通。
+后端开发服务运行时，在 frontend 中执行 `pnpm exec playwright install chromium` 和 `pnpm test:e2e`，验证登录、顶部导航、头像菜单、刷新与退出流程，并对照真实接口检查板块切换与帖子列表。
 
 [GitHub Actions](.github/workflows/ci.yml) 在 push／PR 时运行前端检查、后端单元及 MySQL 集成测试、浏览器验收，并保存测试报告。仓库设置中的 main 必需检查应包含 `Frontend checks`、`Backend checks`、`Browser checks`；工作流文件不会自动修改远端保护规则。

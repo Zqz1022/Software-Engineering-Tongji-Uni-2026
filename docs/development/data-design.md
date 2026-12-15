@@ -33,10 +33,10 @@
 | 表 | 字段与类型 | 约束与索引 |
 | --- | --- | --- |
 | forum_board（已有） | id、code、name、description、sort_order、enabled | code 唯一且创建后不可改；停用不物理删除，也不移除授权 |
-| forum_post | id；author_id FK app_user；board_id FK；campus VARCHAR(16)；title VARCHAR(120)；body TEXT；visibility VISIBLE/HIDDEN/DELETED；comments_enabled BOOLEAN 默认 true；created_at、updated_at | 索引(board_id,visibility,created_at,id)、(campus,visibility,created_at,id)、author_id；校区必填且为四枚举 |
+| forum_post | id；author_id FK app_user；board_id FK；campus VARCHAR(16)；title VARCHAR(120)；body MEDIUMTEXT；visibility VISIBLE/HIDDEN/DELETED；comments_enabled BOOLEAN 默认 true；created_at、updated_at | 索引(board_id,visibility,created_at,id)、(campus,visibility,created_at,id)、(visibility,created_at,id)、author_id；校区必填且为四枚举 |
 | forum_comment | id；post_id FK；author_id FK；body TEXT；visibility VISIBLE/HIDDEN/DELETED；created_at、updated_at | 索引(post_id,visibility,created_at,id)、author_id；正文 1—2000 码点 |
 
-列表、搜索、详情、评论接口统一判断板块 enabled 和父帖 visibility。搜索先用 MySQL 字面 LIKE，并转义 %、_ 和转义字符；SRS 未要求搜索集群。按 API 指定排序并以 ID 作为同时间的次级排序。commentCount 仅统计可见评论，不含隐藏/删除。
+V6 为 US-03 创建帖子和评论表。20,000 个四字节字符可能超过 TEXT 的字节上限，因此帖子正文使用 MEDIUMTEXT，并通过 CHAR_LENGTH 限制为 1—20,000 个码点。列表、搜索、详情、评论接口统一判断板块 enabled 和父帖 visibility。搜索先用 MySQL 字面 LIKE，并转义 %、_ 和转义字符；SRS 未要求搜索集群。按 API 指定排序并以 ID 作为同时间的次级排序。commentCount 仅统计可见评论，不含隐藏/删除。
 
 发帖持有当前作者和目标板块行锁；评论持有作者及父帖锁，在事务中检查可见性、comments_enabled，和删除/关闭评论串行。作者编辑需同时核验原板块和目标板块；跨板块移动后，以新的板块权限治理；同事务同步发布 PostMoved 领域事件（不使用 AFTER_COMMIT），由 moderation 更新该帖及评论的已有举报 board_id。监听器写入失败则整次移动回滚；forum 不直接写治理表。举报创建与移动都先锁板块和父帖，再写报告，避免范围丢失更新。删除/隐藏提交后，普通列表、搜索、详情均不可访问；举报证据已另行快照，内容删除不抹掉证据。
 

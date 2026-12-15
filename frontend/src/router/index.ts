@@ -11,6 +11,16 @@ export const router = createRouter({
       meta: { requiresAuth: true },
       children: [
         { path: '', name: 'home', component: () => import('../modules/forum/PlazaPage.vue') },
+        {
+          path: 'posts/new',
+          name: 'post-new',
+          component: () => import('../modules/forum/PostEntryPage.vue'),
+        },
+        {
+          path: 'posts/:postId(\\d+)',
+          name: 'post-detail',
+          component: () => import('../modules/forum/PostEntryPage.vue'),
+        },
         { path: 'chat', name: 'chat', component: () => import('../modules/chat/ChatPage.vue') },
         {
           path: 'chat/:conversationId',

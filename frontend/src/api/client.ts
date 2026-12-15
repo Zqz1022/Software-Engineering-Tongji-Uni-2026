@@ -1,7 +1,8 @@
-import type { components } from './schema'
+import type { components, operations } from './schema'
 
 export type User = components['schemas']['User']
 export type Board = components['schemas']['Board']
+export type PostPage = components['schemas']['PostPage']
 export type PublicUser = components['schemas']['PublicUser']
 export type ProfileUpdate = components['schemas']['ProfileUpdate']
 export type CampusItem = components['schemas']['CampusItem']
@@ -55,6 +56,13 @@ export const api = {
   devLogin: (userId: number) => write<User>('POST', '/dev/session', { userId }),
   logout: () => write<void>('POST', '/auth/logout'),
   boards: () => request<components['schemas']['BoardList']>('/boards'),
+  posts: (query: operations['listPosts']['parameters']['query'] = {}) => {
+    const params = new URLSearchParams()
+    for (const [name, value] of Object.entries(query)) {
+      if (value !== undefined) params.set(name, String(value))
+    }
+    return request<PostPage>(params.size ? `/posts?${params}` : '/posts')
+  },
   myProfile: () => request<PublicUser>('/users/me/profile'),
   updateMyProfile: (input: ProfileUpdate) => write<PublicUser>('PATCH', '/users/me/profile', input),
   updateMyAvatar: (file: File) => {

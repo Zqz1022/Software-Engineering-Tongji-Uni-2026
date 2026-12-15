@@ -40,6 +40,8 @@ class BootstrapIT {
     void protectsDatabaseBackedResourcesAndDoesNotRedirectToHtmlLogin() throws Exception {
         mvc.perform(get("/api/v1/boards")).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+        mvc.perform(get("/api/v1/posts")).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
         mvc.perform(get("/api/v1/auth/me")).andExpect(status().isUnauthorized());
     }
 
@@ -78,11 +80,15 @@ class BootstrapIT {
     @Test
     void seesDatabaseChangesAndRejectsAccountsRestrictedAfterLogin() throws Exception {
         Cookie session = login(csrf(null), 1002);
+        mvc.perform(get("/api/v1/posts").cookie(session)).andExpect(status().isOk());
         jdbc.update("UPDATE forum_board SET enabled = FALSE WHERE code = 'study'");
         mvc.perform(get("/api/v1/boards").cookie(session)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items.length()").value(3));
         jdbc.update("UPDATE app_user SET status = 'RESTRICTED' WHERE id = 1002");
-        mvc.perform(get("/api/v1/boards").cookie(session)).andExpect(status().isForbidden());
+        for (String path : new String[]{"/boards", "/posts", "/posts?boardId=999999"}) {
+            mvc.perform(get("/api/v1" + path).cookie(session)).andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("ACCOUNT_RESTRICTED"));
+        }
         Csrf retry = csrf(null);
         mvc.perform(post("/api/v1/dev/session").cookie(retry.cookie())
                 .header("X-CSRF-TOKEN", retry.token()).contentType("application/json")
@@ -96,6 +102,7 @@ class BootstrapIT {
         mvc.perform(post("/api/v1/auth/logout").cookie(session)
                 .header("X-CSRF-TOKEN", csrf.token())).andExpect(status().isNoContent());
         mvc.perform(get("/api/v1/boards").cookie(session)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/posts").cookie(session)).andExpect(status().isUnauthorized());
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM SPRING_SESSION WHERE PRINCIPAL_NAME = '1003'", Integer.class))
                 .isZero();

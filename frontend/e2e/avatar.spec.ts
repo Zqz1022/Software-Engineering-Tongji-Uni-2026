@@ -5,7 +5,7 @@ test('avatar preview, cancel and save persist across refresh and login', async (
 }, testInfo) => {
   await page.goto('/login')
   await page.getByRole('button', { name: '进入论坛' }).click()
-  await expect(page.getByRole('heading', { name: '广场正在开发中' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '广场', exact: true })).toBeVisible()
   await page.goto('/account')
   await expect(page.getByLabel('选择头像')).toBeVisible()
   const before = await (await page.request.get('/api/v1/users/me/profile')).json()
@@ -51,7 +51,7 @@ test('avatar preview, cancel and save persist across refresh and login', async (
   await expect(page).toHaveURL(/\/login$/)
   expect((await page.request.get(saved.avatarUrl)).status()).toBe(401)
   await page.getByRole('button', { name: '进入论坛' }).click()
-  await expect(page.getByRole('heading', { name: '广场正在开发中' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '广场', exact: true })).toBeVisible()
   await expect(page.getByAltText('当前账号头像')).toHaveAttribute('src', saved.avatarUrl)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/account')
