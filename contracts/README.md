@@ -14,7 +14,7 @@
 
 原框架的 6 个 HTTP 操作标记为 `implemented`：GET /auth/options、/auth/csrf、/auth/me、/boards，POST /auth/logout、/dev/session；这仅指已有代码，不代表用户故事完成。US-02 另实现 GET/PATCH /users/me/profile、GET /users/{userId}/profile 、GET /campuses，以及 PUT /users/me/avatar、GET /users/{userId}/avatar；会员展示读取基础不代表 US-25 完成。私聊模块另实现会话、历史、发送、已读、拉黑、一次性票据及只读 WebSocket 共 11 个操作。实现不代表故事已完成跨模块验收，完整操作说明见 [私聊实现与验收](../docs/development/chat.md)。开发登录不是 QQ／微信授权适配器。
 
-US-03 广场使用 `GET /boards`、`GET /campuses` 和已实现的 `GET /posts`。列表接口同时支持契约中的可选查询条件。搜索界面、创建帖子和详情接口分别由 US-09、US-04、US-05 验收。
+US-03 广场使用 `GET /boards`、`GET /campuses` 和 `GET /posts`。列表接口支持契约中的可选查询条件。[US-04](../docs/development/us04-publish.md) 已实现 `POST /posts` 和发布后刷新所需的 `GET /posts/{postId}`。评论列表及互动入口由 US-05 后续联调，搜索界面由 US-09 验收。
 
 在 frontend 目录执行：
 

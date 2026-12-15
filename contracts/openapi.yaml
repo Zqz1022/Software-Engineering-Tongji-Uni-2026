@@ -618,7 +618,7 @@ paths:
         - Forum
       summary: 发布帖子
       description: 作者来自会话。trim 校验标题正文非空，正文纯文本；成功生成一帖并可从列表/详情读取。重复点击由客户端禁止并行；结果未知时先查询，不自动重复 POST。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-04
       responses:
@@ -654,7 +654,7 @@ paths:
         - Forum
       summary: 读取帖子详情
       description: 隐藏/删除、停用板块及不存在均 404。评论从 comments 接口分页获取；权限字段只供 UI，写入时重新验证。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-05
       responses:

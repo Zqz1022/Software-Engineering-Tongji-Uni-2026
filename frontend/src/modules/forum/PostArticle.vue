@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { PostPage } from '../../api/client'
+import type { Post, PostPage } from '../../api/client'
 import AppIcon from '../../components/AppIcon.vue'
 import UserAvatar from '../../components/UserAvatar.vue'
 
-defineProps<{ post: PostPage['items'][number]; campus?: string }>()
+defineProps<{ post: PostPage['items'][number] | Post; campus?: string; board?: string }>()
 const date = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai',
   year: 'numeric',
@@ -16,25 +16,34 @@ const date = new Intl.DateTimeFormat('zh-CN', {
 </script>
 
 <template>
-  <article>
+  <article :class="{ detail: 'body' in post }">
     <RouterLink class="author" :to="{ name: 'user-profile', params: { userId: post.author.id } }">
       <UserAvatar :src="post.author.avatarUrl" :alt="post.author.displayName + '的头像'" />
       <span :class="{ gold: post.author.membership.goldName }">{{ post.author.displayName }}</span>
     </RouterLink>
     <time :datetime="post.createdAt">{{ date.format(new Date(post.createdAt)) }}</time>
     <span class="campus"><AppIcon name="pin" />{{ campus }}</span>
-    <h3>
-      <RouterLink
-        :to="{
-          name: 'post-detail',
-          params: { postId: post.id },
-          query: { boardId: post.boardId, page: $route.query.page },
-        }"
-      >
-        {{ post.title }}
+    <template v-if="'body' in post">
+      <h2>{{ post.title }}</h2>
+      <p>{{ post.body }}</p>
+      <RouterLink class="board" :to="{ name: 'home', query: { boardId: post.boardId } }">
+        <AppIcon name="plaza" />{{ board }}
       </RouterLink>
-    </h3>
-    <p>{{ post.excerpt }}</p>
+    </template>
+    <template v-else>
+      <h3>
+        <RouterLink
+          :to="{
+            name: 'post-detail',
+            params: { postId: post.id },
+            query: { boardId: post.boardId, page: $route.query.page },
+          }"
+        >
+          {{ post.title }}
+        </RouterLink>
+      </h3>
+      <p>{{ post.excerpt }}</p>
+    </template>
     <span class="comments"
       ><AppIcon name="comment" />{{ post.commentCount }} 条评论
       <span v-if="!post.commentsEnabled"> · 已关闭评论</span>
@@ -98,6 +107,7 @@ a:hover {
   width: 1rem;
   height: 1rem;
 }
+h2,
 h3,
 p,
 .comments {
@@ -117,6 +127,35 @@ p {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+.detail {
+  border: 0;
+  padding: clamp(1.2rem, 4vw, 2.25rem);
+}
+.detail h2 {
+  color: #17354a;
+  margin-top: 1rem;
+  font-size: 1.45rem;
+  line-height: 1.5;
+}
+.detail p {
+  display: block;
+  white-space: pre-wrap;
+  font-size: 1rem;
+  line-height: 1.85;
+  color: #29495d;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid #e7edf0;
+}
+.board {
+  display: inline-flex;
+  gap: 0.45rem;
+  align-items: center;
+  color: var(--el-color-primary);
+}
+.detail .comments {
+  grid-column: 3;
+  justify-self: end;
 }
 @media (max-width: 650px) {
   article {
@@ -139,6 +178,12 @@ p {
   .comments {
     grid-area: 4 / 2;
     justify-self: end;
+  }
+  .detail time {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+  .detail .comments {
+    grid-area: 5 / 2;
   }
 }
 </style>

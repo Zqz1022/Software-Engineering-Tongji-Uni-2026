@@ -11,4 +11,7 @@ public interface BoardMapper {
 
     @Select("SELECT EXISTS(SELECT 1 FROM forum_board WHERE id = #{id} AND enabled = TRUE)")
     boolean isEnabled(long id);
+
+    @Select("SELECT id FROM forum_board WHERE id = #{id} AND enabled = TRUE FOR UPDATE")
+    Long lockEnabled(long id);
 }
