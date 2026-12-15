@@ -2,9 +2,9 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 版本与日期 | 1.1，2026-12-14 |
+| 版本与日期 | 1.2，2026-12-15 |
 | 需求基线 | [SRS 1.0](../requirements/software-requirements-specification.md)、[28 条故事](../requirements/user-stories.md)、[场景](../requirements/use-cases-and-scenarios.md) |
-| 概要设计 | [HLD-0.1](../design/outline-design-specification.md)，本文维护其模块间接口细节 |
+| 概要设计 | [HLD-0.2](../design/outline-design-specification.md)，本文维护其模块间接口细节 |
 | 范围 | 模块职责、公共服务、权限及联调约定；实施状态见各功能 PR |
 
 ## 1. 开发前先读什么
@@ -74,6 +74,6 @@ PublicUser 由输出组装层组合 UserBasic 和 MembershipReader，auth/user �
 
 本轮补充了字段上限、校区代码、消息游标、支付模式、30 分钟订单期限、固定日时长、举报状态及管理员保护等实施细节。它们是各模块共同遵循的设计约定，具体实现由代码和测试记录确认。要改变这些值，统一修改契约、数据设计和测试，不让不同模块采取不同默认值。
 
-本文件和配套契约由 OpenAI Codex 辅助编写；设计与接口确认记录于[概要设计评审单](../reviews/lesson06-design-review.md)，功能实施与验收由相应 PR 留证。版本 1.1 清理历史分支说明并关联概要设计，不改变公共服务签名。
+本文件和配套契约由 OpenAI Codex 辅助编写；功能实施与验收由相应 PR 留证。版本 1.2 关联第 6 课课前概要设计草稿，不改变公共服务签名。
 
 US-02 头像范围以 [2026-12-11 变更记录](../requirements/changes/CR-2026-12-11-us02-avatar.md)为准；应用中的头像统一使用 UserAvatar，不能把本站相对头像地址当作第三方登录身份。

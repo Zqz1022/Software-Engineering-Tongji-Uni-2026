@@ -1,6 +1,6 @@
 # 业务数据与一致性设计
 
-版本 1.1，2026-12-15。对应 [SRS 1.0](../requirements/software-requirements-specification.md)、[US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md)与 [OpenAPI](../../contracts/openapi.yaml)，由[概要设计 HLD-0.1](../design/outline-design-specification.md)引用。本文定义目标逻辑表结构；V1/V2 已提供 Spring Session、app_user、forum_board。US-02 的 V3 新增 avatar_url、campus、updated_at 及会员展示读取用的 membership_entitlement、membership_decoration；V4 新增 user_avatar 保存规范化头像；V5 新增六张私聊表，具体清单见第 9.3 节；其余字段和表按对应功能逐步实施。迁移与 QQ 分支的协调见 [US-02 实现说明](us02-profile.md)。
+版本 1.2，2026-12-15。对应 [SRS 1.0](../requirements/software-requirements-specification.md)、[US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md)与 [OpenAPI](../../contracts/openapi.yaml)，由[概要设计草稿 HLD-0.2](../design/outline-design-specification.md)引用。本文定义目标关系数据库设计，逐字段类型、键、索引及 CHECK 见[SQL 设计快照](../../models/design/database-schema.sql)；V1/V2 已提供 Spring Session、app_user、forum_board。US-02 的 V3 新增 avatar_url、campus、updated_at 及会员展示读取用的 membership_entitlement、membership_decoration；V4 新增 user_avatar 保存规范化头像；V5 新增六张私聊表，具体清单见第 9.3 节；其余字段和表按对应功能逐步实施。迁移与 QQ 分支的协调见 [US-02 实现说明](us02-profile.md)。
 
 ## 1. 类型与迁移规则
 
@@ -110,7 +110,9 @@ dev/test 的普通身份沿用 1001—1004，不把开发身份当组员账号�
 
 ## 9. ER 视图与范式说明
 
-四个[数据库 ER 视图](../../models/design/README.md)分别展开账号论坛、私聊、会员支付及治理，共 24 张业务／辅助表与 2 张 Spring Session 表。实线表示外键；oauth_context.session_hash、chat_socket_ticket.session_hash 与 Session 的绑定是应用级关联。moderation_report 和 audit_event 的 target_type＋target_id 为多态对象引用，由所属业务服务验证，不伪造跨多张表的单一外键。
+[Chen 业务 ER 总览](../../models/design/er-overview.svg)以实体、属性、联系及基数说明核心业务关系；五张[关系表 ER 图](../../models/design/README.md)分别展开账号论坛、私聊、会员支付、治理及认证会话基础，完整覆盖 24 张业务／辅助表与 2 张 Spring Session 表、36 条外键。每列标明 SQL 类型、非空或可空、主外键及唯一键组；图源由 SQL 设计快照生成。蓝色表已有迁移，黄色表属于本次设计，灰色表仅为跨图主键引用。
+
+表图仅画 SQL 外键，不混入代码调用关系。oauth_context.session_hash、chat_socket_ticket.session_hash 与 Session 的绑定是应用校验；administration_guard 用于事务互斥，也不与用户表建立伪外键。moderation_report 和 audit_event 的 target_type＋target_id 为多态对象引用，由所属业务服务验证。
 
 ### 9.1 规范化基础
 
@@ -139,4 +141,4 @@ dev/test 的普通身份沿用 1001—1004，不把开发身份当组员账号�
 
 普通渠道账号在业务上恰有一个 external_identity；开发 fixture 无此映射，因此物理关系允许 0..1。管理员授权在分析层是独立职责，在目标表中由 app_user.administrator 表达；会话成员在分析层独立建模，持久层由会话两端与 chat_read_position 共同表达。分析对象到存储结构的转换不改变原用例权限。
 
-本设计由 OpenAI Codex 辅助整理；版本 1.1 补充 ER 对照、范式与冗余理由，不更改既有迁移。具体迁移、索引执行计划及并发验证在对应实现 PR 提交。
+本设计由 OpenAI Codex 辅助整理。版本 1.2 将 ER 图与可执行的完整 SQL 设计快照对应，补全此前省略的字段类型；已有字段保留 V1～V5 的类型、精度与约束，新增表的 VARCHAR 长度及 CHECK 为本次物理设计取值。快照位于 models/design，不参与 Flyway 启动；上线结构仍通过功能 PR 的增量迁移交付。

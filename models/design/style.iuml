@@ -1,7 +1,19 @@
-!include ../analysis/style.iuml
-skinparam nodesep 70
-skinparam ranksep 110
+skinparam defaultFontName "SansSerif"
+skinparam defaultFontSize 14
+skinparam titleFontSize 21
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam nodesep 45
+skinparam ranksep 65
 skinparam componentStyle rectangle
 skinparam classAttributeIconSize 0
 hide circle
 skinparam linetype polyline
+skinparam ArrowColor #43566C
+skinparam classBorderColor #43566C
+skinparam classBackgroundColor #EAF4FC
+skinparam componentBackgroundColor #EAF4FC
+skinparam componentBorderColor #43566C
+skinparam nodeBackgroundColor #F8FAFC
+skinparam nodeBorderColor #43566C
+skinparam packageStyle rectangle

@@ -1,43 +1,46 @@
 @startuml
 !include style.iuml
-title 概要设计 · 逻辑架构（HLD-01）
+title 校园论坛 · 系统总体架构
 top to bottom direction
-actor "普通用户／VIP／版主／管理员" as person
-component "浏览器：Vue 3 页面与路由\n会话 store／API client／UserAvatar" as browser
-component "站点入口：HTTPS + Nginx\n静态资源／API 转发／WebSocket 升级" as proxy
-rectangle "Spring Boot · 单应用实例" {
-  component "接入层\nSecurity／Controller／WebSocket" as api
-  component "业务服务层\nauth · user · forum · chat\nmembership · moderation" as services
-  component "持久化层\nMyBatis／Spring Session JDBC／Flyway" as persistence
-  component "外部渠道适配器\n身份核验／支付核验" as gateways
-  component "后台工作器\noutbox 推送／支付查询补偿" as workers
-  api -down-> services : 业务请求
-  services -down-> persistence : 本地事务与查询
-  services -right-> gateways : 事务外网络调用
-  workers -[norank]-> services : 复用业务服务
-  workers -[norank]-> persistence : 读取已提交 outbox
+skinparam ranksep 55
+node "客户端设备" as client {
+  component "浏览器 / Vue 3 SPA\n广场 · 聊天 · VIP · 账号 · 管理\nVue Router · Pinia · API client" as spa
 }
-database "MySQL 8.4\n业务数据／会话／outbox" as db
-cloud "QQ／微信网站登录" as login
-cloud "支付宝／微信支付" as payment
-person -down-> browser
-browser -down-> proxy : HTTPS + Cookie／CSRF\nWSS 接收事件
-proxy -down-> api : 同源转发
-persistence -down-> db : JDBC
- gateways -right-> login : 兑换授权码／核验身份
- gateways -right-> payment : 下单／查单／关单
-note right of proxy
-  浏览器授权回调、平台支付通知均进入本站 /api。
-  支付通知按平台验签，不使用浏览器 CSRF。
-end note
-note bottom of workers
-  提交后推送，投递前再次校验权限。
-  网络失败不回滚已保存消息，历史用于恢复。
-end note
+node "应用服务器（单机部署方案）" as host {
+  node "HTTPS 入口\nTLS 终止 / :443" as tls
+  frame "Docker Compose 网络 · see2026-deploy" as net {
+    node "web 容器 / Nginx :80" as web {
+      artifact "Vue 构建产物\nindex.html / assets" as assets
+      component "反向代理\n/api/ · WebSocket Upgrade" as proxy
+    }
+    node "backend 容器 / JVM 21 :8080" as backend {
+      component "Spring Boot 模块化单体\nauth · user · forum · chat\nmembership · moderation" as app
+      component "后台任务\n消息 outbox / 支付查单补偿" as jobs
+    }
+    database "db 容器 / MySQL 8.4 :3306\ncampus_forum\n业务表 · Session · outbox" as db
+    artifact "mysql-data 持久卷\n/var/lib/mysql" as volume
+    proxy -down-> app : HTTP /api/v1/**\nWS /api/v1/chat/events
+    app -down-> db : MyBatis / JDBC / TCP 3306\nSpring Session JDBC · Flyway
+    jobs -down-> db : 读取已提交 outbox / 订单
+    jobs -left-> app : 投递事件 / 复用发放服务
+    db -down-> volume : 数据文件
+  }
+  tls -down-> web : HTTP → 127.0.0.1:8088\n映射容器 :80
+}
+cloud "第三方平台（系统边界外）" as external {
+  component "QQ 互联 / 微信开放平台\n网站应用登录" as idp
+  component "支付宝 / 微信支付\n交易下单 · 查询 · 通知" as pay
+}
+spa -down-> tls : HTTPS :443 / 静态资源与 API\nWSS :443 / 私聊事件
+spa -right-> idp : HTTPS 浏览器跳转授权\n授权后浏览器访问本站 callback
+spa -right-> pay : HTTPS 打开收银台 / 扫码支付
+app -right-> idp : HTTPS :443\n授权码兑换 / 身份核验
+app -right-> pay : HTTPS :443\n下单 / 查单 / 关单
+pay -left-> tls : HTTPS :443\nPOST /api/v1/payments/{channel}/notify
 legend bottom
-  完整目标逻辑架构；模块细分见依赖图。
-  生产 HTTPS，开发 HTTP 仅限回环地址；数据库与后端不直接暴露公网。
-  QQ／微信及支付的浏览器跳转与回调细节见外部接口约定。
-  推送、第三方渠道和补偿能力按各自故事实施。
+  箭头表示连接发起方 → 接收方；HTTP 响应和既有 WebSocket 上的推送沿连接返回。
+  本站只开放 HTTPS 入口；web 绑定宿主机回环地址，backend 与 db 仅在 Compose 网络可达。
+  HTTPS 入口是服务器部署配置；web/backend/db、端口和数据卷对应 deploy/compose.yaml。
+  本图为完整应用设计；外部渠道适配与支付补偿按各功能实施，不表示服务已上线。
 endlegend
 @enduml

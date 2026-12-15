@@ -1,129 +1,134 @@
-# 同济大学校园论坛与站内私聊系统概要设计规约
+# 同济大学校园论坛与站内私聊系统概要设计草稿
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档编号与版本 | HLD-0.1，2026-12-14 |
-| 课程阶段 | 第 6 次课前：概要设计评审稿 |
+| 文档版本 | HLD-0.2，2026-12-15 |
+| 课程阶段 | 第 6 次课课前：概要设计草稿 |
 | 项目组 | 张启政、刘笑云、周禹佟、李灏文 |
-| 需求依据 | [SRS 1.0](../requirements/software-requirements-specification.md) ＋ [US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md) |
-| 分析输入 | [需求分析规约 RAS-1.0](../requirements/requirements-analysis-specification.md)与[追溯矩阵 v1](../../models/analysis/traceability.md) |
-| 图与决策 | [设计模型索引](../../models/design/README.md)、[架构决策 ADR-001～005](architecture-decisions.md) |
-| 评审入口 | [概要设计、接口与架构决策评审单](../reviews/lesson06-design-review.md) |
+| 需求依据 | [SRS 1.0](../requirements/software-requirements-specification.md)与 [US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md) |
+| 分析输入 | [需求分析规约](../requirements/requirements-analysis-specification.md)、[追溯矩阵 v1](../../models/analysis/traceability.md) |
 
-## 1. 设计范围与文档分工
+## 1. 课前提交范围
 
-本规约确定系统的技术结构、模块边界、数据关系、内外接口及关键质量属性的实现方案。架构图和 ER 图描述完整目标设计；已落地的数据库结构以 Flyway 迁移为准，接口实现状态以 OpenAPI 的 x-implementation 与代码为准。
+《第06课-项目设计建模讨论》第 1 页“三、课前准备”要求：**概要设计草稿（架构图＋数据库 ER＋接口文档）**。本稿按这三项组织，用于课堂讲解体系结构、数据关系及内外接口。
 
-概要设计保持四人分工和现有 Vue 3／Java 21／Spring Boot／MyBatis／MySQL 8.4 技术路线。数据库字段与接口定义采用单一维护来源，本文通过稳定的设计编号组织它们，不复制另一套参数或表结构。
-
-| 材料 | 维护内容 |
+| 提交项 | 本次材料 |
 | --- | --- |
-| 本规约、架构图、ADR | 系统结构、设计理由、边界及需求到设计的追溯 |
-| [数据设计](../development/data-design.md)与 ER 图 | 字段、键、索引、事务、数据关系及范式说明 |
-| [OpenAPI](../../contracts/openapi.yaml) | HTTP 路径、请求／响应、错误、访问条件与实现状态 |
-| [接口阅读说明](../../contracts/api-reference.md)、[公共约定](../../contracts/README.md) | 按业务阅读 HTTP 契约，理解会话、CSRF、校验和错误处理 |
-| [模块间服务约定](../development/implementation-contracts.md) | 提供方、调用方、Java 服务签名和跨模块协作规则 |
-| [私聊事件契约](../../contracts/chat-events.md)与[事件 Schema](../../contracts/chat-events.schema.json) | WebSocket 事件、握手、权限、去重和恢复 |
-| [外部集成约定](../development/external-integrations.md) | QQ／微信授权与支付宝／微信支付的产品、配置、核验及恢复 |
+| 架构图 | 第 2 节系统总体架构、第 3 节应用分层架构；包含可编辑图源 |
+| 数据库 ER | 第 4 节 Chen 实体联系总览、五张关系表 ER、完整 SQL 设计快照与范式说明 |
+| 接口文档 | [接口设计说明](interface-design.md)、[OpenAPI](../../contracts/openapi.yaml)、私聊事件及内外服务约定 |
 
-## 2. HLD-01：体系结构与访问边界
+同页“四、课后任务与提交物”列出的签字版概要设计规约、API 契约定稿和 ADR 在课堂讨论后提交。本稿不设置评审结论或签字页。第 7 课的详细设计、部署图和迭代计划按后续阶段提交。
 
-![系统架构图](../../models/design/architecture.svg)
+## 2. HLD-01：系统总体架构
 
-采用前后端分离、后端模块化单体。浏览器运行 Vue 页面；HTTPS 入口及 Nginx 提供前端静态资源并将 /api 请求转发到一个 Spring Boot 应用；MySQL 保存业务数据和本站会话。QQ、微信登录与支付服务位于系统边界外，由后端适配器调用。
+![系统总体架构图](../../models/design/architecture.svg)
 
-后端内部按接入、业务服务和持久化分层：Controller 负责协议转换与输入校验；服务层执行授权、业务规则和事务；Mapper 执行所属模块 SQL。外部网络请求在数据库写事务外进行，核验后的结果进入本地事务。私聊推送由同一应用内的工作器在事务提交后处理。
+系统采用 **B/S、前后端分离、后端模块化单体**。Vue 页面运行于浏览器；Nginx 提供构建后的静态资源并代理 API 和 WebSocket；所有后端业务模块运行于同一个 Spring Boot 进程；MySQL 保存业务数据、头像、会话与消息 outbox。QQ／微信登录和支付宝／微信支付位于系统边界外。
 
-选择依据见 ADR-001：四人共同交付且存在跨模块事务，单体便于本地复现、联调和一致性处理。模块边界通过服务接口保持，为未来拆分保留依据。本版本采用单后端实例；多实例需要另行设计连接路由与 outbox 工作器协调。
+四人团队使用一个后端部署单元，便于联调和故障定位；消息与 outbox、支付与会员发放、举报处置与审计可以利用同库事务保持一致。按业务模块分工，模块内部再分层，满足现有规模下的协作与隔离需求。
 
-部署访问遵守 CON-03：生产 HTTPS、Secure 会话 Cookie；业务 API 与前端同源，数据库不公开到互联网；真实凭据由运行环境注入。环境与镜像模板见[部署说明](../../deploy/README.md)。本图表达逻辑架构，不替代后续包含服务器和网络拓扑的正式部署图。
+图中节点、协议与运行配置对应如下。HTTPS 入口表示服务器上需配置的 TLS 终止服务，图中不填写尚未确定的服务器 IP 或域名。
 
-## 3. HLD-02：模块职责与调用边界
-
-![模块依赖图](../../models/design/module-dependencies.svg)
-
-| 模块 | 负责人 | 主要职责与对外能力 |
-| --- | --- | --- |
-| auth | 张启政 | 第三方授权、渠道身份、本站会话、CSRF；调用用户状态能力 |
-| user | 张启政 | 资料与头像、用户基础查询、账号状态及授权策略；提供 UserDirectory、AccountPolicy、AccountAdministration |
-| forum | 刘笑云 | 板块、帖子、评论、搜索与内容可见性；提供内容证据、治理和板块管理服务 |
-| chat | 周禹佟 | 一对一会话、HTTP 消息保存、历史、已读、拉黑与在线推送；提供 ChatAccess、ChatEvidence |
-| membership | 李灏文 | 套餐、订单、支付核验、发放、到期和装扮；提供 MembershipReader、MembershipAdministration |
-| moderation | 张启政 | 管理 HTTP 入口与事务编排，举报分派、证据授权、处置及审计 |
-| common | 共同维护，由组长协调 | 时钟、错误响应和基础配置；不放具体领域规则 |
-
-跨模块使用提供方的 api 服务，不能直接导入他人的 Mapper 或修改他人表。模块间写操作参加同一编排事务；统一锁顺序以数据设计为准。论坛跨板块移动通过同步 PostMoved 领域事件通知治理模块更新举报范围，事件处理失败则整个移动回滚。
-
-用户核心查询只返回 UserBasic。资料展示层组合 UserDirectory 与 MembershipReader 得到 PublicUser；会员读取不会反向调用资料展示服务，避免用户与会员服务循环依赖。图中的页面／展示组装依赖与领域核心依赖分别表达。
-
-前端采用统一 AppLayout、路由、会话 store、API client 与 UserAvatar，各业务模块接入页面和路由。前端权限字段只控制展示，后端重新核验每个受保护请求；页面不自行维护角色、会员期限或校区映射。
-
-## 4. HLD-03：数据库与一致性
-
-数据库采用 MySQL 8.4、InnoDB、utf8mb4 和 Flyway。下列四个 ER 视图覆盖 24 张目标业务／辅助表及 2 张 Spring Session 表；跨图出现的 app_user 等表均为同一张表。图中只展开键与关键业务字段，完整字段定义以数据设计为准。
-
-| ER 视图 | 主要关系 |
+| 节点或连接 | 设计与配置依据 |
 | --- | --- |
-| [账号、论坛与会话基础](../../models/design/er-account-forum.svg) | 账号与渠道身份／头像一对一；用户与板块通过版主授权关联；板块—帖子—评论；Session 与属性 |
-| [私聊](../../models/design/er-chat.svg) | 会话固定两名用户；会话下多条消息；每位成员独立已读位置；有向拉黑；推送 outbox |
-| [会员与支付](../../models/design/er-membership.svg) | 套餐—订单，订单至多一笔可信成功交易和一次发放；账号的期限与装扮 |
-| [举报与审计](../../models/design/er-governance.svg) | 举报人与目标作者、板块范围、受派人和处理人；证据集合；追加审计 |
+| 浏览器 → HTTPS 入口 | HTTPS/WSS 443；普通请求携带本站 SESSION，写请求附 CSRF；WebSocket 使用一次性票据 |
+| HTTPS 入口 → web | 服务器回环地址 127.0.0.1:8088，映射 Nginx 容器 80；同站点提供页面与 API |
+| web → backend | HTTP 8080；/api/ 反向代理，私聊事件连接转发 Upgrade/Connection 头 |
+| backend → db | MySQL 协议／JDBC 3306；数据库名 campus_forum；MyBatis 与 Spring Session 各自访问相应表 |
+| db → mysql-data | 数据文件挂载至 /var/lib/mysql，容器重建保留数据 |
+| backend → 外部平台 | HTTPS 请求；登录身份与支付结果均在服务端核验 |
+| 外部回调 → 本站 | 登录由浏览器回跳；支付平台通知直接访问 HTTPS 入口并按平台协议验签 |
 
-业务 ID 使用主键；渠道身份、用户对、消息请求键、支付订单与发放记录使用唯一约束承接并发不变条件。公开内容采用可见性状态，不级联删除证据或交易；Spring Session 属性随所属会话删除是框架基础表的特例。
+端口与容器依据：[Compose](../../deploy/compose.yaml)、[Nginx](../../deploy/nginx.conf)、[部署说明](../../deploy/README.md)。backend 与 db 没有发布宿主机端口。当前方案为单后端实例，在线连接注册表保存在该进程内；多实例部署需增加连接路由和工作器协调设计。
 
-范式检查与有意保留的冗余见[数据设计第 9 节](../development/data-design.md#9-er-视图与范式说明)。昵称不要求唯一；会员身份通过到期时刻计算，不能额外保存一个可能过时的 VIP 布尔权限。订单快照是下单时的历史事实，不跟随当前套餐更新。
+## 3. HLD-02：应用分层与模块职责
 
-| 一致性边界 | 设计保证 |
+![应用分层架构图](../../models/design/application-architecture.svg)
+
+| 层次 | 职责与约束 |
 | --- | --- |
-| 首次授权建号 | app_user 与 external_identity 同事务；渠道／应用／subject 唯一；冲突回滚候选账号并复用既有映射 |
-| 头像替换 | 当前图片与 app_user.avatar_url 同事务替换；失败保留旧值；旧版本图片地址失效 |
-| 发送与拉黑 | 锁定双方用户后重查状态与两向拉黑；会话内 sequence 分配、消息和 outbox 同事务 |
-| 支付发放 | 核验后锁购买人、权益和订单；交易、唯一 grant、新期限与订单状态同事务提交 |
-| 举报处置 | 授权和证据校验后，将业务效果、举报结果和审计一起提交 |
+| 表示层 | Vue 页面、路由、会话状态及 API client；使用统一导航与头像组件；权限字段仅控制展示 |
+| 接入层 | Spring Security 验证会话、CSRF 和账号状态；Controller 校验 DTO 并转换响应；WebSocket 处理握手和事件 |
+| 业务服务层 | 核验资源归属与角色权限，执行状态转换、幂等和事务；管理操作调用对应领域服务 |
+| 基础设施层 | MyBatis 执行 SQL，Spring Session JDBC 存取会话，渠道适配器访问外部平台 |
+| 数据层 | MySQL InnoDB 承担事务、约束和持久化；结构随 Flyway 迁移版本演进 |
 
-数据结构通过新增迁移逐步落地，不提前创建无功能支撑的全部表，也不修改已在共享环境执行的历史迁移。当前 V1～V5 已创建 13 张表，其中 V5 新增私聊所需的六张表；具体覆盖见[数据设计第 9.3 节](../development/data-design.md#93-实际迁移与目标关系)及[迁移目录](../../backend/src/main/resources/db/migration)。
+| 模块 | 负责人 | 主要职责 | 对其他模块提供的能力 |
+| --- | --- | --- | --- |
+| auth / user | 张启政 | 外部登录、本站会话、资料、头像与账号权限 | UserDirectory、AccountPolicy、AccountAdministration |
+| forum | 刘笑云 | 板块、帖子、评论、搜索和内容可见性 | ForumModeration、BoardAdministration |
+| chat | 周禹佟 | 双人会话、消息、已读、拉黑和事件推送 | ChatAccess、ChatEvidence |
+| membership | 李灏文 | 套餐、订单、支付、权益和装扮 | MembershipReader、MembershipAdministration |
+| moderation | 张启政 | 举报分派、处置、管理入口和审计 | ReportScopeUpdater、AuditWriter |
 
-## 5. HLD-04：接口契约
+跨模块使用提供方 api 服务，不访问其他模块的 Mapper。同步写操作参与同一事务；网络调用在数据库事务外执行。公共用户查询不依赖会员查询，展示层组合 UserDirectory 与 MembershipReader，避免核心服务循环依赖。签名及调用者见[实施约定第 3 节](../development/implementation-contracts.md#3-公共对象及调用边界)。
 
-HTTP 统一使用 /api/v1。前端根据[故事—接口表](../../contracts/story-coverage.md)定位 operationId，在 OpenAPI 中查看参数、必填字段、引用 Schema、响应、错误、访问条件及实现状态；生成的 TypeScript 类型不能手工修改。接口阅读文档辅助理解，发生不一致时应同步修订并以 YAML 契约为实现依据。
+三条主要处理路径：
 
-普通业务接口采用 SESSION Cookie；写请求携带 CSRF。用户、作者和购买者来自服务端会话，不接受客户端角色或支付结果。本站 JSON 输入拒绝未知字段；普通错误使用 code、message、status；支付通知按平台协议应答。头像上传独立使用 multipart/form-data，不把图片放入资料 JSON。
+1. 论坛读写：页面 → REST → forum 服务 → 用户／板块权限核验 → MyBatis → MySQL。
+2. 私聊发送：HTTP → chat 事务 → 消息及 outbox 同次提交 → HTTP 确认；后台任务通过既有 WebSocket 推送，断线后按 sequence 补取历史。
+3. 会员充值：服务生成订单快照 → 适配器请求支付平台 → 可信通知或查单结果 → 交易、发放、订单状态与权益期限同次提交。
 
-内部接口和外部接口分别维护：模块间服务为同一 Java 应用内调用，不额外引入微服务 HTTP；第三方身份／支付结果经适配器核验后转为本站可信对象。外部应用、商户和回调配置只在后端受控环境使用。
+## 4. HLD-03：数据库设计
 
-接口、文档、类型、实现和测试在同一功能 PR 中保持一致；新增必填字段或权限变化由调用方参与评审。更改验收含义时先关联需求变更，不能只修改 API。
+### 4.1 业务实体与联系
 
-## 6. HLD-05～07：关键质量设计
+![核心业务 ER 总览](../../models/design/er-overview.svg)
 
-| 编号 | 质量目标 | 设计方案及约束 |
+总览采用 Chen 记法：**矩形为实体，椭圆为属性，下划线为键，菱形为联系，1／N／M 表示联系基数，双线表示实体必须参与该联系**。例如每个帖子属于一个板块，每个订单选购一个套餐；一个订单至多对应一笔核验成功的支付交易。用户与私聊会话为多对多参与关系，本系统进一步限制每个会话恰有两名不同用户。每份举报至少保存一份证据。
+
+总览展示论坛、私聊、支付和举报的核心业务联系；身份映射、权限关联、会员权益、装扮、会话和辅助数据完整展开在下面的关系表图中。
+
+### 4.2 关系表 ER 与完整字段
+
+关系表图采用 Information Engineering（乌鸦脚）记法。每个框对应一张表，每行一个字段，明确 SQL 类型、可空性、PK／FK 和唯一键组。每条连线对应设计 SQL 中的一条外键；圆圈为 0，竖线为 1，分叉为多。蓝色表已存在于 V1～V5，黄色表为设计新增，灰色框是其他图中的同一表的主键引用。app_user 的 administrator 单独标明为新增设计字段。
+
+| 图 | 完整展开的表 | 关键关系 |
 | --- | --- | --- |
-| HLD-05 | NFR-01 安全与隐私 | 服务端会话及 CSRF；用户状态逐次检查；资源归属、会话参与者、版主板块范围及私聊证据分派校验；日志去除凭据和私聊正文；生产禁用开发登录与模拟支付 |
-| HLD-06 | NFR-02 消息性能与可靠性 | HTTP 事务提交后确认；WebSocket 只读推送；outbox 200ms 轮询；会话内连续 sequence、客户端去重与历史高水位补齐；列表批量用户／会员查询避免 N+1 |
-| HLD-07 | NFR-03 外部故障与恢复 | 渠道适配器限制连接／读取时间；授权失败重新发起；通知和查单进入同一支付处理服务；订单使用原幂等标识，补偿任务恢复未决结果；外部故障不撤销其他有效本站会话 |
+| [账号与论坛](../../models/design/er-account-forum.svg) | 7 张 | 用户—身份／头像；用户—版主授权—板块；板块—帖子—评论及各自作者 |
+| [私聊](../../models/design/er-chat.svg) | 6 张 | 双方用户—会话—消息；会话与用户—已读位置；有向拉黑；票据及 outbox |
+| [会员与支付](../../models/design/er-membership.svg) | 6 张 | 套餐—订单—交易／发放；用户—权益—装扮 |
+| [举报与审计](../../models/design/er-governance.svg) | 3 张 | 举报人与目标作者、分派与处理人；举报—证据；操作者—审计 |
+| [认证与会话基础](../../models/design/er-infrastructure.svg) | 4 张 | Spring Session—属性；独立授权上下文及管理互斥行 |
 
-HLD-06 的性能验收仍为 20 用户、5 条／秒、持续 5 分钟、1500 条消息、端到端显示 P95 ≤ 1 秒且无丢失与重复；200ms 调度配置只是设计预算，不等于已通过该指标。故障注入与正常负载分别记录。
+共 **26 张表、36 条外键**。完整列定义、默认值、索引、CHECK 与字符排序规则集中于 [database-schema.sql](../../models/design/database-schema.sql)，五张表图由该文件生成，避免图中文字缩写掩盖字段或约束。该文件是完整目标结构的设计快照；运行时仍使用[现有 Flyway 迁移](../../backend/src/main/resources/db/migration)，本次不修改迁移或创建业务环境中的新表。
 
-外部接入资格和回调域名是受跟踪的设计风险；业务模块可用 dev/test 替身验证共同协议、事务和授权规则，真实接入按相应用户故事验收。替身不构成生产登录或支付渠道。
+已建表与设计表的对应见[数据设计第 9.3 节](../development/data-design.md#93-实际迁移与目标关系)。13 张已建表保留现有字段类型和约束，包括 app_user.created_at 的 TIMESTAMP(6)、其余业务时间的 DATETIME(3) 及框架会话的整数时间。
 
-## 7. HLD-08：需求—分析—设计追溯
+### 4.3 关系约束与事务约束
 
-| 需求与分析入口 | 设计条目 | 主要设计产物 |
+| 规则 | 数据库与服务各自承担的保证 |
+| --- | --- |
+| 身份唯一 | UNIQUE(provider, app_id, subject) 与 UNIQUE(user_id)；首次建号和映射同事务；开发账号可无外部身份 |
+| 两人唯一会话 | 两个用户外键、low < high、用户对唯一；服务检查发送者和已读用户确属会话成员 |
+| 消息幂等与排序 | UNIQUE(sender_id, client_request_id)、UNIQUE(conversation_id, sequence)；服务在会话锁内分配 sequence |
+| 单次发放 | 交易 order_id 唯一、grant.order_id 为主键；服务核对用户、套餐快照及平台交易，和权益更新同事务 |
+| 举报证据 | evidence.report_id 外键；“至少一份证据”和公开快照唯一由创建事务保证，外键本身不能要求父表至少有一条子记录 |
+| 多态目标 | report/audit 的 target_type＋target_id 由对应模块核验；不把帖子和评论合成一张虚构表，也不绘制不存在的外键 |
+| 会话绑定 | oauth_context、socket ticket 的 session_hash 是校验摘要，不能当作 SPRING_SESSION.PRIMARY_ID 的外键 |
+
+范式说明见[数据设计第 9 节](../development/data-design.md#9-er-视图与范式说明)：字段原子化，复合键属性依赖完整主键，当前板块／套餐／装扮信息在所属表维护。订单快照保存成交时事实；会话末序号、当前权益期限和举报板块范围为有明确事务维护规则的冗余。
+
+## 5. HLD-04：接口设计
+
+[接口设计说明](interface-design.md)汇编 HTTP、WebSocket、模块间服务和外部渠道四类接口，附全部 67 个 operationId 与路径。请求／响应 Schema、错误、访问条件与实现标记以 [OpenAPI 3.0.3](../../contracts/openapi.yaml)为准。事件字段以[私聊事件契约](../../contracts/chat-events.md)和 [JSON Schema](../../contracts/chat-events.schema.json)为准。
+
+普通接口统一使用 /api/v1、本站 SESSION 和服务端授权；写请求附 X-CSRF-TOKEN。登录回调使用浏览器绑定的一次性 state；支付通知使用渠道验签与交易字段核对。客户端不能指定作者、购买人、角色或发放结果。头像上传使用 multipart/form-data，其他本站业务 JSON 拒绝未知字段。
+
+## 6. 需求与设计对应
+
+| 需求范围 | 架构与数据库落点 | 接口入口 |
 | --- | --- | --- |
-| FR-01、19／UC-01、19；登录上下文、渠道身份、本站会话 | HLD-01、02、03、04、05、07 | auth/user、账号 ER、授权接口、ADR-003／005 |
-| FR-02／UC-02；个人资料及头像变更 | HLD-02、03、04、05 | user、user_avatar、资料／头像 API、ADR-002 |
-| FR-03～09／UC-03～09；板块、公开内容、帖子、评论 | HLD-02、03、04、05 | forum、账号论坛 ER、论坛 API |
-| FR-10～14、18／对应 UC；会话、成员、消息、拉黑、发送尝试 | HLD-02～06 | chat、私聊 ER、HTTP／事件契约、ADR-004 |
-| FR-15～17／UC-15～17；授权、举报、证据、审计 | HLD-02～05 | moderation 跨模块编排、治理 ER、管理与证据接口 |
-| FR-20～26／UC-20～26；订单、快照、交易、发放、权益、装扮 | HLD-02～05、07 | membership、会员 ER、支付与权益 API、ADR-005 |
-| NFR-01／NFC-01；跨用例授权 | HLD-05 | 认证、权限隔离、证据及日志规则 |
-| NFR-02／NFC-02；保存确认与恢复 | HLD-06 | 幂等、推送、历史游标与负载验收依据 |
-| NFR-03／NFC-03；授权与支付恢复 | HLD-07 | 外部超时、补偿、幂等及可信结果核验 |
-| CON-01～08 | HLD-01～08 | 范围和模块边界、外部接入、HTTPS、固定技术栈、数据时间、增量交付与基线变更 |
+| FR-01、19；FR-02 与头像变更 | auth/user、身份／资料／头像表 | Auth、User |
+| FR-03～09 | forum、板块／帖子／评论表 | Forum |
+| FR-10～14、18 | chat、私聊六表 | Chat 与私聊事件 |
+| FR-15～17 | moderation、举报／证据／审计与授权 | Moderation |
+| FR-20～26 | membership、会员支付六表 | Membership |
+| NFR-01 安全与隐私 | HLD-01／02／04；HTTPS、会话、逐次授权、证据访问边界 | 会话、权限及各资源契约 |
+| NFR-02 私聊可靠性 | HLD-02／03；持久化确认、outbox、去重和历史补齐 | sendMessage、listMessages、connectChatEvents |
+| NFR-03 外部故障恢复 | HLD-02／04；适配器超时、幂等、查单补偿 | 登录回调、订单查询及平台通知 |
 
-逐条 FR／US／UC 对应见分析追溯矩阵；设计条目通过表中对象回到分析类与行为模型。后续测试用例同时关联需求编号与本节设计条目，验收场景沿用[开发验收清单](../development/acceptance-matrix.md)。
+逐条 US／FR／UC 对应沿用[故事—接口覆盖](../../contracts/story-coverage.md)与分析追溯矩阵。质量指标仍以 SRS 与开发验收清单为准，本稿说明实现落点。
 
-## 8. 评审与版本记录
-
-HLD-0.1 汇编现有工程约定，补充架构图、模块依赖图、四个 ER 视图、范式说明和五项 ADR；不改变需求范围、公开 API 或数据库迁移。第 6 课前用于讲解和评审，正式结论及接口／架构决策签字统一记录于[设计评审单](../reviews/lesson06-design-review.md)。
-
-课程依据：《第06课-项目设计建模讨论》第 1 页（架构、ER、接口及 ADR）；《软件工程课程设计要求-版本2》第 2—5 页（设计追溯与人工评审）。文稿、模型图源、决策整理与静态检查由 OpenAI Codex 辅助完成；架构与接口定稿、评审及合并放行由人工签署。
+本稿及配套图源、SQL 设计与接口目录由 OpenAI Codex 辅助整理；课堂讲解、设计确认与后续签字由项目组完成。
