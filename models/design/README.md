@@ -1,6 +1,6 @@
 # 第 6 课课前：概要设计图件
 
-配套[概要设计草稿 HLD-0.3](../../docs/design/outline-design-specification.md)。本目录提交架构图和数据库 ER；接口设计见[接口说明](../../docs/design/interface-design.md)。
+配套[概要设计草稿 HLD-0.4](../../docs/design/outline-design-specification.md)。本目录提交架构图和数据库 ER；接口设计见[接口说明](../../docs/design/interface-design.md)。
 
 **查看方式：** GitHub／Markdown 中阅读 SVG 预览；将仓库克隆到本地后，用浏览器打开 HTML，可按原尺寸阅读图及下方说明。HTML 含可编辑的内联 SVG，不依赖 PlantUML 或 Graphviz。
 
@@ -15,33 +15,44 @@
 
 架构 HTML 右上角的 ⋯ 菜单提供复制图片、PNG 和 PDF；导出需联网加载模板的 html2canvas／jsPDF。图本身为内联 SVG，离线仍可阅读；网页字体不可用时使用系统字体。
 
-## 数据库 ER
+## 业务 ER
 
-使用 diagram-design skill 的 **ER / data model** 模式及 **Blueprint** 样式，画布 1280 × 720。实体框列出关键属性，关系连接实体框，两端直接标注基数。
+使用 diagram-design skill 的 **ER / data model** 模式及 **Blueprint** 样式。实体框列出关键属性，连线连接实体框；图幅为 1280 × 832，图下直接注明业务约束，SVG 预览也保留这些说明。
 
-| 图件 | 主要实体与关系 | 图源 | 预览 |
+| 业务图 | 关系与约束 | 图源 | 预览 |
 | --- | --- | --- | --- |
-| 账号与授权 | 用户—外部身份／头像；用户—版主授权—板块 | [HTML](er-account.html) | [SVG](er-account.svg) |
-| 论坛 | 板块—帖子—评论；帖子作者与评论作者 | [HTML](er-forum.html) | [SVG](er-forum.svg) |
-| 私聊核心 | 会话双方、消息发送者、会话消息、用户已读位置 | [HTML](er-chat.html) | [SVG](er-chat.svg) |
-| 私聊投递 | 接收用户—outbox—会话／消息；用户—票据；有向拉黑 | [HTML](er-chat-delivery.html) | [SVG](er-chat-delivery.svg) |
-| 会员与支付 | 用户／套餐—订单—交易／发放；用户—权益—装扮 | [HTML](er-membership.html) | [SVG](er-membership.svg) |
-| 举报与审计 | 举报四种用户角色、所属板块、证据及操作审计 | [HTML](er-governance.html) | [SVG](er-governance.svg) |
-| 认证与会话基础 | Session—属性；独立授权上下文和管理互斥记录 | [HTML](er-infrastructure.html) | [SVG](er-infrastructure.svg) |
+| 账号与授权 | 用户—渠道身份／本站头像；用户—版主授权—板块；区分渠道头像与本站上传 | [HTML](er-account.html) | [SVG](er-account.svg) |
+| 论坛 | 板块—帖子—评论；分别标出帖子作者和评论作者 | [HTML](er-forum.html) | [SVG](er-forum.svg) |
+| 私聊核心 | 恰好两名会话成员；发送者与阅读者均须属于会话；每会话两条已读记录 | [HTML](er-chat.html) | [SVG](er-chat.svg) |
+| 有向拉黑 | 发起者—拉黑记录—目标用户；不依赖已有会话、不自动生成反向记录 | [HTML](er-chat-block.html) | [SVG](er-chat-block.svg) |
+| 会员与支付 | 用户／套餐—订单—成功交易／发放；用户—权益—装扮；明确支付状态及有效期条件 | [HTML](er-membership.html) | [SVG](er-membership.svg) |
+| 举报与审计 | 四种用户角色、板块、证据与审计；每份举报至少一份证据 | [HTML](er-governance.html) | [SVG](er-governance.svg) |
+| 举报对象 | 帖子／评论／消息三选一，应用核验 target_type 与 target_id | [HTML](er-report-targets.html) | [SVG](er-report-targets.svg) |
 
-记法：# 为主键；→ 为外键属性；1 为恰一，0..1 为零或一，0..* 为零至多。关系线没有方向箭头。复合主键的多个字段均标 #。
+记法：# 为主键；→ 为外键属性；1 为恰一，0..1 为零或一，0..* 为零至多，1..* 为至少一，2 为恰二。同名实体是同一张表的不同角色或跨图引用。蓝色强调中心实体，V1～V6／DESIGN 标识建表迁移／目标设计，新增字段另标 [DESIGN]。
 
-七图覆盖 **26 张目标表、36 条外键**，每条外键只画一次；同名实体跨图或按角色重复展示时仍代表同一张表。表头 V1～V6 是创建迁移版本，DESIGN 表示目标设计；新增字段另标 [DESIGN]。蓝色仅强调中心实体，不表示表已实现。
+**图上的基数表达业务规则，不只取数据库允许的范围。** 实线关系由 SQL 外键支撑，但“会话有两条已读记录”和“举报至少一份证据”的数量由事务进一步保证。虚线表示没有 SQL 外键、由应用维护的联系。举报对象三条虚线具有明确的 XOR 约束，必须恰好选择一个分支。
 
-当前迁移已有 15 张表，另有 11 张目标表及 app_user.administrator。完整字段、类型、可空性、唯一键、索引和 CHECK 保留在 [SQL 设计快照](database-schema.sql)；[数据设计](../../docs/development/data-design.md)说明业务规则和范式。快照供设计核对，不由 Flyway 执行。
+## 技术辅助数据附录
 
-图不把 session_hash、管理互斥或多态 target_id 画成虚构外键。数据库外键无法单独保证的规则（例如一份举报至少一份证据）在各 HTML 的图下注明，由业务事务保证。
+这些图解释会话、安全校验、并发协调与投递机制，另放 appendix 目录；辅助框标为 AUXILIARY，正文实体的引用标为 REFERENCE。它们保留在完整数据库设计中，不作为业务 ER 的核心实体。
+
+| 辅助图 | 内容 | 图源 | 预览 |
+| --- | --- | --- | --- |
+| 认证与并发控制 | Session—属性；登录上下文的应用会话绑定；独立的管理互斥行 | [HTML](appendix/er-infrastructure.html) | [SVG](appendix/er-infrastructure.svg) |
+| 私聊投递与连接票据 | outbox、一次性票据与用户／会话／消息引用 | [HTML](appendix/er-chat-delivery.html) | [SVG](appendix/er-chat-delivery.svg) |
+
+[技术辅助数据说明](../../docs/design/database-support-tables.md)解释为什么保存这些记录、独立表的原因，以及初始化、校验与清理方式。管理互斥行不表达用户归属；会话摘要绑定也不等同于 SQL 外键。
+
+七张业务图涉及 20 张业务表；附录补全六张技术辅助表，合计 **26 张目标表、36 条由外键支撑的关系**，另明确展示 **四条应用关联**。现有迁移包含 15 张表，目标设计新增 11 张表及 app_user.administrator；本次模型调整不增删数据库表或改变迁移。
+
+完整字段、类型、可空性、唯一键、索引和 CHECK 保留在 [SQL 设计快照](database-schema.sql)；[数据设计](../../docs/development/data-design.md)说明业务规则和范式。快照不由 Flyway 自动执行。
 
 ## 编辑与验证
 
-1. 直接修改 HTML 中的内联 SVG；实体的 data-entity、data-fields 与关系的 data-child、data-parent、data-fk 同步更新。
-2. 更新同名 SVG 预览。安装 diagram-design skill 的环境可用其 scripts/export_svg.py 输入.html 输出.svg；该导出器保留样式和字体回退，并处理 SVG 定义的命名空间。
-3. 运行 python3 models/design/verify-diagrams.py 和 git diff --check。校验脚本仅用 Python 标准库，检查实体、字段、主外键、基数、关系覆盖及 HTML／SVG 的图形和文字同步。
-4. 使用 skill 的 scripts/self_check.py 与 scripts/verify_geometry.py 检查 ER HTML，并在浏览器中查看完整图件及窄屏滚动效果。
+1. 直接修改 HTML 的内联 SVG，并同步实体 data-entity／data-fields 与关系的语义属性。外键关系用 data-fk；应用关联用 data-association，并注明 data-enforcement；业务数量约束标注 data-business-rule。
+2. 更新同名 SVG 预览。diagram-design skill 的 scripts/export_svg.py 输入.html 输出.svg 可保留样式并处理 SVG 命名空间。
+3. 运行 python3 models/design/verify-diagrams.py 和 git diff --check。脚本分别核对 SQL 外键、应用关联、业务基数及可见标签，并验证图源／预览一致性；不会把所有业务基数强制改回 SQL 的宽松范围。
+4. 使用 skill 的 scripts/self_check.py 与 scripts/verify_geometry.py 检查 ER HTML，并在浏览器查看完整图件及窄屏滚动效果。
 
-HTML 是可编辑图源，SQL 是完整结构定义。架构图与 ER 图由 OpenAI Codex 按上述 skills 辅助绘制，项目组负责设计确认。
+图件与说明由 OpenAI Codex 辅助整理，项目组负责设计确认。SQL 与应用约束共同支撑 ER 模型，技术辅助数据另以附录说明。

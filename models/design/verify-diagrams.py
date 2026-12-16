@@ -9,8 +9,19 @@ import re
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parent
-ER_FILES = ('er-account', 'er-forum', 'er-chat', 'er-chat-delivery',
-            'er-membership', 'er-governance', 'er-infrastructure')
+BUSINESS_VIEWS = ('er-account', 'er-forum', 'er-chat', 'er-chat-block',
+                  'er-membership', 'er-governance', 'er-report-targets')
+TECHNICAL_VIEWS = ('appendix/er-chat-delivery', 'appendix/er-infrastructure')
+ER_FILES = BUSINESS_VIEWS + TECHNICAL_VIEWS
+
+# Stronger domain cardinalities, with their enforcement described in HLD §4.3.
+# These are not inferred from an FK: the corresponding transaction enforces them.
+BUSINESS_CARDINALITIES = {
+    ('chat_read_position', 'conversation_id', 'chat_conversation'):
+        ('conversation-two-read-positions', '1', '2'),
+    ('moderation_evidence', 'report_id', 'moderation_report'):
+        ('report-requires-evidence', '1', '1..*'),
+}
 
 def split_definitions(body):
     start, depth, quoted = 0, 0, False
@@ -80,7 +91,7 @@ def drawing_geometry(tree):
     # Export namespaces definition IDs and adds CSS; actual drawing stays equal.
     return [(e.tag, tuple((a, e.get(a)) for a in
              ('x', 'y', 'x1', 'x2', 'y1', 'y2', 'width', 'height', 'd', 'points',
-              'font-family', 'font-size', 'text-anchor')), ''.join(e.itertext()).strip()
+              'font-family', 'font-size', 'text-anchor', 'stroke-dasharray')), ''.join(e.itertext()).strip()
              if e.tag == 'text' else '')
             for e in tree.iter() if e.tag in ('rect', 'path', 'line', 'text', 'polygon')]
 
@@ -89,7 +100,7 @@ def main():
     tables = parse_schema((ROOT / 'database-schema.sql').read_text())
     expected = {(name, field, parent) for name, t in tables.items()
                 for field, parent, _ in t['foreign']}
-    entities, relationships, shown_fields = set(), [], {}
+    entities, relationships, shown_fields, associations = set(), [], {}, []
     for slug in ER_FILES:
         path = ROOT / f'{slug}.html'
         tree = svg_tree(path)
@@ -103,7 +114,8 @@ def main():
             entities.add(name)
             shown_fields.setdefault(name, set()).update(fields)
         edges = [e for e in tree.iter('g') if e.get('data-fk')]
-        assert len(edges) <= 12, slug
+        semantic = [e for e in tree.iter('g') if e.get('data-association')]
+        assert len(edges) + len(semantic) <= 12, slug
         for edge in edges:
             child, field, parent = (edge.get('data-child'), edge.get('data-fk'), edge.get('data-parent'))
             key = (child, field, parent)
@@ -113,11 +125,51 @@ def main():
             table = tables[child]
             nullable = table['columns'][field][1]
             unique = [field] in [table['primary']] + table['unique']
-            assert edge.get('data-parent-cardinality') == ('0..1' if nullable else '1'), key
-            assert edge.get('data-child-cardinality') == ('0..1' if unique else '0..*'), key
+            parent_card, child_card = ('0..1' if nullable else '1'), ('0..1' if unique else '0..*')
+            if key in BUSINESS_CARDINALITIES:
+                rule, parent_card, child_card = BUSINESS_CARDINALITIES[key]
+                assert edge.get('data-business-rule') == rule, key
+                assert edge.get('data-enforcement') == 'database+application', key
+            else:
+                assert edge.get('data-business-rule') is None, key
+                assert edge.get('data-enforcement') == 'database', key
+            assert edge.get('data-parent-cardinality') == parent_card, key
+            assert edge.get('data-child-cardinality') == child_card, key
+            labels = [e.text for e in edge.iter('text')]
+            assert labels[:2] == [parent_card, child_card], (key, 'visible cardinalities differ')
             relationships.append(key)
+        for relation in semantic:
+            assert relation.get('data-fk') is None, (slug, 'application relation labelled as FK')
+            assert relation.get('data-enforcement') == 'application', slug
+            assert relation.find('path').get('stroke-dasharray') == '5,4', slug
+            kind = relation.get('data-association')
+            names = {n.get('data-entity') for n in nodes}
+            if kind == 'session-hash-binding':
+                assert slug == 'appendix/er-infrastructure', slug
+                assert relation.get('data-source') == 'oauth_context', slug
+                assert relation.get('data-target') == 'SPRING_SESSION', slug
+                assert {'oauth_context', 'SPRING_SESSION'} <= names, slug
+                associations.append((kind,))
+            elif kind == 'report-target':
+                assert slug == 'er-report-targets', slug
+                targets = {'POST': 'forum_post', 'COMMENT': 'forum_comment', 'MESSAGE': 'chat_message'}
+                discriminator = relation.get('data-discriminator')
+                assert discriminator in targets, discriminator
+                assert relation.get('data-parent') == targets[discriminator], discriminator
+                assert relation.get('data-child') == 'moderation_report', discriminator
+                assert {'moderation_report', targets[discriminator]} <= names, discriminator
+                assert relation.get('data-parent-cardinality') == '0..1', discriminator
+                assert relation.get('data-child-cardinality') == '0..*', discriminator
+                assert [e.text for e in relation.iter('text')][:2] == ['0..1', '0..*'], discriminator
+                assert 'XOR' in ''.join(tree.itertext()), 'Missing exactly-one target constraint'
+                associations.append((kind, discriminator))
+            else:
+                raise AssertionError((slug, 'unknown application relation', kind))
     assert entities == tables.keys(), ('missing entities', tables.keys() - entities)
     assert set(relationships) == expected and len(relationships) == len(expected), 'FK coverage mismatch'
+    assert len(associations) == 4 and set(associations) == {
+        ('session-hash-binding',), ('report-target', 'POST'),
+        ('report-target', 'COMMENT'), ('report-target', 'MESSAGE')}, 'Application association coverage mismatch'
     for child, field, _ in expected:
         assert field in shown_fields[child], (child, field, 'FK field not shown')
     for slug in (*ER_FILES, 'architecture', 'application-architecture'):
@@ -126,10 +178,12 @@ def main():
         assert drawing_geometry(html) == drawing_geometry(svg), f'{slug}.svg is stale'
         assert html.get('role') == 'img', slug
         assert list(html)[0].tag == 'title', slug
-        assert html.find('title').get('id') == f'{slug}-title', slug
-        assert html.find('desc').get('id') == f'{slug}-desc', slug
-    print(f'{len(tables)} tables / {len(expected)} FKs / {len(ER_FILES)} ER views: names, keys, cardinalities and coverage OK.')
-    print('9 HTML / SVG pairs: geometry, labels and accessible figures synchronized.')
+        name = Path(slug).name
+        assert html.find('title').get('id') == f'{name}-title', slug
+        assert html.find('desc').get('id') == f'{name}-desc', slug
+    print(f'{len(tables)} tables / {len(expected)} FK-backed relationships / 4 application associations: coverage OK.')
+    print('7 business ER views + 2 technical appendix views: SQL and application cardinalities checked separately.')
+    print('11 HTML / SVG pairs: geometry, labels and accessible figures synchronized.')
 
 
 if __name__ == '__main__':

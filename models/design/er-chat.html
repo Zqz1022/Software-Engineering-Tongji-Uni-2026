@@ -10,39 +10,39 @@
 a { color: #1b4f9c; } .notes { border-top: 1px solid #b7c3d4; margin-top: 24px; padding-top: 12px; }
 @media print { body { padding: 0; } .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
 </style></head><body><main class="frame">
-<p class="eyebrow">TONGJI CAMPUS FORUM / ER / BLUEPRINT / HLD-0.3</p><h1>私聊会话、消息与已读</h1><p>双人会话关联两名用户，消息和已读位置归属会话并记录对应用户。</p>
-<div class="diagram-container"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" role="img" aria-labelledby="er-chat-title er-chat-desc">
+<p class="eyebrow">TONGJI CAMPUS FORUM / BUSINESS ER / BLUEPRINT / HLD-0.4</p><h1>私聊会话、消息与已读</h1><p>双人会话关联两名用户，消息和已读位置归属会话并记录对应用户。</p>
+<div class="diagram-container"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 832" role="img" aria-labelledby="er-chat-title er-chat-desc">
 <title id="er-chat-title">私聊会话、消息与已读</title>
 <desc id="er-chat-desc">双人会话关联两名用户，消息和已读位置归属会话并记录对应用户。</desc>
-<rect x="0" y="0" width="1280" height="720" rx="0" fill="#f4f7fb" stroke="none" />
-<g data-parent="app_user" data-child="chat_conversation" data-fk="user_low_id" data-parent-cardinality="1" data-child-cardinality="0..*">
+<rect x="0" y="0" width="1280" height="832" rx="0" fill="#f4f7fb" stroke="none" />
+<g data-enforcement="database" data-parent="app_user" data-child="chat_conversation" data-fk="user_low_id" data-parent-cardinality="1" data-child-cardinality="0..*">
 <path d="M 280 152 L 480 152" fill="none" stroke="#3d4f72" stroke-width="1.2"/>
 <rect x="292" y="131" width="20" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="292" y="142" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">1</text>
 <rect x="432.0" y="131" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="468" y="142" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="end" font-family="'Geist Mono', ui-monospace, monospace">0..*</text>
 <rect x="346.0" y="127" width="68.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="380" y="138" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace">LOW MEMBER</text>
 </g>
-<g data-parent="app_user" data-child="chat_conversation" data-fk="user_high_id" data-parent-cardinality="1" data-child-cardinality="0..*">
+<g data-enforcement="database" data-parent="app_user" data-child="chat_conversation" data-fk="user_high_id" data-parent-cardinality="1" data-child-cardinality="0..*">
 <path d="M 280 336 L 376 336 Q 384 336 384 328 L 384 224 Q 384 216 392 216 L 480 216" fill="none" stroke="#3d4f72" stroke-width="1.2"/>
 <rect x="292" y="315" width="20" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="292" y="326" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">1</text>
 <rect x="432.0" y="195" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="468" y="206" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="end" font-family="'Geist Mono', ui-monospace, monospace">0..*</text>
 <rect x="344.0" y="191" width="72.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="380" y="202" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace">HIGH MEMBER</text>
 </g>
-<g data-parent="app_user" data-child="chat_message" data-fk="sender_id" data-parent-cardinality="1" data-child-cardinality="0..*">
+<g data-enforcement="database" data-parent="app_user" data-child="chat_message" data-fk="sender_id" data-parent-cardinality="1" data-child-cardinality="0..*">
 <path d="M 1080 208 L 1080 336" fill="none" stroke="#3d4f72" stroke-width="1.2"/>
 <rect x="1092" y="216" width="20" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="1092" y="227" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">1</text>
 <rect x="1092" y="312" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="1092" y="323" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">0..*</text>
 </g>
-<g data-parent="chat_conversation" data-child="chat_message" data-fk="conversation_id" data-parent-cardinality="1" data-child-cardinality="0..*">
+<g data-enforcement="database" data-parent="chat_conversation" data-child="chat_message" data-fk="conversation_id" data-parent-cardinality="1" data-child-cardinality="0..*">
 <path d="M 800 176 L 848 176 Q 856 176 856 184 L 856 400 Q 856 408 864 408 L 920 408" fill="none" stroke="#3d4f72" stroke-width="1.2"/>
 <rect x="812" y="155" width="20" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="812" y="166" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">1</text>
 <rect x="872.0" y="387" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="908" y="398" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="end" font-family="'Geist Mono', ui-monospace, monospace">0..*</text>
 </g>
-<g data-parent="chat_conversation" data-child="chat_read_position" data-fk="conversation_id" data-parent-cardinality="1" data-child-cardinality="0..*">
+<g data-enforcement="database+application" data-business-rule="conversation-two-read-positions" data-parent="chat_conversation" data-child="chat_read_position" data-fk="conversation_id" data-parent-cardinality="1" data-child-cardinality="2">
 <path d="M 640 240 L 640 464" fill="none" stroke="#3d4f72" stroke-width="1.2"/>
 <rect x="652" y="248" width="20" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="652" y="259" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">1</text>
-<rect x="652" y="440" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="652" y="451" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">0..*</text>
+<rect x="652" y="440" width="20" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="652" y="451" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">2</text>
 </g>
-<g data-parent="app_user" data-child="chat_read_position" data-fk="user_id" data-parent-cardinality="1" data-child-cardinality="0..*">
+<g data-enforcement="database" data-parent="app_user" data-child="chat_read_position" data-fk="user_id" data-parent-cardinality="1" data-child-cardinality="0..*">
 <path d="M 280 560 L 480 560" fill="none" stroke="#3d4f72" stroke-width="1.2"/>
 <rect x="292" y="539" width="20" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="292" y="550" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">1</text>
 <rect x="432.0" y="539" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="468" y="550" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="end" font-family="'Geist Mono', ui-monospace, monospace">0..*</text>
@@ -131,7 +131,9 @@ a { color: #1b4f9c; } .notes { border-top: 1px solid #b7c3d4; margin-top: 24px; 
 <text x="436" y="690" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">0..1：至多一</text>
 <text x="624" y="690" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">0..*：零至多</text>
 <text x="832" y="690" fill="#4a6285" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">同名实体为同一张表；仅列关键属性</text>
+<text x="40" y="768" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">用户角色框均指 app_user；low &lt; high 且用户对唯一，每个会话恰好两名不同成员。</text>
+<text x="40" y="792" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">会话创建事务为双方各建一条已读记录（2）；消息发送者和已读用户必须属于该会话。</text>
 </svg></div>
 <div class="notes"><ul><li>用户的四个角色框均引用同一 app_user 实体，分别说明 user_low_id、user_high_id、sender_id 与 user_id 的关系，避免交叉连线。</li><li>会话两名用户必须不同，且 low &lt; high；用户对唯一。消息发送者和已读用户必须属于会话，由服务校验。</li><li>消息的 (conversation_id, sequence)、(sender_id, client_request_id) 分别唯一；已读位置主键为 (conversation_id, user_id)。</li></ul><p>V1–V6 表示已有迁移；DESIGN 表示目标设计。完整字段、类型及约束见 <a href="database-schema.sql">SQL 设计快照</a>。<a href="README.md">图件目录</a>。</p>
-<p>Diagram Design · ER / data model · Blueprint · 1280 × 720 · 2026-12-16。网页字体不可用时回退至系统字体。</p></div>
+<p>Diagram Design · ER / data model · Blueprint · 1280 × 832 · 2026-12-16。网页字体不可用时回退至系统字体。</p></div>
 </main></body></html>

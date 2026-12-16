@@ -1,6 +1,6 @@
 # 业务数据与一致性设计
 
-版本 1.3，2026-12-16。对应 [SRS 1.0](../requirements/software-requirements-specification.md)、[US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md)与 [OpenAPI](../../contracts/openapi.yaml)，由[概要设计草稿 HLD-0.3](../design/outline-design-specification.md)引用。本文定义目标关系数据库设计，逐字段类型、键、索引及 CHECK 见[SQL 设计快照](../../models/design/database-schema.sql)；V1/V2 已提供 Spring Session、app_user、forum_board。US-02 的 V3 新增 avatar_url、campus、updated_at 及会员展示读取用的 membership_entitlement、membership_decoration；V4 新增 user_avatar 保存规范化头像；V5 新增六张私聊表，V6 新增帖子及评论表，具体清单见第 9.3 节；其余字段和表按对应功能逐步实施。迁移与 QQ 分支的协调见 [US-02 实现说明](us02-profile.md)。
+版本 1.4，2026-12-16。对应 [SRS 1.0](../requirements/software-requirements-specification.md)、[US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md)与 [OpenAPI](../../contracts/openapi.yaml)，由[概要设计草稿 HLD-0.4](../design/outline-design-specification.md)引用。本文定义目标关系数据库设计，逐字段类型、键、索引及 CHECK 见[SQL 设计快照](../../models/design/database-schema.sql)；V1/V2 已提供 Spring Session、app_user、forum_board。US-02 的 V3 新增 avatar_url、campus、updated_at 及会员展示读取用的 membership_entitlement、membership_decoration；V4 新增 user_avatar 保存规范化头像；V5 新增六张私聊表，V6 新增帖子及评论表，具体清单见第 9.3 节；其余字段和表按对应功能逐步实施。迁移与 QQ 分支的协调见 [US-02 实现说明](us02-profile.md)。
 
 ## 1. 类型与迁移规则
 
@@ -110,9 +110,13 @@ dev/test 的普通身份沿用 1001—1004，不把开发身份当组员账号�
 
 ## 9. ER 视图与范式说明
 
-七张[实体关系图](../../models/design/README.md)分别展示账号授权、论坛、私聊核心、私聊投递、会员支付、治理和认证会话基础，覆盖 24 张业务／辅助表与 2 张 Spring Session 表、36 条外键。图使用 Blueprint 样式：实体框列出主键、外键及关键属性，连线两端标明 1、0..1 或 0..*；完整字段、类型、索引及约束见 SQL 设计快照。
+[业务 ER 图](../../models/design/README.md)分为账号、论坛、私聊、有向拉黑、会员、治理和举报对象七张图；[技术辅助数据附录](../design/database-support-tables.md)另有认证／并发控制与私聊投递两张辅助视图。正文涉及 20 张业务表，附录补全六张技术表，合计 26 张表、36 条由外键支撑的关系；SQL 快照保留完整字段和数据库约束。
 
-图中 V1 至 V6 标明创建该表的迁移，DESIGN 表示目标新增表／字段；中心实体用蓝色强调，与实现状态无关。相同表名是同一实体的重复引用，不代表多张表。关系线只表达真实 SQL 外键：oauth_context.session_hash、chat_socket_ticket.session_hash 是应用校验摘要，administration_guard 是独立互斥记录；moderation_report 和 audit_event 的多态目标由所属业务服务核验。
+ER 基数描述业务有效状态，SQL 和应用共同保证。会话创建事务为两位成员各建一条已读记录，所以会话—已读位置为 1:2；举报创建事务保证至少一份证据，所以举报—证据为 1:1..*。脚本分别校验这些业务约束和 SQL 的引用／唯一约束，不强制将它们简化为数据库允许的 0..*。
+
+实线关系具有 SQL 外键支撑。举报的 target_type＋target_id 与帖子／评论／消息的关系以三条虚线加 XOR 表达，由应用保证恰选一类中的一个对象；私聊 target_id 是证据消息中的锚点。授权上下文与浏览器会话也存在应用绑定，图中以虚线说明摘要校验。审计多态对象和连接票据的会话绑定在各自说明中明确，由对应服务核验；不据此宣称 SQL 存在外键。
+
+V1 至 V6 标明创建迁移，DESIGN 表示目标表／字段；蓝色仅强调中心实体。同名框是同一实体的角色或跨图引用。administration_guard 作为技术互斥行独立存在，不能据此增加管理员业务实体。
 
 ### 9.1 规范化基础
 
@@ -141,4 +145,4 @@ dev/test 的普通身份沿用 1001—1004，不把开发身份当组员账号�
 
 普通渠道账号在业务上恰有一个 external_identity；开发 fixture 无此映射，因此物理关系允许 0..1。管理员授权在分析层是独立职责，在目标表中由 app_user.administrator 表达；会话成员在分析层独立建模，持久层由会话两端与 chat_read_position 共同表达。分析对象到存储结构的转换不改变原用例权限。
 
-本设计由 OpenAI Codex 辅助整理。版本 1.3 使用 diagram-design 的 ER / data model 模式及 Blueprint 样式，HTML 为可编辑图源，SVG 用于文档预览。SQL 快照同步至 V1～V6，并保留 11 张设计表；已有字段保持迁移中的类型、精度与约束。快照位于 models/design，不参与 Flyway 启动。可运行 python3 models/design/verify-diagrams.py 检查 ER 与 SQL 的对应关系。
+本设计由 OpenAI Codex 辅助整理。版本 1.4 将技术辅助数据移入附录，补正会话已读数量、举报证据下界、举报对象三选一和有向拉黑的表达，并在 SVG 中保留业务条件。数据库表和 SQL 设计快照保持不变；可运行 python3 models/design/verify-diagrams.py 核对图与结构。

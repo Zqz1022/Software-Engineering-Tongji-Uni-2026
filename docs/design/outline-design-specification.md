@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | HLD-0.3，2026-12-16 |
+| 文档版本 | HLD-0.4，2026-12-16 |
 | 课程阶段 | 第 6 次课课前：概要设计草稿 |
 | 项目组 | 张启政、刘笑云、周禹佟、李灏文 |
 | 需求依据 | [SRS 1.0](../requirements/software-requirements-specification.md)与 [US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md) |
@@ -15,7 +15,7 @@
 | 提交项 | 本次材料 |
 | --- | --- |
 | 架构图 | 第 2 节系统总体架构、第 3 节应用分层架构；包含可编辑图源 |
-| 数据库 ER | 第 4 节七张实体关系图、完整 SQL 设计快照与范式说明 |
+| 数据库 ER | 第 4 节七张业务 ER、技术辅助数据附录、SQL 设计快照与范式说明 |
 | 接口文档 | [接口设计说明](interface-design.md)、[OpenAPI](../../contracts/openapi.yaml)、私聊事件及内外服务约定 |
 
 同页“四、课后任务与提交物”列出的签字版概要设计规约、API 契约定稿和 ADR 在课堂讨论后提交。本稿不设置评审结论或签字页。第 7 课的详细设计、部署图和迭代计划按后续阶段提交。
@@ -76,47 +76,60 @@
 
 ## 4. HLD-03：数据库设计
 
-### 4.1 实体、属性与关系
+### 4.1 业务实体、属性与关系
 
-数据库 ER 采用 **实体框＋关键属性＋双端基数**：框的上部为实体名和表名，下部列出主键、外键及关键业务属性。`#` 标识主键，`→` 标识外键属性；关系线没有方向箭头，两端的 `1`、`0..1`、`0..*` 分别表示恰好一个、零或一个、零至多个。例如板块一侧为 `1`、帖子一侧为 `0..*`，表示每个帖子属于一个板块，一个板块可包含零至多个帖子。
+数据库 ER 使用实体框、关键属性和双端基数：# 标识主键，→ 标识外键属性，1／0..1／0..*／1..*／2 分别表示恰一、零或一、零至多、至少一、恰二。同名实体在不同位置展示时仍代表同一张表。实线关系具有 SQL 外键支撑，虚线表示由应用维护、没有 SQL 外键的联系；图下说明数量和条件约束的保证方式。
 
 ![论坛实体关系图](../../models/design/er-forum.svg)
 
-ER 图按业务分成七张，采用 Blueprint 蓝白样式。每张至多七个实体框，相同表名始终代表同一实体。私聊图重复显示用户的不同参与角色，以明确两名会话成员、发送者与阅读者各自的关系。
+七张业务图采用 Blueprint 样式，每图至多七个实体框，展示用户、论坛、私聊、会员和治理关系。浏览器会话、认证、投递和事务锁等技术辅助数据见第 4.4 节附录。
 
-| 图 | 展示内容 | 浏览器阅读版／图源 | 文档预览 |
+| 业务图 | 关键关系与条件 | 图源／阅读版 | 文档预览 |
 | --- | --- | --- | --- |
-| 账号与授权 | 用户、外部身份、头像、版主授权、板块 | [HTML](../../models/design/er-account.html) | [SVG](../../models/design/er-account.svg) |
-| 论坛 | 板块、帖子、评论及各自作者 | [HTML](../../models/design/er-forum.html) | [SVG](../../models/design/er-forum.svg) |
-| 私聊核心 | 双人会话、消息、已读位置及用户角色 | [HTML](../../models/design/er-chat.html) | [SVG](../../models/design/er-chat.svg) |
-| 私聊投递 | outbox、连接票据、有向拉黑及关联用户／会话／消息 | [HTML](../../models/design/er-chat-delivery.html) | [SVG](../../models/design/er-chat-delivery.svg) |
-| 会员与支付 | 购买用户、套餐、订单、交易、发放、权益、装扮 | [HTML](../../models/design/er-membership.html) | [SVG](../../models/design/er-membership.svg) |
-| 举报与审计 | 举报、证据、审计及关联用户／板块／消息 | [HTML](../../models/design/er-governance.html) | [SVG](../../models/design/er-governance.svg) |
-| 认证与会话基础 | Session、Session 属性、授权上下文、管理互斥记录 | [HTML](../../models/design/er-infrastructure.html) | [SVG](../../models/design/er-infrastructure.svg) |
+| 账号与授权 | 渠道身份、本站上传头像和板块授权；管理员与 VIP 不另建用户实体 | [HTML](../../models/design/er-account.html) | [SVG](../../models/design/er-account.svg) |
+| 论坛 | 板块—帖子—评论；各自的作者 | [HTML](../../models/design/er-forum.html) | [SVG](../../models/design/er-forum.svg) |
+| 私聊核心 | 双方成员、消息、已读位置；每个会话恰好两条已读记录 | [HTML](../../models/design/er-chat.html) | [SVG](../../models/design/er-chat.svg) |
+| 有向拉黑 | 拉黑发起者与目标；不要求事先建立会话 | [HTML](../../models/design/er-chat-block.html) | [SVG](../../models/design/er-chat-block.svg) |
+| 会员与支付 | 套餐、订单、成功交易、发放、权益和装扮；有效期与状态条件 | [HTML](../../models/design/er-membership.html) | [SVG](../../models/design/er-membership.svg) |
+| 举报与审计 | 举报四种用户角色、板块、至少一份证据、操作审计 | [HTML](../../models/design/er-governance.html) | [SVG](../../models/design/er-governance.svg) |
+| 举报对象 | 帖子、评论、私聊消息三选一；应用核验多态对象引用 | [HTML](../../models/design/er-report-targets.html) | [SVG](../../models/design/er-report-targets.svg) |
+
+基数表达业务有效状态，不局限于外键单独允许的范围。例如会话—已读位置在图中为 1:2，举报—证据为 1:1..*；SQL 外键确保子记录归属，业务事务确保数量。举报对象图的三条分支为互斥且完备的选择：每份举报恰好关联一类中的一个对象，不能解释为三项互相独立的可选引用。
 
 ### 4.2 数据库结构与迁移对应
 
-七张 ER 图合计覆盖 **26 张目标表、36 条外键**，同一表跨图重复展示时不重复计数。每条连线对应 [database-schema.sql](../../models/design/database-schema.sql) 中的真实外键定义，基数由外键可空性、主键和唯一约束确定。服务负责的“恰好两名会话成员”“至少一份举报证据”等业务规则见第 4.3 节。
+正文涉及 **20 张业务表**，技术附录补全 **六张辅助表**，合计覆盖 **26 张目标表、36 条由外键支撑的关系**。另外明确展示举报对象的三条应用关联和授权上下文的会话绑定；这些虚线不增加 SQL 外键。完整结构见 [database-schema.sql](../../models/design/database-schema.sql)。
 
-`ENTITY / V1` 至 `V6` 标明创建该表的迁移版本，`ENTITY / DESIGN` 表示目标设计表；已建表中的目标新增字段另标 `[DESIGN]`。蓝色强调框只是该图的中心实体，不表示实现状态。图中列出关键属性；SQL 快照保存全部字段类型、可空性、默认值、唯一键、索引、CHECK 和字符排序规则。
+图中 V1 至 V6 标明创建该表的迁移，DESIGN 表示目标设计，已有表中的目标新增字段另标 [DESIGN]。蓝色只强调中心实体。ER 列出关键属性；SQL 保存全部字段类型、可空性、默认值、唯一键、索引、CHECK 和字符排序规则。
 
-当前 [V1～V6 迁移](../../backend/src/main/resources/db/migration)已创建 **15 张表**。其中 V6 创建 forum_post、forum_comment；帖子正文为 MEDIUMTEXT，评论正文为 TEXT。其余 **11 张表**和 app_user.administrator 为目标设计。对应清单见[数据设计第 9.3 节](../development/data-design.md#93-实际迁移与目标关系)。
+当前 [V1～V6 迁移](../../backend/src/main/resources/db/migration)已创建 **15 张表**；其中 V6 创建 forum_post、forum_comment，帖子正文为 MEDIUMTEXT，评论正文为 TEXT。其余 **11 张表**和 app_user.administrator 为目标设计，对应[数据设计第 9.3 节](../development/data-design.md#93-实际迁移与目标关系)。
 
-SQL 快照供设计核对，不由 Flyway 自动执行。本次不修改运行迁移；已建表保留迁移中的类型与约束，新表随对应功能 PR 以增量迁移交付。使用 [verify-diagrams.py](../../models/design/verify-diagrams.py)可核对实体、字段、主外键、基数、关系覆盖及 HTML／SVG 一致性。
+SQL 快照不由 Flyway 自动执行；新表通过对应功能 PR 的增量迁移交付。[verify-diagrams.py](../../models/design/verify-diagrams.py)分别核对 SQL 外键、应用关联、业务基数及 HTML／SVG 一致性，不把业务规则等同于数据库约束。
 
 ### 4.3 关系约束与事务约束
 
 | 规则 | 数据库与服务各自承担的保证 |
 | --- | --- |
 | 身份唯一 | UNIQUE(provider, app_id, subject) 与 UNIQUE(user_id)；首次建号和映射同事务；开发账号可无外部身份 |
-| 两人唯一会话 | 两个用户外键、low < high、用户对唯一；服务检查发送者和已读用户确属会话成员 |
+| 两人唯一会话 | 两个用户外键、low < high、用户对唯一；创建事务为双方各建一条已读记录；发送者和已读用户必须属于该会话 |
 | 消息幂等与排序 | UNIQUE(sender_id, client_request_id)、UNIQUE(conversation_id, sequence)；服务在会话锁内分配 sequence |
-| 单次发放 | 交易 order_id 唯一、grant.order_id 为主键；服务核对用户、套餐快照及平台交易，和权益更新同事务 |
-| 举报证据 | evidence.report_id 外键；“至少一份证据”和公开快照唯一由创建事务保证，外键本身不能要求父表至少有一条子记录 |
-| 多态目标 | report/audit 的 target_type＋target_id 由对应模块核验；不把帖子和评论合成一张虚构表，也不绘制不存在的外键 |
-| 会话绑定 | oauth_context、socket ticket 的 session_hash 是校验摘要，不能当作 SPRING_SESSION.PRIMARY_ID 的外键 |
+| 单次发放 | 交易 order_id 唯一、grant.order_id 为主键；本地 SUCCEEDED 恰有交易和发放，发放用户等于买家；状态与权益同事务提交 |
+| 举报证据 | 图示每份举报至少一份；公开内容恰好一份快照，私聊 1—20 份；数量由创建事务保证，report_id 外键只保证归属 |
+| 多态目标 | 举报 target_type＋target_id 三选一，由对应模块核验；私聊目标为选定消息中的锚点；审计对象按 action 核验，均不伪装为 SQL 外键 |
+| 会话绑定 | 授权上下文和连接票据使用 session_hash 绑定浏览器；这是应用校验，不能将该摘要当作现有 Session 主键外键 |
 
 范式说明见[数据设计第 9 节](../development/data-design.md#9-er-视图与范式说明)：字段原子化，复合键属性依赖完整主键，当前板块／套餐／装扮信息在所属表维护。订单快照保存成交时事实；会话末序号、当前权益期限和举报板块范围为有明确事务维护规则的冗余。
+
+### 4.4 技术辅助数据附录
+
+[数据库设计附录：技术辅助数据](database-support-tables.md)单独说明下列机制及其图件：
+
+- Spring Session 与属性保存浏览器会话，允许匿名会话先于账号存在。
+- oauth_context 表示一次外部登录尝试，与浏览器会话通过摘要绑定和一次性校验关联。
+- administration_guard 是固定 id=1 的事务锁定位行，保护最后一名正常管理员；实现时必须初始化并统一加锁，不表达用户归属。
+- outbox 与连接票据承担可靠投递和连接认证；消息历史和用户拉黑仍属于正文业务模型。
+
+辅助图位于 models/design/appendix，使用 AUXILIARY／REFERENCE 区分辅助数据与业务引用。完整 SQL 保留这些表，正文不把它们作为论坛核心业务实体讲解。
 
 ## 5. HLD-04：接口设计
 

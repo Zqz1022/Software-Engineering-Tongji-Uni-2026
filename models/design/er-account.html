@@ -10,45 +10,46 @@
 a { color: #1b4f9c; } .notes { border-top: 1px solid #b7c3d4; margin-top: 24px; padding-top: 12px; }
 @media print { body { padding: 0; } .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
 </style></head><body><main class="frame">
-<p class="eyebrow">TONGJI CAMPUS FORUM / ER / BLUEPRINT / HLD-0.3</p><h1>账号、身份与板块授权</h1><p>账号关联外部身份与头像；版主授权通过用户和板块的关联实体表达。</p>
-<div class="diagram-container"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" role="img" aria-labelledby="er-account-title er-account-desc">
+<p class="eyebrow">TONGJI CAMPUS FORUM / BUSINESS ER / BLUEPRINT / HLD-0.4</p><h1>账号、身份与板块授权</h1><p>账号关联外部身份与头像；版主授权通过用户和板块的关联实体表达。</p>
+<div class="diagram-container"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 832" role="img" aria-labelledby="er-account-title er-account-desc">
 <title id="er-account-title">账号、身份与板块授权</title>
 <desc id="er-account-desc">账号关联外部身份与头像；版主授权通过用户和板块的关联实体表达。</desc>
-<rect x="0" y="0" width="1280" height="720" rx="0" fill="#f4f7fb" stroke="none" />
-<g data-parent="app_user" data-child="external_identity" data-fk="user_id" data-parent-cardinality="1" data-child-cardinality="0..1">
+<rect x="0" y="0" width="1280" height="832" rx="0" fill="#f4f7fb" stroke="none" />
+<g data-enforcement="database" data-parent="app_user" data-child="external_identity" data-fk="user_id" data-parent-cardinality="1" data-child-cardinality="0..1">
 <path d="M 480 280 L 392 280 Q 384 280 384 272 L 384 192 Q 384 184 376 184 L 280 184" fill="none" stroke="#3d4f72" stroke-width="1.2"/>
 <rect x="448" y="259" width="20" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="468" y="270" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="end" font-family="'Geist Mono', ui-monospace, monospace">1</text>
 <rect x="292" y="163" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="292" y="174" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">0..1</text>
 <rect x="348.0" y="163" width="56.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="376" y="174" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace">IDENTITY</text>
 </g>
-<g data-parent="app_user" data-child="user_avatar" data-fk="user_id" data-parent-cardinality="1" data-child-cardinality="0..1">
+<g data-enforcement="database" data-parent="app_user" data-child="user_avatar" data-fk="user_id" data-parent-cardinality="1" data-child-cardinality="0..1">
 <path d="M 480 376 L 360 376 Q 352 376 352 384 L 352 492 Q 352 500 344 500 L 280 500" fill="none" stroke="#3d4f72" stroke-width="1.2"/>
 <rect x="448" y="355" width="20" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="468" y="366" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="end" font-family="'Geist Mono', ui-monospace, monospace">1</text>
 <rect x="292" y="479" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="292" y="490" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">0..1</text>
 <rect x="352.0" y="355" width="48.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="376" y="366" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace">AVATAR</text>
 </g>
-<g data-parent="app_user" data-child="user_board_role" data-fk="user_id" data-parent-cardinality="1" data-child-cardinality="0..*">
+<g data-enforcement="database" data-parent="app_user" data-child="user_board_role" data-fk="user_id" data-parent-cardinality="1" data-child-cardinality="0..*">
 <path d="M 800 328 L 960 328" fill="none" stroke="#3d4f72" stroke-width="1.2"/>
 <rect x="812" y="307" width="20" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="812" y="318" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">1</text>
 <rect x="912.0" y="307" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="948" y="318" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="end" font-family="'Geist Mono', ui-monospace, monospace">0..*</text>
 </g>
-<g data-parent="forum_board" data-child="user_board_role" data-fk="board_id" data-parent-cardinality="1" data-child-cardinality="0..*">
+<g data-enforcement="database" data-parent="forum_board" data-child="user_board_role" data-fk="board_id" data-parent-cardinality="1" data-child-cardinality="0..*">
 <path d="M 1080 500 L 1080 384" fill="none" stroke="#3d4f72" stroke-width="1.2"/>
 <rect x="1092" y="476" width="20" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="1092" y="487" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">1</text>
 <rect x="1092" y="392" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="1092" y="403" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">0..*</text>
 </g>
-<g data-entity="app_user" data-fields="id display_name status campus administrator" data-node="u">
-<rect x="480" y="232" width="320" height="184" rx="6" fill="#f4f7fb" stroke="none" />
-<rect x="480" y="232" width="320" height="184" rx="6" fill="rgba(27,79,156,0.08)" stroke="#1b4f9c" stroke-width="1.2"/>
+<g data-entity="app_user" data-fields="id display_name avatar_url status campus administrator" data-node="u">
+<rect x="480" y="232" width="320" height="208" rx="6" fill="#f4f7fb" stroke="none" />
+<rect x="480" y="232" width="320" height="208" rx="6" fill="rgba(27,79,156,0.08)" stroke="#1b4f9c" stroke-width="1.2"/>
 <path d="M 480 292 H 800" stroke="#b7c3d4" stroke-width="0.8"/>
 <text x="496" y="248" fill="#1b4f9c" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">ENTITY / V2</text>
 <text x="496" y="267" fill="#1a2744" font-size="14" font-weight="600" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">用户账号</text>
 <text x="496" y="283" fill="#4a6285" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">app_user</text>
 <text x="496" y="312" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace"># id</text>
 <text x="496" y="336" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">display_name</text>
-<text x="496" y="360" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">status</text>
-<text x="496" y="384" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">campus</text>
-<text x="496" y="408" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">administrator [DESIGN]</text>
+<text x="496" y="360" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">avatar_url</text>
+<text x="496" y="384" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">status</text>
+<text x="496" y="408" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">campus</text>
+<text x="496" y="432" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">administrator [DESIGN]</text>
 </g>
 <g data-entity="external_identity" data-fields="id user_id provider app_id subject" data-node="i">
 <rect x="40" y="88" width="240" height="184" rx="6" fill="#f4f7fb" stroke="none" />
@@ -103,7 +104,9 @@ a { color: #1b4f9c; } .notes { border-top: 1px solid #b7c3d4; margin-top: 24px; 
 <text x="436" y="690" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">0..1：至多一</text>
 <text x="624" y="690" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">0..*：零至多</text>
 <text x="832" y="690" fill="#4a6285" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">同名实体为同一张表；仅列关键属性</text>
+<text x="40" y="768" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">正式渠道账号恰有一个外部身份；图中 0..1 兼容开发账号的无映射状态。</text>
+<text x="40" y="792" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">user_avatar 仅保存本站上传头像；没有该行时仍可使用渠道头像或默认图。管理员字段标记 DESIGN。</text>
 </svg></div>
 <div class="notes"><ul><li>每个外部身份恰属一个账号；user_id 唯一，所以账号至多关联一个外部身份。开发账号允许没有外部身份。</li><li>user_board_role 的复合主键为 (user_id, board_id)。用户与板块的多对多授权经此实体展开。</li><li>administrator 是 app_user 的目标设计字段；普通用户、VIP、版主不是相互独立的账号表。</li></ul><p>V1–V6 表示已有迁移；DESIGN 表示目标设计。完整字段、类型及约束见 <a href="database-schema.sql">SQL 设计快照</a>。<a href="README.md">图件目录</a>。</p>
-<p>Diagram Design · ER / data model · Blueprint · 1280 × 720 · 2026-12-16。网页字体不可用时回退至系统字体。</p></div>
+<p>Diagram Design · ER / data model · Blueprint · 1280 × 832 · 2026-12-16。网页字体不可用时回退至系统字体。</p></div>
 </main></body></html>
