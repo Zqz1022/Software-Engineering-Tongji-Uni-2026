@@ -38,6 +38,7 @@
 
 - [US-02 个人资料实现与验收](docs/development/us02-profile.md)：头像、昵称和校区编辑、公共读取接口、测试方法及与 QQ 分支的迁移协调。
 - [US-03 浏览板块帖子](docs/development/us03-plaza.md)：广场、帖子列表接口、开发数据与验收步骤。
+- [US-04 发布帖子](docs/development/us04-publish.md)记录发布、刷新详情和返回板块的验收步骤。
 - [项目框架与协作开发约定](docs/development/project-bootstrap-and-collaboration.md)：记录 Vue 3／Spring Boot／MySQL 技术栈、工程目录、业务模块、Issue 与 PR 流程、CI、框架验收标准和三个增量安排。
 - [用户故事分工与验收安排](docs/development/user-story-assignment.md)：28 条故事的四人分配、逐条验收要点、跨组接口和手动建立 Issue 的步骤。
 
@@ -85,7 +86,7 @@ pnpm dev
 
 访问 <http://127.0.0.1:5173>，选择开发用户一至四中的一个进入应用。顶部可以切换“广场／聊天／VIP”，右上角头像菜单提供“编辑账号”和“退出登录”。编辑账号可上传头像并保存昵称及校区。广场可切换四个板块，查看公开帖子摘要、作者和评论数。刷新页面保持所选板块、页码与会话，退出后受保护页面要求重新登录。四个账号均为普通开发身份，不对应具体组员，也不赋予 VIP 或管理权限。
 
-发帖和帖子详情入口已接入受保护路由，暂时显示开发中提示，具体功能分别由 US-04 和 US-05 实现。开发登录及示例帖子仅用于 dev/test。部署配置关闭开发登录。
+在广场点击“发帖”，确认板块、选择校区并填写标题和正文。发布后可以刷新查看全文，也可以返回对应板块重新打开帖子。评论列表及帖子互动入口由 US-05 后续接入。开发登录及示例帖子仅用于 dev/test。部署配置关闭开发登录。
 
 - [开发与协作指南](docs/development/README.md)：版本安装、Windows 命令、模块认领、配置、测试和排错。
 - [接口契约](contracts/openapi.yaml)及[接口维护说明](contracts/README.md)。

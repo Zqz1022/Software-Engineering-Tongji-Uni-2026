@@ -1,25 +1,141 @@
 <script setup lang="ts">
-import { useRoute } from 'vue-router'
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { api, ApiError, type Board, type CampusItem, type Post } from '../../api/client'
+import { useSessionStore } from '../auth/session'
+import PostComposer from './PostComposer.vue'
+import PostArticle from './PostArticle.vue'
 
 const route = useRoute()
+const router = useRouter()
+const session = useSessionStore()
+const boards = ref<Board[]>([])
+const campuses = ref<CampusItem[]>([])
+const post = ref<Post>()
+const loading = ref(false)
+const error = ref('')
+const creating = computed(() => route.name === 'post-new')
+const board = computed(() => boards.value.find((item) => item.id === post.value?.boardId))
+const campus = computed(() => campuses.value.find((item) => item.code === post.value?.campus))
+const retry = ref(0)
+
+function sessionError(cause: ApiError) {
+  session.user = null
+  session.profile = null
+  post.value = undefined
+  error.value = cause.message
+  if (cause.status === 401) void router.replace('/login')
+}
+
+watch(
+  [() => route.fullPath, retry],
+  async (_, __, onCleanup) => {
+    let stale = false
+    onCleanup(() => {
+      stale = true
+    })
+    loading.value = true
+    error.value = ''
+    post.value = undefined
+    try {
+      const id = Number(route.params.postId)
+      if (!creating.value && (!Number.isSafeInteger(id) || id < 1)) {
+        error.value = '帖子编号无效。'
+        return
+      }
+      const [available, locations, detail] = await Promise.all([
+        api.boards(),
+        api.campuses(),
+        creating.value ? undefined : api.getPost(id),
+      ])
+      if (stale) return
+      boards.value = available.items
+      campuses.value = locations.items
+      post.value = detail
+    } catch (cause) {
+      if (stale) return
+      if (
+        cause instanceof ApiError &&
+        (cause.status === 401 || cause.code === 'ACCOUNT_RESTRICTED')
+      ) {
+        sessionError(cause)
+      } else {
+        error.value =
+          cause instanceof ApiError && cause.code === 'NOT_FOUND'
+            ? '帖子不存在或已不可见。'
+            : '加载失败，请稍后重试。'
+      }
+    } finally {
+      if (!stale) loading.value = false
+    }
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
-  <section class="page-heading">
-    <h1>{{ route.name === 'post-new' ? '发布帖子' : '帖子详情' }}</h1>
-    <p>此功能正在开发中。</p>
-    <RouterLink
-      :to="{ name: 'home', query: { boardId: route.query.boardId, page: route.query.page } }"
-    >
-      返回广场
-    </RouterLink>
+  <section class="entry" :aria-busy="loading">
+    <header>
+      <h1>{{ creating ? '发布帖子' : '帖子详情' }}</h1>
+      <RouterLink
+        :to="{
+          name: 'home',
+          query: { boardId: post?.boardId ?? route.query.boardId, page: route.query.page },
+        }"
+        >返回广场</RouterLink
+      >
+    </header>
+    <div class="sheet">
+      <p v-if="loading" role="status">正在加载…</p>
+      <p v-else-if="error" role="alert">
+        {{ error }}
+        <button v-if="session.user" type="button" @click="retry++">重试</button>
+        <RouterLink v-else to="/login">重新登录</RouterLink>
+      </p>
+      <template v-else-if="creating">
+        <p v-if="!boards.length || !campuses.length" role="status">暂无可用的板块或校区。</p>
+        <PostComposer v-else :boards="boards" :campuses="campuses" @session-error="sessionError" />
+      </template>
+      <PostArticle v-else-if="post" :post="post" :campus="campus?.name" :board="board?.name" />
+    </div>
   </section>
 </template>
 
 <style scoped>
-a {
-  display: inline-block;
-  margin-top: 1.5rem;
+.entry {
+  max-width: 820px;
+  margin: auto;
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.5rem;
+}
+h1 {
+  margin: 0;
+  font-size: 1.6rem;
+}
+.sheet {
+  border: 1px solid #dfe7ec;
+  background: white;
+  border-radius: 16px;
+}
+p {
+  margin: 0;
+  padding: 3rem 1rem;
+  text-align: center;
+}
+a,
+button {
+  font-size: 0.9rem;
   color: var(--el-color-primary);
+  text-underline-offset: 3px;
+}
+button {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
 }
 </style>

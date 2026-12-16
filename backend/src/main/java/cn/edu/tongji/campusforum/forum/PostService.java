@@ -1,14 +1,20 @@
 package cn.edu.tongji.campusforum.forum;
 
+import cn.edu.tongji.campusforum.chat.api.ChatAccess;
 import cn.edu.tongji.campusforum.common.BusinessException;
 import cn.edu.tongji.campusforum.membership.api.MembershipReader;
 import cn.edu.tongji.campusforum.user.api.AccountPolicy;
 import cn.edu.tongji.campusforum.user.api.UserDirectory;
 import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class PostService {
@@ -17,16 +23,21 @@ public class PostService {
     private final PostMapper posts;
     private final UserDirectory users;
     private final MembershipReader membership;
+    private final ChatAccess chat;
     private final Clock clock;
+    private final TransactionTemplate transaction;
 
     public PostService(AccountPolicy accounts, BoardMapper boards, PostMapper posts,
-            UserDirectory users, MembershipReader membership, Clock clock) {
+            UserDirectory users, MembershipReader membership, ChatAccess chat, Clock clock,
+            TransactionTemplate transaction) {
         this.accounts = accounts;
         this.boards = boards;
         this.posts = posts;
         this.users = users;
         this.membership = membership;
+        this.chat = chat;
         this.clock = clock;
+        this.transaction = transaction;
     }
 
     @Transactional(readOnly = true)
@@ -48,5 +59,49 @@ public class PostService {
         var items = rows.stream().map(row -> PostPage.PostSummary.from(row,
                 authors.get(row.authorId()), memberships.get(row.authorId()))).toList();
         return new PostPage(items, query.page(), query.size(), total);
+    }
+
+    public Post create(long actorId, PostInput input) {
+        // Retry only transient database failures after rollback, never a lost HTTP response.
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return transaction.execute(status -> publish(actorId, input));
+            } catch (TransientDataAccessException failure) {
+                if (attempt == 3) throw failure;
+            }
+        }
+    }
+
+    private Post publish(long actorId, PostInput input) {
+        accounts.lockUsers(Set.of(actorId));
+        accounts.requireActive(actorId);
+        input.validate();
+        if (boards.lockEnabled(input.boardId()) == null) {
+            throw new BusinessException(404, "NOT_FOUND", "板块不存在或已停用");
+        }
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
+        var post = new PostMapper.NewPost(actorId, input, now);
+        posts.insert(post);
+        return detail(actorId, post.id, now);
+    }
+
+    @Transactional(readOnly = true)
+    public Post get(long actorId, long postId) {
+        accounts.requireActive(actorId);
+        if (postId < 1 || postId > 9007199254740991L) {
+            throw new BusinessException(400, "INVALID_REQUEST", "帖子编号不正确");
+        }
+        return detail(actorId, postId, clock.instant());
+    }
+
+    private Post detail(long actorId, long postId, Instant now) {
+        var row = posts.findVisible(postId);
+        if (row == null) throw new BusinessException(404, "NOT_FOUND", "帖子不存在或不可见");
+        boolean own = actorId == row.authorId();
+        var permissions = new Post.Permissions(own, own, row.commentsEnabled(), !own,
+                chat.canOpen(actorId, row.authorId()));
+        var summary = PostPage.PostSummary.from(row, users.get(row.authorId()),
+                membership.get(row.authorId(), now));
+        return Post.from(summary, row.body(), permissions);
     }
 }

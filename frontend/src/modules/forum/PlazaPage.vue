@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError, type Board, type PostPage } from '../../api/client'
 import AppIcon from '../../components/AppIcon.vue'
 import { useSessionStore } from '../auth/session'
-import PostListItem from './PostListItem.vue'
+import PostArticle from './PostArticle.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -130,7 +130,7 @@ onBeforeUnmount(() => request++)
             <div class="summary">
               最新发布 <span>共 {{ posts.total }} 篇帖子</span>
             </div>
-            <PostListItem
+            <PostArticle
               v-for="post in posts.items"
               :key="post.id"
               :post="post"
