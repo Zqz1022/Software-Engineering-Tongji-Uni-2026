@@ -4,6 +4,26 @@ import { api, ApiError } from './client'
 afterEach(() => vi.unstubAllGlobals())
 
 describe('API client', () => {
+  it('publishes the four post fields with session CSRF and reads the resulting post', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ headerName: 'X-POST-CSRF', token: 'test-token' }))
+      .mockResolvedValueOnce(Response.json({ id: 42 }, { status: 201 }))
+      .mockResolvedValueOnce(Response.json({ id: 42 }))
+    vi.stubGlobal('fetch', fetch)
+    const input = { title: '组队', body: '  原文  ', boardId: 7, campus: 'SIPING' } as const
+    const saved = await api.createPost(input)
+    await api.getPost(saved.id)
+    expect(fetch).toHaveBeenNthCalledWith(1, '/api/v1/auth/csrf', { credentials: 'same-origin' })
+    expect(fetch).toHaveBeenNthCalledWith(2, '/api/v1/posts', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-POST-CSRF': 'test-token' },
+      body: JSON.stringify(input),
+    })
+    expect(fetch).toHaveBeenNthCalledWith(3, '/api/v1/posts/42', { credentials: 'same-origin' })
+  })
+
   it('encodes post filters and omits absent query parameters', async () => {
     const fetch = vi.fn().mockImplementation(() => Promise.resolve(new Response('{}')))
     vi.stubGlobal('fetch', fetch)

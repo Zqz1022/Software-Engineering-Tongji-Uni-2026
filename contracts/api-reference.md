@@ -66,8 +66,8 @@
 | `GET /boards`                   | **已实现**。读取启用的板块（`listBoards`）      | —                                        | `200 BoardList`   | 401、403                     |
 | `GET /campuses`                 | **已实现**。读取固定校区列表（`listCampuses`）  | —                                        | `200 CampusList`  | 400、401、403、500           |
 | `GET /posts`                    | **已实现**。浏览、搜索及筛选帖子（`listPosts`） | 查询分页、`boardId`、`campus`、`keyword` | `200 PostPage`    | 400、401、403、404、500      |
-| `POST /posts`                   | 发布帖子（`createPost`）                        | `title`、`body`、`boardId`、`campus`     | `201 Post`        | 400、401、403、404、500      |
-| `GET /posts/{postId}`           | 读取帖子详情（`getPost`）                       | —                                        | `200 Post`        | 400、401、403、404、500      |
+| `POST /posts`                   | **已实现**。发布帖子（`createPost`）            | `title`、`body`、`boardId`、`campus`     | `201 Post`        | 400、401、403、404、500      |
+| `GET /posts/{postId}`           | **已实现**。读取帖子详情（`getPost`）           | —                                        | `200 Post`        | 400、401、403、404、500      |
 | `PUT /posts/{postId}`           | 编辑本人帖子（`updatePost`）                    | `title`、`body`、`boardId`、`campus`     | `200 Post`        | 400、401、403、404、500      |
 | `DELETE /posts/{postId}`        | 软删除本人帖子（`deletePost`）                  | —                                        | `204`             | 400、401、403、404、500      |
 | `GET /posts/{postId}/comments`  | 分页读取可见评论（`listComments`）              | 查询分页                                 | `200 CommentPage` | 400、401、403、404、500      |
