@@ -3,10 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>系统总体架构</title>
+  <title>系统边界：一个后端应用</title>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" integrity="sha384-en/ztfPSRkGfME4KIm05joYXynqzUgbsG5nMrj/xEFAHXkeZfO3yMK8QQ+mP7p1/" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous">
+</script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" integrity="sha384-en/ztfPSRkGfME4KIm05joYXynqzUgbsG5nMrj/xEFAHXkeZfO3yMK8QQ+mP7p1/" crossorigin="anonymous">
+</script>
   <style>
     * {
       margin: 0;
@@ -79,7 +81,7 @@
 
     .cards {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
       gap: 1rem;
       margin-top: 2rem;
     }
@@ -181,6 +183,20 @@
       body { background: #020617; padding: 1rem; }
       .toolbar { display: none !important; }
     }
+
+    .header-row { flex-wrap: wrap; }
+    .pulse-dot { animation: none; flex-shrink: 0; }
+    .subtitle { line-height: 1.7; }
+    .card ul { font-size: 0.875rem; line-height: 1.8; }
+    .card a { color: #67e8f9; }
+    .footer { line-height: 1.7; }
+    @media (max-width: 600px) {
+      body { padding: 1rem; }
+      .diagram-container { padding: 0.5rem; }
+      h1 { font-size: 1.2rem; }
+      .subtitle { margin-left: 0; }
+      .toolbar { margin-left: 0; }
+    }
   </style>
 </head>
 <body>
@@ -188,101 +204,133 @@
     <!-- Header -->
     <div class="header">
       <div class="header-row">
-        <div class="pulse-dot"></div>
-        <h1>系统总体架构</h1>
+        <div class="pulse-dot">
+</div>
+        <h1>系统边界：一个后端应用</h1>
         <div class="toolbar">
           <div class="toolbar-actions">
             <button onclick="copyAsImage(this)">📋 Copy</button>
             <button onclick="downloadPNG(this)">🖼️ PNG</button>
             <button onclick="downloadPDF(this)">📄 PDF</button>
           </div>
-          <button class="toolbar-toggle" onclick="this.parentElement.classList.toggle('expanded')" title="Export options" aria-label="Export options">⋯</button>
+          <button class="toolbar-toggle" onclick="this.parentElement.classList.toggle('expanded')" title="导出图件" aria-label="导出图件">⋯</button>
         </div>
       </div>
-      <p class="subtitle">B/S · 前后端分离 · 模块化单体；展示运行节点、通信协议和外部依赖。</p>
+      <p class="subtitle">补充图｜从应用交互角度说明系统内外边界；端口、容器、持久卷与完整回调时序分别查阅部署和接口文档。</p>
     </div>
 
     <!-- Main Diagram -->
     <div class="diagram-container">
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 856" role="img" aria-labelledby="architecture-title architecture-desc">
-<title id="architecture-title">系统总体架构</title>
-<desc id="architecture-desc">B/S · 前后端分离 · 模块化单体；展示运行节点、通信协议和外部依赖。</desc>
-<defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/></pattern>
-<marker id="arrow-normal" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#94a3b8"/></marker>
-<marker id="arrow-auth" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#fb7185"/></marker></defs>
-<rect x="0" y="0" width="1280" height="856" rx="0" fill="#020617" stroke="none" />
-<rect width="1280" height="856" fill="url(#grid)"/>
-<rect x="300" y="128" width="640" height="616" rx="12" fill="none" stroke="#fbbf24" stroke-width="1" stroke-dasharray="8,4"/><text x="316" y="152" fill="#fbbf24" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">应用服务器 / 单机 Compose 部署</text>
-<rect x="324" y="284" width="592" height="400" rx="12" fill="none" stroke="#fbbf24" stroke-width="1" stroke-dasharray="8,4"/><text x="340" y="308" fill="#fbbf24" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">内部服务 / backend 与 db 不发布宿主机端口</text>
-<path d="M 240 216 L 340 216" fill="none" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow-normal)"/><rect x="264.0" y="173" width="52" height="18" rx="2" fill="#020617" stroke="none" /><text x="290" y="186" fill="#f8fafc" font-size="11" font-weight="400" text-anchor="middle" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">HTTPS</text><rect x="254.0" y="193" width="72" height="18" rx="2" fill="#020617" stroke="none" /><text x="290" y="206" fill="#f8fafc" font-size="11" font-weight="400" text-anchor="middle" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">WSS :443</text>
-<path d="M 548 216 L 660 216" fill="none" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow-normal)"/><rect x="578.0" y="175" width="52" height="18" rx="2" fill="#020617" stroke="none" /><text x="604" y="188" fill="#f8fafc" font-size="11" font-weight="400" text-anchor="middle" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">HTTP</text><rect x="547.0" y="195" width="114" height="18" rx="2" fill="#020617" stroke="none" /><text x="604" y="208" fill="#f8fafc" font-size="11" font-weight="400" text-anchor="middle" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">127.0.0.1:8088</text>
-<path d="M 780 244 L 780 360" fill="none" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow-normal)"/><rect x="737.0" y="289" width="86" height="18" rx="2" fill="#020617" stroke="none" /><text x="780" y="302" fill="#f8fafc" font-size="11" font-weight="400" text-anchor="middle" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">/api/v1/**</text><rect x="719.5" y="309" width="121" height="18" rx="2" fill="#020617" stroke="none" /><text x="780" y="322" fill="#f8fafc" font-size="11" font-weight="400" text-anchor="middle" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">HTTP / WS :8080</text>
-<path d="M 460 512 L 460 584" fill="none" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow-normal)"/><rect x="493.0" y="537" width="86" height="18" rx="2" fill="#020617" stroke="none" /><text x="536" y="550" fill="#f8fafc" font-size="11" font-weight="400" text-anchor="middle" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">JDBC :3306</text>
-<path d="M 580 626 L 660 626" fill="none" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow-normal)"/><rect x="591.0" y="599" width="58" height="18" rx="2" fill="#020617" stroke="none" /><text x="620" y="612" fill="#f8fafc" font-size="11" font-weight="400" text-anchor="middle" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">VOLUME</text>
-<path d="M 900 400 L 964 400 Q 972 400 972 392 L 972 336 Q 972 328 980 328 L 1012 328" fill="none" stroke="#fb7185" stroke-width="1.5" marker-end="url(#arrow-auth)" stroke-dasharray="5,4"/>
-<path d="M 900 472 L 1012 472" fill="none" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow-normal)"/><rect x="930.0" y="442" width="52" height="18" rx="2" fill="#020617" stroke="none" /><text x="956" y="455" fill="#f8fafc" font-size="11" font-weight="400" text-anchor="middle" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">HTTPS</text>
-<path d="M 140 172 L 140 80 Q 140 72 148 72 L 1116 72 Q 1124 72 1124 80 L 1124 284" fill="none" stroke="#fb7185" stroke-width="1.5" marker-end="url(#arrow-auth)" stroke-dasharray="5,4"/><rect x="523.0" y="45" width="170" height="18" rx="2" fill="#020617" stroke="none" /><text x="608" y="58" fill="#f8fafc" font-size="11" font-weight="400" text-anchor="middle" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">Browser OAuth redirect</text>
-<path d="M 1124 556 L 1124 708 Q 1124 716 1116 716 L 324 716 Q 316 716 316 708 L 316 272 Q 316 264 324 264 L 436 264 Q 444 264 444 256 L 444 244" fill="none" stroke="#fb7185" stroke-width="1.5" marker-end="url(#arrow-auth)" stroke-dasharray="5,4"/><rect x="591.5" y="691" width="289" height="18" rx="2" fill="#020617" stroke="none" /><text x="736" y="704" fill="#f8fafc" font-size="11" font-weight="400" text-anchor="middle" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">HTTPS /api/v1/payments/{channel}/notify</text>
-<rect x="40" y="172" width="200" height="100" rx="6" fill="#0f172a" stroke="none" />
-<rect x="40" y="172" width="200" height="100" rx="6" fill="rgba(8,51,68,0.4)" stroke="#22d3ee" stroke-width="1.5"/>
-<text x="56" y="198" fill="#f8fafc" font-size="14" font-weight="600" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">浏览器 / Vue 3</text>
-<text x="56" y="220" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">广场 · 聊天 · VIP · 账号</text>
-<text x="56" y="240" fill="#cbd5e1" font-size="10" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">Router / Pinia / API</text>
-<rect x="340" y="172" width="208" height="72" rx="6" fill="#0f172a" stroke="none" />
-<rect x="340" y="172" width="208" height="72" rx="6" fill="rgba(136,19,55,0.4)" stroke="#fb7185" stroke-width="1.5"/>
-<text x="356" y="198" fill="#f8fafc" font-size="14" font-weight="600" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">HTTPS 入口</text>
-<text x="356" y="220" fill="#cbd5e1" font-size="10" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">TLS termination :443</text>
-<rect x="660" y="172" width="240" height="72" rx="6" fill="#0f172a" stroke="none" />
-<rect x="660" y="172" width="240" height="72" rx="6" fill="rgba(8,51,68,0.4)" stroke="#22d3ee" stroke-width="1.5"/>
-<text x="676" y="198" fill="#f8fafc" font-size="14" font-weight="600" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">Nginx / web</text>
-<text x="676" y="220" fill="#cbd5e1" font-size="10" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">SPA assets + reverse proxy</text>
-<rect x="340" y="360" width="560" height="152" rx="6" fill="#0f172a" stroke="none" />
-<rect x="340" y="360" width="560" height="152" rx="6" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.5"/>
-<text x="356" y="386" fill="#f8fafc" font-size="14" font-weight="600" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">Spring Boot / backend :8080</text>
-<text x="356" y="408" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">模块化单体 / Java 21</text>
-<text x="356" y="428" fill="#cbd5e1" font-size="10" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">auth · user · forum · chat · membership · moderation</text>
-<text x="356" y="448" fill="#cbd5e1" font-size="10" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">REST / WebSocket · Session / CSRF · MyBatis</text>
-<text x="356" y="468" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">后台任务：消息 outbox；支付查单补偿（设计）</text>
-<rect x="340" y="584" width="240" height="84" rx="6" fill="#0f172a" stroke="none" />
-<rect x="340" y="584" width="240" height="84" rx="6" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.5"/>
-<text x="356" y="610" fill="#f8fafc" font-size="14" font-weight="600" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">MySQL 8.4 / db</text>
-<text x="356" y="632" fill="#cbd5e1" font-size="10" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">campus_forum :3306</text>
-<text x="356" y="652" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">业务数据 / Session / outbox</text>
-<rect x="660" y="584" width="240" height="84" rx="6" fill="#0f172a" stroke="none" />
-<rect x="660" y="584" width="240" height="84" rx="6" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.5"/>
-<text x="676" y="610" fill="#f8fafc" font-size="14" font-weight="600" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">mysql-data</text>
-<text x="676" y="632" fill="#cbd5e1" font-size="10" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">/var/lib/mysql</text>
-<text x="676" y="652" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">容器持久卷</text>
-<rect x="1012" y="284" width="228" height="100" rx="6" fill="#0f172a" stroke="none" />
-<rect x="1012" y="284" width="228" height="100" rx="6" fill="rgba(30,41,59,0.5)" stroke="#94a3b8" stroke-width="1.5"/>
-<text x="1028" y="310" fill="#f8fafc" font-size="14" font-weight="600" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">QQ / 微信登录</text>
-<text x="1028" y="332" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">身份平台（系统外）</text>
-<text x="1028" y="352" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">HTTPS · 授权码兑换</text>
-<text x="1028" y="372" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">本站账号映射</text>
-<rect x="1012" y="456" width="228" height="100" rx="6" fill="#0f172a" stroke="none" />
-<rect x="1012" y="456" width="228" height="100" rx="6" fill="rgba(30,41,59,0.5)" stroke="#94a3b8" stroke-width="1.5"/>
-<text x="1028" y="482" fill="#f8fafc" font-size="14" font-weight="600" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">支付宝 / 微信支付</text>
-<text x="1028" y="504" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">支付平台（系统外）</text>
-<text x="1028" y="524" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">HTTPS · 下单 / 查单</text>
-<text x="1028" y="544" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">通知验签后发放权益</text>
-<rect x="40" y="780" width="16" height="12" rx="2" fill="rgba(8,51,68,0.4)" stroke="#22d3ee" /><text x="66" y="792" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">浏览器与页面</text>
-<rect x="248" y="780" width="16" height="12" rx="2" fill="rgba(6,78,59,0.4)" stroke="#34d399" /><text x="274" y="792" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">后端组件</text>
-<rect x="424" y="780" width="16" height="12" rx="2" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" /><text x="450" y="792" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">数据库与存储</text>
-<rect x="640" y="780" width="16" height="12" rx="2" fill="rgba(136,19,55,0.4)" stroke="#fb7185" /><text x="666" y="792" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">安全入口</text>
-<rect x="816" y="780" width="16" height="12" rx="2" fill="rgba(30,41,59,0.5)" stroke="#94a3b8" /><text x="842" y="792" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">外部平台</text>
-<text x="40" y="822" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">箭头：调用／连接发起方向；响应与推送沿已有连接返回。玫红虚线：授权与可信回调。</text>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 740" role="img" aria-labelledby="architecture-title architecture-desc">
+<title id="architecture-title">系统边界：浏览器、本站服务与外部平台</title>
+<desc id="architecture-desc">补充视图。浏览器经统一 Web 入口访问同一个 Spring Boot 后端，后端访问 MySQL 和外部登录支付平台；平台支付通知经入口转交后端。Web 入口合并表达服务器 HTTPS 终止与 Nginx，不表示单个容器。</desc>
+<defs>
+<pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+<path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/>
+</pattern>
+<marker id="arrow-normal" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+<polygon points="0 0, 10 3.5, 0 7" fill="#94a3b8"/>
+</marker>
+<marker id="arrow-auth" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+<polygon points="0 0, 10 3.5, 0 7" fill="#fb7185"/>
+</marker>
+</defs>
+<rect x="0" y="0" width="1280" height="740" rx="0" fill="#020617" stroke="none" stroke-width="1.5" />
+<rect width="1280" height="740" fill="url(#grid)"/>
+<text x="40" y="51" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="28" font-weight="700" text-anchor="start" fill="#f8fafc">系统边界｜一个后端应用对外提供服务</text>
+<text x="40" y="84" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="16" font-weight="400" text-anchor="start" fill="#cbd5e1">HLD-02 · 目标设计 · 运行边界补充图 · 后端内部结构见 HLD-01</text>
+<rect x="368" y="116" width="520" height="480" rx="12" fill="none" stroke="#34d399" stroke-width="1.5" />
+<text x="392" y="143" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="17" font-weight="600" text-anchor="start" fill="#34d399">本站服务端</text>
+<text x="864" y="143" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="14" font-weight="400" text-anchor="end" fill="#94a3b8">应用边界，非物理主机</text>
+<path d="M 280 202 L 408 202" fill="none" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow-normal)"/>
+<text x="344" y="172" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="14" font-weight="400" text-anchor="middle" fill="#cbd5e1">HTTPS</text>
+<text x="344" y="192" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="14" font-weight="400" text-anchor="middle" fill="#cbd5e1">WSS</text>
+<path d="M 628 244 L 628 308" fill="none" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow-normal)"/>
+<text x="650" y="281" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="15" font-weight="400" text-anchor="start" fill="#cbd5e1">API / WebSocket</text>
+<path d="M 628 420 L 628 484" fill="none" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow-normal)"/>
+<text x="650" y="457" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="15" font-weight="400" text-anchor="start" fill="#cbd5e1">SQL / JDBC</text>
+<path d="M 848 364 L 988 364" fill="none" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow-normal)"/>
+<text x="918" y="348" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="14" font-weight="400" text-anchor="middle" fill="#cbd5e1">HTTPS</text>
+<path d="M 1104 308 L 1104 202 L 848 202" fill="none" stroke="#fb7185" stroke-width="2" marker-end="url(#arrow-auth)" stroke-dasharray="5,4"/>
+<text x="928" y="187" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="15" font-weight="400" text-anchor="start" fill="#fb7185">支付通知</text>
+<g data-component="browser">
+<rect x="40" y="160" width="240" height="84" rx="6" fill="#0f172a" stroke="none" stroke-width="1.5" />
+<rect x="40" y="160" width="240" height="84" rx="6" fill="rgba(8,51,68,0.4)" stroke="#22d3ee" stroke-width="1.5" />
+<text x="60" y="191" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="20" font-weight="600" text-anchor="start" fill="#f8fafc">用户浏览器</text>
+<text x="60" y="219" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="16" font-weight="400" text-anchor="start" fill="#cbd5e1">运行 Vue 页面</text>
+</g>
+<g data-component="web-entry">
+<rect x="408" y="160" width="440" height="84" rx="6" fill="#0f172a" stroke="none" stroke-width="1.5" />
+<rect x="408" y="160" width="440" height="84" rx="6" fill="rgba(8,51,68,0.4)" stroke="#22d3ee" stroke-width="1.5" />
+<text x="428" y="191" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="20" font-weight="600" text-anchor="start" fill="#f8fafc">统一 Web 入口</text>
+<text x="428" y="219" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="16" font-weight="400" text-anchor="start" fill="#cbd5e1">HTTPS 终止 + Nginx 静态资源／代理</text>
+</g>
+<g data-component="backend">
+<rect x="408" y="308" width="440" height="112" rx="6" fill="#0f172a" stroke="none" stroke-width="1.5" />
+<rect x="408" y="308" width="440" height="112" rx="6" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.5" />
+<text x="428" y="340" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="20" font-weight="600" text-anchor="start" fill="#f8fafc">Spring Boot · 一个后端应用</text>
+<text x="428" y="371" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="16" font-weight="400" text-anchor="start" fill="#cbd5e1">REST · WebSocket · 进程内后台任务</text>
+<text x="428" y="397" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="16" font-weight="400" text-anchor="start" fill="#34d399">业务模块统一构建、发布与运行</text>
+</g>
+<g data-component="mysql">
+<rect x="408" y="484" width="440" height="80" rx="6" fill="#0f172a" stroke="none" stroke-width="1.5" />
+<rect x="408" y="484" width="440" height="80" rx="6" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.5" />
+<text x="428" y="515" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="20" font-weight="600" text-anchor="start" fill="#f8fafc">MySQL · 共享数据库</text>
+<text x="428" y="543" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="16" font-weight="400" text-anchor="start" fill="#cbd5e1">业务与技术辅助数据持久化</text>
+</g>
+<g data-component="external-platforms">
+<rect x="988" y="308" width="252" height="112" rx="6" fill="#0f172a" stroke="none" stroke-width="1.5" />
+<rect x="988" y="308" width="252" height="112" rx="6" fill="rgba(30,41,59,0.5)" stroke="#94a3b8" stroke-width="1.5" />
+<text x="1008" y="339" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="20" font-weight="600" text-anchor="start" fill="#f8fafc">外部平台</text>
+<text x="1008" y="369" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="16" font-weight="400" text-anchor="start" fill="#cbd5e1">QQ／微信登录</text>
+<text x="1008" y="397" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="16" font-weight="400" text-anchor="start" fill="#cbd5e1">支付宝／微信支付</text>
+</g>
+<text x="40" y="630" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="15" font-weight="400" text-anchor="start" fill="#cbd5e1">实线箭头：请求／连接发起方向；响应及在线推送沿已建立的连接返回。</text>
+<text x="40" y="660" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="15" font-weight="400" text-anchor="start" fill="#cbd5e1">玫红虚线：平台支付通知进入本站后，由后端核验；登录的浏览器授权与回跳详见接口文档。</text>
+<text x="40" y="705" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="18" font-weight="600" text-anchor="start" fill="#34d399">前后端分离 ≠ 后端微服务化：浏览器与服务端分工，后端业务模块仍运行在同一进程。</text>
 </svg>
     </div>
 
     <div class="cards">
-<div class="card"><div class="card-header"><div class="card-dot cyan"></div><h3>请求入口</h3></div><ul><li>• 浏览器由同一站点获取页面、API 和私聊事件。</li><li>• TLS 入口转发到宿主机回环 8088；Nginx 代理 backend:8080。</li><li>• web、backend、db 对应 deploy/compose.yaml。</li></ul></div>
-<div class="card"><div class="card-header"><div class="card-dot violet"></div><h3>数据与安全</h3></div><ul><li>• backend 与 db 不发布宿主机端口。</li><li>• 业务数据、头像、会话与 outbox 存于 MySQL 持久卷。</li><li>• 站内会话配合 CSRF；外部身份和支付结果由服务端核验。</li></ul></div>
-<div class="card"><div class="card-header"><div class="card-dot rose"></div><h3>外部集成与设计范围</h3></div><ul><li>• 授权在浏览器中跳转，凭据兑换在服务端完成。</li><li>• 收银台交互由浏览器／支付客户端完成；图中标出服务端集成。</li><li>• 本图表达完整目标方案；渠道开通和支付补偿随对应功能交付。</li></ul></div>
+<div class="card">
+<div class="card-header">
+<div class="card-dot emerald">
+</div>
+<h3>部署边界</h3>
+</div>
+<ul>
+<li>• 前端页面在浏览器运行，静态文件由 Nginx 提供。</li>
+<li>• Web 入口合并表达服务器 TLS 终止和 Nginx，具体配置见<a href="../../deploy/README.md">部署说明</a>。</li>
+<li>• 当前按一个后端实例运行；MySQL 独立运行并持久化数据。</li>
+</ul>
+</div>
+<div class="card">
+<div class="card-header">
+<div class="card-dot cyan">
+</div>
+<h3>外部系统边界</h3>
+</div>
+<ul>
+<li>• 外部登录和支付平台提供接口，由本站后端适配并核验结果。</li>
+<li>• 支付通知先进入本站统一入口，再交由后端处理。</li>
+<li>• 本图概括目标集成关系，完整登录与支付交互见<a href="../../docs/design/interface-design.md">接口设计</a>。</li>
+</ul>
+</div>
+<div class="card">
+<div class="card-header">
+<div class="card-dot violet">
+</div>
+<h3>与主图配合讲解</h3>
+</div>
+<ul>
+<li>• 先读<a href="application-architecture.html">应用分层主图</a>，明确单体、分层和模块划分。</li>
+<li>• 再读本图，区分浏览器、后端进程、数据库和外部平台。</li>
+<li>• 模块内部调用为 Java 调用，无服务发现、独立业务微服务或跨服务消息总线。</li>
+</ul>
+</div>
 </div>
     <!-- Footer -->
-    <p class="footer">
-      同济校园论坛 · 概要设计草稿 HLD-0.3 · 2026-12-16 · architecture-diagram
-    </p>
+    <p class="footer">同济校园论坛 · 第 6 课课前概要设计 HLD-0.5 · 2026-12-16 · architecture-diagram</p>
   </div>
 
   <script>

@@ -4,7 +4,7 @@
 | --- | --- |
 | 版本与日期 | 1.2，2026-12-15 |
 | 需求基线 | [SRS 1.0](../requirements/software-requirements-specification.md)、[28 条故事](../requirements/user-stories.md)、[场景](../requirements/use-cases-and-scenarios.md) |
-| 概要设计 | [HLD-0.4](../design/outline-design-specification.md)，本文维护其模块间接口细节 |
+| 概要设计 | [HLD-0.5](../design/outline-design-specification.md)，本文维护其模块间接口细节 |
 | 范围 | 模块职责、公共服务、权限及联调约定；实施状态见各功能 PR |
 
 ## 1. 开发前先读什么

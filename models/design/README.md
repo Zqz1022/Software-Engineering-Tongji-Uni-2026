@@ -1,19 +1,25 @@
 # 第 6 课课前：概要设计图件
 
-配套[概要设计草稿 HLD-0.4](../../docs/design/outline-design-specification.md)。本目录提交架构图和数据库 ER；接口设计见[接口说明](../../docs/design/interface-design.md)。
+配套[概要设计草稿 HLD-0.5](../../docs/design/outline-design-specification.md)。本目录提交架构图和数据库 ER；接口设计见[接口说明](../../docs/design/interface-design.md)。
 
 **查看方式：** GitHub／Markdown 中阅读 SVG 预览；将仓库克隆到本地后，用浏览器打开 HTML，可按原尺寸阅读图及下方说明。HTML 含可编辑的内联 SVG，不依赖 PlantUML 或 Graphviz。
 
 ## 架构图
 
+**先读应用分层主图，再按需查看系统边界补充图。** 选型结论是“B/S、前后端分离、后端模块化单体，模块内部按职责分层”。分层描述内部职责，单体描述后端部署方式；两者同时采用。
+
 | 图件 | 表达内容 | 浏览器阅读版／可编辑图源 | 预览 |
 | --- | --- | --- | --- |
-| 系统总体架构 | 浏览器、HTTPS 入口、Nginx、Spring Boot、MySQL、持久卷和外部平台；通信方向、协议及端口 | [HTML](architecture.html) | [SVG](architecture.svg) |
-| 应用分层与模块架构 | 表示层、接入层、业务模块、持久化设施、数据库及进程内的外部适配器 | [HTML](application-architecture.html) | [SVG](application-architecture.svg) |
+| HLD-01 应用分层架构（主图） | 表示、接入、业务服务、数据访问与渠道适配；五个业务分区同属一个 Spring Boot 进程；图内附选型依据 | [HTML](application-architecture.html) | [SVG](application-architecture.svg) |
+| HLD-02 系统边界（补充图） | 浏览器、Web 入口、单个后端应用、数据库与外部平台；主要通信关系 | [HTML](architecture.html) | [SVG](architecture.svg) |
 
-使用 architecture-diagram skill 的 HTML＋SVG 模板，保留暗色语义配色和右上角导出菜单。web/backend/db 与端口对应 [Compose](../../deploy/compose.yaml)和 [Nginx](../../deploy/nginx.conf)；HTTPS 入口是服务器 TLS 配置。业务模块和渠道适配器同属一个后端进程。
+使用 architecture-diagram skill 的 HTML＋SVG 模板，保留暗色语义配色和右上角导出菜单。主图按自上而下的职责层次阅读，业务模块集中列示于服务层；每个模块在代码中仍可拥有自己的 Controller、Service 和数据访问对象。外框明确后端进程边界，模块间调用为进程内 Java 调用。
 
-架构 HTML 右上角的 ⋯ 菜单提供复制图片、PNG 和 PDF；导出需联网加载模板的 html2canvas／jsPDF。图本身为内联 SVG，离线仍可阅读；网页字体不可用时使用系统字体。
+两张图表达目标架构，不表示全部功能或外部渠道已完成。主图箭头概括业务调用方向，会话存取和进程内投递任务在正文说明。补充图的 Web 入口合并表示服务器 TLS 终止和 Nginx，完整端口、容器与持久化配置见 [Compose](../../deploy/compose.yaml)和[部署说明](../../deploy/README.md)。
+
+[概要设计第 2 节](../../docs/design/outline-design-specification.md#2-hld-01应用分层架构与选型)说明四人协作、事务一致性与部署成本的选型依据，对比微服务与不划分业务模块的单体，并列明共同发布、故障隔离和扩容方面的代价。第 3 节将图件对应到现有代码与外部适配约定。
+
+架构 HTML 右上角的 ⋯ 菜单提供复制图片、PNG 和 PDF；导出需联网加载模板的 html2canvas／jsPDF。图本身为内联 SVG，离线仍可阅读；网页字体不可用时使用系统字体。SVG 预览包含图名、关键边界和选型结论，可直接用于概要设计讲解。
 
 ## 业务 ER
 

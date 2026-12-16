@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | HLD-0.4，2026-12-16 |
+| 文档版本 | HLD-0.5，2026-12-16 |
 | 课程阶段 | 第 6 次课课前：概要设计草稿 |
 | 项目组 | 张启政、刘笑云、周禹佟、李灏文 |
 | 需求依据 | [SRS 1.0](../requirements/software-requirements-specification.md)与 [US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md) |
@@ -14,49 +14,65 @@
 
 | 提交项 | 本次材料 |
 | --- | --- |
-| 架构图 | 第 2 节系统总体架构、第 3 节应用分层架构；包含可编辑图源 |
+| 架构图 | 第 2 节应用分层主图及选型理由、第 3 节系统边界补充图；包含可编辑图源 |
 | 数据库 ER | 第 4 节七张业务 ER、技术辅助数据附录、SQL 设计快照与范式说明 |
 | 接口文档 | [接口设计说明](interface-design.md)、[OpenAPI](../../contracts/openapi.yaml)、私聊事件及内外服务约定 |
 
 同页“四、课后任务与提交物”列出的签字版概要设计规约、API 契约定稿和 ADR 在课堂讨论后提交。本稿不设置评审结论或签字页。第 7 课的详细设计、部署图和迭代计划按后续阶段提交。
 
-## 2. HLD-01：系统总体架构
+## 2. HLD-01：应用分层架构与选型
 
-![系统总体架构图](../../models/design/architecture.svg)
+**本项目选择 B/S、前后端分离、后端模块化单体，并在业务模块内部按职责分层。** 课堂以应用分层架构图为主图：从页面到接入、业务服务、数据访问与外部适配，说明职责划分；用一个 Spring Boot 进程外框说明后端部署边界。
 
-[浏览器阅读版与可编辑图源](../../models/design/architecture.html)。
+### 2.1 架构主图
 
-系统采用 **B/S、前后端分离、后端模块化单体**。Vue 页面运行于浏览器；Nginx 提供构建后的静态资源并代理 API 和 WebSocket；所有后端业务模块运行于同一个 Spring Boot 进程；MySQL 保存业务数据、头像、会话与消息 outbox。QQ／微信登录和支付宝／微信支付位于系统边界外。
+![应用架构：分层的模块化单体](../../models/design/application-architecture.svg)
 
-四人团队使用一个后端部署单元，便于联调和故障定位；消息与 outbox、支付与会员发放、举报处置与审计可以利用同库事务保持一致。按业务模块分工，模块内部再分层，满足现有规模下的协作与隔离需求。
+[浏览器阅读版与可编辑图源](../../models/design/application-architecture.html)。图示为目标设计，业务功能与渠道接入按故事逐步实施；已实现接口以 [OpenAPI 的 implemented 标记](../../contracts/openapi.yaml)为准。
 
-图中节点、协议与运行配置对应如下。HTTPS 入口表示服务器上需配置的 TLS 终止服务，图中不填写尚未确定的服务器 IP 或域名。
+图中的“分层”和“单体”是两个不同维度，并非互斥选项：
 
-| 节点或连接 | 设计与配置依据 |
-| --- | --- |
-| 浏览器 → HTTPS 入口 | HTTPS/WSS 443；普通请求携带本站 SESSION，写请求附 CSRF；WebSocket 使用一次性票据 |
-| HTTPS 入口 → web | 服务器回环地址 127.0.0.1:8088，映射 Nginx 容器 80；同站点提供页面与 API |
-| web → backend | HTTP 8080；/api/ 反向代理，私聊事件连接转发 Upgrade/Connection 头 |
-| backend → db | MySQL 协议／JDBC 3306；数据库名 campus_forum；MyBatis 与 Spring Session 各自访问相应表 |
-| db → mysql-data | 数据文件挂载至 /var/lib/mysql，容器重建保留数据 |
-| backend → 外部平台 | HTTPS 请求；登录身份与支付结果均在服务端核验 |
-| 外部回调 → 本站 | 登录由浏览器回跳；支付平台通知直接访问 HTTPS 入口并按平台协议验签 |
+| 维度 | 本项目选择 | 图上如何体现 |
+| --- | --- | --- |
+| 客户端与服务端分工 | B/S、前后端分离 | Vue 页面运行于浏览器，通过 Web 入口调用后端 API 并建立 WebSocket 连接 |
+| 后端部署方式 | 单体 | 全部业务模块处在同一个 Spring Boot 外框内，统一构建、发布和运行；数据库是独立运行的存储依赖 |
+| 代码组织方式 | 按业务模块划分 | auth/user、forum、chat、membership、moderation 分区协作；模块间通过进程内 Java 服务调用 |
+| 内部职责划分 | 分层 | 接入层处理协议与校验，业务服务层处理规则与事务，基础设施层处理数据访问与外部渠道适配 |
 
-端口与容器依据：[Compose](../../deploy/compose.yaml)、[Nginx](../../deploy/nginx.conf)、[部署说明](../../deploy/README.md)。backend 与 db 没有发布宿主机端口。当前方案为单后端实例，在线连接注册表保存在该进程内；多实例部署需增加连接路由和工作器协调设计。
+图中在业务服务层集中列出五个业务分区。每个业务模块内部按需包含 Controller、Service、Mapper／Repository 与数据对象，分区贯穿各层；没有将所有 Controller 或 Mapper 合并成一个公共业务模块。auth 与 user 是两个代码包，在图中合为“账号与认证”业务分区。
 
-## 3. HLD-02：应用分层与模块职责
+### 2.2 为什么选择这个方案
 
-![应用分层架构图](../../models/design/application-architecture.svg)
+| 依据 | 采用方案带来的效果 | 对应项目事实 |
+| --- | --- | --- |
+| 四人并行开发 | 用业务模块划分修改范围，公共服务接口形成协作边界；保留统一启动与联调方式 | 账号与治理、论坛、私聊、会员支付分别有负责人；已有四人实施约定 |
+| 多条业务链要求一致性 | 在同一个数据库事务内更新相关记录，减少跨服务补偿的复杂度 | 私聊消息与 outbox 同次落库；支付交易、权益发放与订单状态同次提交；举报处置与审计保持一致 |
+| 课程周期内持续交付 | 一个后端构建与部署单元，便于测试、故障定位和回滚 | 仓库只有一个 backend Maven 应用，Compose 中只有一个 backend 服务 |
+| 规则与外部渠道需要演进 | 分层隔离协议、业务规则和数据／渠道访问；模块接口限制修改的传播范围 | 账号、论坛、私聊共享受控用户查询；登录与支付通过渠道适配接入 |
 
-[浏览器阅读版与可编辑图源](../../models/design/application-architecture.html)。外部渠道适配器位于同一 Spring Boot 进程内，第三方平台位于进程外。
+**一致性收益来自同一数据源、事务管理与明确的事务边界，单体本身不会自动保证一致性。** 同步跨模块写操作参加调用方事务；外部网络调用在数据库事务外执行，通知、查单和幂等规则处理外部结果。
+
+### 2.3 备选方案与代价
+
+| 方案 | 可取之处 | 本项目的选择理由与代价 |
+| --- | --- | --- |
+| 分层的模块化单体（采用） | 模块分工清楚，进程内调用简单，支持同库事务，部署单元少 | 需要共同发布后端；模块共享进程资源，故障隔离与独立扩容能力有限；通过模块 API、代码评审和集成测试维护边界 |
+| 按账号、论坛、私聊、会员拆为微服务 | 可按服务独立部署、扩容和隔离故障 | 当前没有已验证的独立扩容需求；四人还需承担服务通信、部署协调、链路排障及分布式一致性的额外工作，现阶段不采用 |
+| 不划分业务模块的传统单体 | 初始代码组织与部署简单 | 共享数据访问和业务规则容易互相渗透，不利于四人并行修改及回归；因此在保留单体部署的同时明确模块归属与服务接口 |
+
+当前按单后端实例运行，在线连接注册表保存在该进程内。若负载测试证明私聊等模块需要独立扩容，或模块形成不同发布节奏，再评估拆分；届时需同时设计连接路由、投递任务协调、数据所有权和跨服务一致性。这里说明课前选型依据，正式 ADR 按课后要求提交。
+
+### 2.4 分层职责与模块协作
 
 | 层次 | 职责与约束 |
 | --- | --- |
 | 表示层 | Vue 页面、路由、会话状态及 API client；使用统一导航与头像组件；权限字段仅控制展示 |
-| 接入层 | Spring Security 验证会话、CSRF 和账号状态；Controller 校验 DTO 并转换响应；WebSocket 处理握手和事件 |
-| 业务服务层 | 核验资源归属与角色权限，执行状态转换、幂等和事务；管理操作调用对应领域服务 |
-| 基础设施层 | MyBatis 执行 SQL，Spring Session JDBC 存取会话，渠道适配器访问外部平台 |
-| 数据层 | MySQL InnoDB 承担事务、约束和持久化；结构随 Flyway 迁移版本演进 |
+| 接入层 | Spring Security 验证会话与 CSRF，Controller 校验 DTO 并转换响应；WebSocket 处理握手和事件输出 |
+| 业务服务层 | 校验账号状态、资源归属与角色权限，执行业务状态转换、幂等和事务；管理操作调用对应模块的领域服务 |
+| 基础设施层 | MyBatis Mapper 与私聊 ChatRepository／JDBC 承担数据访问；渠道适配器封装外部协议与结果核验 |
+| 数据存储 | MySQL InnoDB 提供事务、约束和持久化；结构随 Flyway 迁移版本演进 |
+
+Spring Session JDBC 属于会话基础设施，会话读写不经过业务服务。私聊投递任务在同一后端进程内读取 outbox 并通过既有 WebSocket 连接推送；图中箭头概括主要业务调用方向，不要求会话存取或每次后台投递都经过 Controller。
 
 | 模块 | 负责人 | 主要职责 | 对其他模块提供的能力 |
 | --- | --- | --- | --- |
@@ -66,13 +82,39 @@
 | membership | 李灏文 | 套餐、订单、支付、权益和装扮 | MembershipReader、MembershipAdministration |
 | moderation | 张启政 | 举报分派、处置、管理入口和审计 | ReportScopeUpdater、AuditWriter |
 
-跨模块使用提供方 api 服务，不访问其他模块的 Mapper。同步写操作参与同一事务；网络调用在数据库事务外执行。公共用户查询不依赖会员查询，展示层组合 UserDirectory 与 MembershipReader，避免核心服务循环依赖。签名及调用者见[实施约定第 3 节](../development/implementation-contracts.md#3-公共对象及调用边界)。
+跨模块使用提供方 api 服务，不访问其他模块的 Mapper／Repository 或直接写其他模块的数据表。公共用户查询不依赖会员查询，展示层组合 UserDirectory 与 MembershipReader，避免核心服务循环依赖。签名及调用者见[实施约定第 3 节](../development/implementation-contracts.md#3-公共对象及调用边界)。
 
 三条主要处理路径：
 
-1. 论坛读写：页面 → REST → forum 服务 → 用户／板块权限核验 → MyBatis → MySQL。
-2. 私聊发送：HTTP → chat 事务 → 消息及 outbox 同次提交 → HTTP 确认；后台任务通过既有 WebSocket 推送，断线后按 sequence 补取历史。
+1. 论坛读写：页面 → REST Controller → forum 服务 → 账号／板块权限核验 → MyBatis → MySQL。
+2. 私聊发送：HTTP → chat 服务 → ChatRepository／JDBC 在同一事务保存消息与 outbox → 返回持久化确认；进程内后台任务通过既有 WebSocket 推送，断线后按 sequence 补取历史。
 3. 会员充值：服务生成订单快照 → 适配器请求支付平台 → 可信通知或查单结果 → 交易、发放、订单状态与权益期限同次提交。
+
+## 3. HLD-02：系统边界补充图
+
+![系统边界：一个后端应用](../../models/design/architecture.svg)
+
+[浏览器阅读版与可编辑图源](../../models/design/architecture.html)。此图补充浏览器、本站服务端和第三方平台的运行边界，不展开主图中的业务模块。外框表示本站服务范围，不等于一台物理主机；Web 入口合并表达服务器 HTTPS 终止与 Nginx 静态资源／反向代理。
+
+| 组件或连接 | 职责与交互 |
+| --- | --- |
+| 浏览器 → Web 入口 | Vue 页面通过 HTTPS 发起请求，以 WSS 建立实时连接；本站会话与写操作 CSRF、WebSocket 票据规则见接口文档 |
+| Web 入口 → backend | Nginx 提供前端静态资源，将 /api/ 请求及 WebSocket 升级连接转给同一 Spring Boot 应用 |
+| backend → MySQL | MyBatis、私聊 JDBC 和 Spring Session 分别访问其负责的数据；业务模块共用数据源和本地事务机制 |
+| backend → 外部平台 | 进程内渠道适配器调用 QQ／微信登录和支付宝／微信支付接口，在服务端核验身份与支付结果 |
+| 外部平台 → 本站入口 | 支付通知经入口转给后端验签与处理；登录则由浏览器完成授权与回跳，具体步骤见接口设计 |
+
+具体端口、容器和持久卷以 [Compose](../../deploy/compose.yaml)、[Nginx](../../deploy/nginx.conf)和[部署说明](../../deploy/README.md)为准：web 仅发布服务器回环端口，backend 与 db 不发布宿主机端口；HTTPS 终止在服务器配置。主图与补充图均不表示真实外部渠道已完成接入。
+
+现有工程对应关系如下，便于从图回到实际代码与约定：
+
+| 架构落点 | 仓库依据 |
+| --- | --- |
+| 浏览器页面与接口调用 | [frontend/src/modules](../../frontend/src/modules)、[API client](../../frontend/src/api/client.ts) |
+| 单个后端应用与安全入口 | [CampusForumApplication](../../backend/src/main/java/cn/edu/tongji/campusforum/CampusForumApplication.java)、[SecurityConfiguration](../../backend/src/main/java/cn/edu/tongji/campusforum/auth/SecurityConfiguration.java) |
+| 模块内分层与数据访问 | [forum 包](../../backend/src/main/java/cn/edu/tongji/campusforum/forum)、[ChatService](../../backend/src/main/java/cn/edu/tongji/campusforum/chat/ChatService.java)、[ChatRepository](../../backend/src/main/java/cn/edu/tongji/campusforum/chat/ChatRepository.java) |
+| 进程内推送与后台投递 | [ChatSocketHandler](../../backend/src/main/java/cn/edu/tongji/campusforum/chat/ChatSocketHandler.java) |
+| 目标模块服务与渠道适配约定 | [四人实施约定](../development/implementation-contracts.md)、[外部接入约定](../development/external-integrations.md) |
 
 ## 4. HLD-03：数据库设计
 
@@ -147,8 +189,8 @@ SQL 快照不由 Flyway 自动执行；新表通过对应功能 PR 的增量迁�
 | FR-15～17 | moderation、举报／证据／审计与授权 | Moderation |
 | FR-20～26 | membership、会员支付六表 | Membership |
 | NFR-01 安全与隐私 | HLD-01／02／04；HTTPS、会话、逐次授权、证据访问边界 | 会话、权限及各资源契约 |
-| NFR-02 私聊可靠性 | HLD-02／03；持久化确认、outbox、去重和历史补齐 | sendMessage、listMessages、connectChatEvents |
-| NFR-03 外部故障恢复 | HLD-02／04；适配器超时、幂等、查单补偿 | 登录回调、订单查询及平台通知 |
+| NFR-02 私聊可靠性 | HLD-01／03；持久化确认、outbox、去重和历史补齐 | sendMessage、listMessages、connectChatEvents |
+| NFR-03 外部故障恢复 | HLD-01／02／04；适配器超时、幂等、查单补偿 | 登录回调、订单查询及平台通知 |
 
 逐条 US／FR／UC 对应沿用[故事—接口覆盖](../../contracts/story-coverage.md)与分析追溯矩阵。质量指标仍以 SRS 与开发验收清单为准，本稿说明实现落点。
 
