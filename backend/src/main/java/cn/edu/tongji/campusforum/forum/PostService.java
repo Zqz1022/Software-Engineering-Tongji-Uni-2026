@@ -9,6 +9,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.dao.TransientDataAccessException;
@@ -54,11 +55,36 @@ public class PostService {
 
         var rows = posts.findPage(query, query.offset());
         var ids = rows.stream().map(PostMapper.Row::authorId).collect(Collectors.toSet());
+        var authors = publicAuthors(ids);
+        var items = rows.stream().map(row -> PostPage.PostSummary.from(row, authors.get(row.authorId()))).toList();
+        return new PostPage(items, query.page(), query.size(), total);
+    }
+
+    private Map<Long, PostPage.PublicUser> publicAuthors(Set<Long> ids) {
         var authors = users.getBatch(ids);
         var memberships = membership.getBatch(ids, clock.instant());
-        var items = rows.stream().map(row -> PostPage.PostSummary.from(row,
-                authors.get(row.authorId()), memberships.get(row.authorId()))).toList();
-        return new PostPage(items, query.page(), query.size(), total);
+        return ids.stream().collect(Collectors.toMap(id -> id,
+                id -> PostPage.PublicUser.from(authors.get(id), memberships.get(id))));
+    }
+
+    @Transactional(readOnly = true)
+    public CommentPage listComments(long actorId, long postId, PageQuery query) {
+        accounts.requireActive(actorId);
+        validatePostId(postId);
+        Long total = posts.countVisibleComments(postId);
+        if (total == null) throw notFound();
+        if (query.offset() >= total) {
+            return new CommentPage(List.of(), query.page(), query.size(), total);
+        }
+
+        var rows = posts.findComments(postId, query.size(), query.offset());
+        var authors = publicAuthors(rows.stream().map(PostMapper.CommentRow::authorId).collect(Collectors.toSet()));
+        var items = rows.stream().map(row -> {
+            boolean own = actorId == row.authorId();
+            return new CommentPage.Comment(row.id(), postId, row.body(), authors.get(row.authorId()),
+                    row.createdAt(), own, !own);
+        }).toList();
+        return new CommentPage(items, query.page(), query.size(), total);
     }
 
     public Post create(long actorId, PostInput input) {
@@ -88,20 +114,28 @@ public class PostService {
     @Transactional(readOnly = true)
     public Post get(long actorId, long postId) {
         accounts.requireActive(actorId);
-        if (postId < 1 || postId > 9007199254740991L) {
+        validatePostId(postId);
+        return detail(actorId, postId, clock.instant());
+    }
+
+    private static void validatePostId(long postId) {
+        if (postId < 1 || postId > PageQuery.MAX_SAFE_INTEGER) {
             throw new BusinessException(400, "INVALID_REQUEST", "帖子编号不正确");
         }
-        return detail(actorId, postId, clock.instant());
+    }
+
+    private static BusinessException notFound() {
+        return new BusinessException(404, "NOT_FOUND", "帖子不存在或不可见");
     }
 
     private Post detail(long actorId, long postId, Instant now) {
         var row = posts.findVisible(postId);
-        if (row == null) throw new BusinessException(404, "NOT_FOUND", "帖子不存在或不可见");
+        if (row == null) throw notFound();
         boolean own = actorId == row.authorId();
         var permissions = new Post.Permissions(own, own, row.commentsEnabled(), !own,
                 chat.canOpen(actorId, row.authorId()));
-        var summary = PostPage.PostSummary.from(row, users.get(row.authorId()),
-                membership.get(row.authorId(), now));
+        var summary = PostPage.PostSummary.from(row, PostPage.PublicUser.from(
+                users.get(row.authorId()), membership.get(row.authorId(), now)));
         return Post.from(summary, row.body(), permissions);
     }
 }

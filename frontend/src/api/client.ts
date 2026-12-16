@@ -3,6 +3,7 @@ import type { components, operations } from './schema'
 export type User = components['schemas']['User']
 export type Board = components['schemas']['Board']
 export type PostPage = components['schemas']['PostPage']
+export type CommentPage = components['schemas']['CommentPage']
 export type PostInput = components['schemas']['PostInput']
 export type Post = components['schemas']['Post']
 export type PublicUser = components['schemas']['PublicUser']
@@ -60,6 +61,8 @@ export const api = {
   boards: () => request<components['schemas']['BoardList']>('/boards'),
   createPost: (input: PostInput) => write<Post>('POST', '/posts', input),
   getPost: (id: number) => request<Post>(`/posts/${id}`),
+  listComments: (postId: number, page = 1) =>
+    request<CommentPage>(`/posts/${postId}/comments?page=${page}`),
   posts: (query: operations['listPosts']['parameters']['query'] = {}) => {
     const params = new URLSearchParams()
     for (const [name, value] of Object.entries(query)) {

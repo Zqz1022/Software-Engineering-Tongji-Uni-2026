@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { api, ApiError, type Post } from '../../api/client'
+import { api, ApiError, type CommentPage, type Post } from '../../api/client'
 import { useSessionStore } from '../auth/session'
 import PostEntryPage from './PostEntryPage.vue'
 
@@ -46,6 +46,7 @@ beforeEach(() => {
   vi.spyOn(api, 'campuses').mockResolvedValue({ items: [{ code: 'JIADING', name: '嘉定' }] })
   vi.spyOn(api, 'createPost').mockResolvedValue(saved)
   vi.spyOn(api, 'getPost').mockResolvedValue(saved)
+  vi.spyOn(api, 'listComments').mockResolvedValue({ items: [], total: 0, page: 1, size: 20 })
 })
 afterEach(() => wrapper.unmount())
 
@@ -73,6 +74,169 @@ async function fill() {
   await wrapper.get('input').setValue('　找队友 ')
   await wrapper.get('textarea').setValue(saved.body)
 }
+
+describe('US-05 查看帖子详情', () => {
+  const comment: CommentPage['items'][number] = {
+    id: 17,
+    postId: saved.id,
+    author: {
+      ...saved.author,
+      id: 1002,
+      displayName: '同学乙',
+      avatarUrl: '/avatar.png',
+      membership: {
+        active: true,
+        goldName: true,
+        expiresAt: '2099-01-01T00:00:00Z',
+        decorationCode: null,
+      },
+    },
+    body: '  <img src=x>😀\n第二行  ',
+    createdAt: saved.createdAt,
+    canDelete: false,
+    canReport: true,
+  }
+  const first = { items: [comment], page: 1, size: 1, total: 2 }
+
+  it('shows public authors, escaped text and Beijing time, keeping both page numbers independent', async () => {
+    vi.mocked(api.listComments)
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce({
+        ...first,
+        page: 2,
+        items: [{ ...comment, id: 18, author: saved.author, body: '收到' }],
+      })
+    const router = await open('/posts/42?boardId=9&page=3')
+    expect(api.listComments).toHaveBeenCalledWith(42, 1)
+    expect(wrapper.get('article .comments').text()).toContain('2 条评论')
+    expect(wrapper.get('article .comments').attributes('href')).toBe('#comments')
+    expect(wrapper.get('article button').attributes('disabled')).toBeDefined()
+    const item = wrapper.get('#comments li')
+    expect(item.get('a').attributes('href')).toBe('/users/1002')
+    expect(item.get('img').attributes('src')).toBe('/avatar.png')
+    expect(item.get('.gold').text()).toBe('同学乙')
+    expect(item.get('time').text()).toMatch(/2026.12.13.*04:05/)
+    expect(item.get('p').element.textContent).toBe(comment.body)
+    expect(item.find('p img').exists()).toBe(false)
+    expect(item.text()).not.toContain('楼主')
+    await wrapper.get('#comments nav a').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ boardId: '9', page: '3', commentPage: '2' })
+    expect(api.listComments).toHaveBeenLastCalledWith(42, 2)
+    expect(api.getPost).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('#comments li').text()).toContain('楼主')
+    expect(wrapper.get('#comments li p').text()).toBe('收到')
+    expect(wrapper.get('#comments nav a').text()).toBe('上一页')
+    expect(wrapper.get('header a').attributes('href')).toBe('/?boardId=9&page=3')
+  })
+
+  it('keeps public history when comments are closed and honors chat permissions independently', async () => {
+    const other = {
+      ...saved,
+      author: comment.author,
+      commentsEnabled: false,
+      permissions: { ...saved.permissions, canComment: false, canChatWithAuthor: true },
+    }
+    vi.mocked(api.getPost)
+      .mockResolvedValueOnce(other)
+      .mockResolvedValueOnce({
+        ...other,
+        id: 43,
+        commentsEnabled: true,
+        permissions: { ...other.permissions, canChatWithAuthor: false },
+      })
+    vi.mocked(api.listComments).mockResolvedValueOnce(first)
+    const router = await open('/posts/42')
+    expect(wrapper.get('article').text()).toContain('已关闭评论')
+    expect(wrapper.find('article .comments').exists()).toBe(false)
+    expect(wrapper.get('#comments p').element.textContent).toBe(comment.body)
+    expect(wrapper.get('article button').attributes('disabled')).toBeUndefined()
+    await router.push('/posts/43')
+    await flushPromises()
+    expect(wrapper.get('article').text()).toContain('暂不可评论')
+    expect(wrapper.get('article button').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('#comments').text()).toContain('暂无评论')
+  })
+
+  it('clears access when the session expires while opening a chat with the author', async () => {
+    vi.mocked(api.getPost).mockResolvedValueOnce({
+      ...saved,
+      author: comment.author,
+      permissions: { ...saved.permissions, canChatWithAuthor: true },
+    })
+    vi.spyOn(api, 'openConversation').mockRejectedValueOnce(
+      new ApiError(401, 'UNAUTHENTICATED', '请登录'),
+    )
+    const router = await open('/posts/42')
+    await wrapper.get('article button').trigger('click')
+    await flushPromises()
+    expect(api.openConversation).toHaveBeenCalledWith(comment.author.id)
+    expect(useSessionStore().user).toBeNull()
+    expect(router.currentRoute.value.name).toBe('login')
+  })
+
+  it('recovers from malformed and out-of-range comment pages without changing the board', async () => {
+    vi.mocked(api.listComments).mockResolvedValueOnce({ ...first, items: [], page: 999 })
+    const router = await open('/posts/42?boardId=9&commentPage=0')
+    expect(api.listComments).not.toHaveBeenCalled()
+    expect(wrapper.get('#comments [role=alert]').text()).toContain('页码无效')
+    await router.push('/posts/42?boardId=9&commentPage=999')
+    await flushPromises()
+    expect(wrapper.get('#comments').text()).toContain('这一页暂无评论')
+    await wrapper.get('#comments a').trigger('click')
+    await flushPromises()
+    expect(api.listComments).toHaveBeenLastCalledWith(42, 1)
+    expect(router.currentRoute.value.fullPath).toBe('/posts/42?boardId=9')
+  })
+
+  it('retries just the comments and discards a late page after a post change', async () => {
+    let finish!: (page: CommentPage) => void
+    vi.mocked(api.listComments)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+      )
+    const router = await open('/posts/42?commentPage=2')
+    expect(wrapper.get('article h2').text()).toBe(saved.title)
+    await wrapper.get('#comments [role=alert] button').trigger('click')
+    await flushPromises()
+    expect(api.listComments).toHaveBeenLastCalledWith(42, 2)
+    expect(api.getPost).toHaveBeenCalledTimes(1)
+    vi.mocked(api.getPost).mockResolvedValueOnce({ ...saved, id: 43 })
+    await router.push('/posts/43')
+    await flushPromises()
+    finish(first)
+    await flushPromises()
+    expect(api.listComments).toHaveBeenLastCalledWith(43, 1)
+    expect(wrapper.get('#comments').text()).toContain('暂无评论')
+    expect(wrapper.find('#comments li').exists()).toBe(false)
+  })
+
+  it.each([
+    [401, 'UNAUTHENTICATED'],
+    [403, 'ACCOUNT_RESTRICTED'],
+    [404, 'NOT_FOUND'],
+  ] as const)('removes the post and comments when access changes (%s)', async (status, code) => {
+    vi.mocked(api.listComments)
+      .mockResolvedValueOnce(first)
+      .mockRejectedValueOnce(new ApiError(status, code, '账号受限'))
+    const router = await open('/posts/42')
+    await wrapper.get('#comments nav a').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('article').exists()).toBe(false)
+    expect(wrapper.find('#comments').exists()).toBe(false)
+    if (status === 404) {
+      expect(wrapper.get('[role=alert]').text()).toContain('不可见')
+      expect(useSessionStore().user?.id).toBe(1001)
+    } else {
+      expect(useSessionStore().user).toBeNull()
+      if (status === 401) expect(router.currentRoute.value.name).toBe('login')
+      else expect(wrapper.get('[role=alert]').text()).toContain('账号受限')
+    }
+  })
+})
 
 describe('US-04 发布帖子', () => {
   it('prefills the board, submits only once and renders the persisted body as plain text', async () => {

@@ -33,6 +33,17 @@ describe('API client', () => {
     })
   })
 
+  it('reads comments with the session and keeps the page size default on the server', async () => {
+    const fetch = vi.fn().mockImplementation(() => Promise.resolve(Response.json({})))
+    vi.stubGlobal('fetch', fetch)
+    await api.listComments(42)
+    await api.listComments(42, 3)
+    expect(fetch.mock.calls).toEqual([
+      ['/api/v1/posts/42/comments?page=1', { credentials: 'same-origin' }],
+      ['/api/v1/posts/42/comments?page=3', { credentials: 'same-origin' }],
+    ])
+  })
+
   it('uploads multipart with CSRF and lets the browser set the boundary', async () => {
     const fetch = vi
       .fn()

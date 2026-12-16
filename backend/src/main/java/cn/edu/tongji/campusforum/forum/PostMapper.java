@@ -28,12 +28,13 @@ interface PostMapper {
     @Select("<script>SELECT COUNT(*) " + VISIBLE_POSTS + "</script>")
     long count(@Param("q") PostQuery query);
 
+    String COMMENT_COUNT = """
+            (SELECT COUNT(*) FROM forum_comment c
+             WHERE c.post_id = p.id AND c.visibility = 'VISIBLE') AS comment_count
+            """;
     String SELECT_POST = """
             SELECT p.id, p.title, LEFT(p.body, 200) AS excerpt, p.board_id, p.campus, p.author_id,
-                   (SELECT COUNT(*) FROM forum_comment c
-                    WHERE c.post_id = p.id AND c.visibility = 'VISIBLE') AS comment_count,
-                   p.created_at, p.updated_at, p.comments_enabled,
-            """;
+            """ + COMMENT_COUNT + ", p.created_at, p.updated_at, p.comments_enabled, ";
 
     @Select("<script>" + SELECT_POST + " NULL AS body " + VISIBLE_POSTS + """
             ORDER BY p.created_at DESC, p.id DESC
@@ -44,6 +45,21 @@ interface PostMapper {
 
     @Select(SELECT_POST + " p.body " + VISIBLE + " AND p.id = #{id}")
     Row findVisible(long id);
+
+    // No parent row means inaccessible. A visible post without comments returns zero.
+    @Select("SELECT " + COMMENT_COUNT + VISIBLE + " AND p.id = #{id}")
+    Long countVisibleComments(long id);
+
+    @Select("""
+            SELECT id, author_id, body, created_at FROM forum_comment
+            WHERE post_id = #{postId} AND visibility = 'VISIBLE'
+            ORDER BY created_at ASC, id ASC
+            LIMIT #{size} OFFSET #{offset}
+            """)
+    List<CommentRow> findComments(@Param("postId") long postId, @Param("size") int size,
+            @Param("offset") long offset);
+
+    record CommentRow(long id, long authorId, String body, Instant createdAt) {}
 
     record Row(long id, String title, String excerpt, long boardId, Campus campus, long authorId,
             long commentCount, Instant createdAt, Instant updatedAt, boolean commentsEnabled, String body) {}
