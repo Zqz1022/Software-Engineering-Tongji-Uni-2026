@@ -122,9 +122,7 @@ Spring Session JDBC 属于会话基础设施，会话读写不经过业务服务
 
 数据库 ER 使用实体框、关键属性和双端基数：# 标识主键，→ 标识外键属性，1／0..1／0..*／1..*／2 分别表示恰一、零或一、零至多、至少一、恰二。同名实体在不同位置展示时仍代表同一张表。实线关系具有 SQL 外键支撑，虚线表示由应用维护、没有 SQL 外键的联系；图下说明数量和条件约束的保证方式。
 
-![论坛实体关系图](../../models/design/er-forum.svg)
-
-七张业务图采用 Blueprint 样式，每图至多七个实体框，展示用户、论坛、私聊、会员和治理关系。浏览器会话、认证、投递和事务锁等技术辅助数据见第 4.4 节附录。
+浏览器会话、认证、投递和事务锁等技术辅助数据见第 4.4 节附录。
 
 | 业务图 | 关键关系与条件 | 图源／阅读版 | 文档预览 |
 | --- | --- | --- | --- |
@@ -136,7 +134,33 @@ Spring Session JDBC 属于会话基础设施，会话读写不经过业务服务
 | 举报与审计 | 举报四种用户角色、板块、至少一份证据、操作审计 | [HTML](../../models/design/er-governance.html) | [SVG](../../models/design/er-governance.svg) |
 | 举报对象 | 帖子、评论、私聊消息三选一；应用核验多态对象引用 | [HTML](../../models/design/er-report-targets.html) | [SVG](../../models/design/er-report-targets.svg) |
 
-基数表达业务有效状态，不局限于外键单独允许的范围。例如会话—已读位置在图中为 1:2，举报—证据为 1:1..*；SQL 外键确保子记录归属，业务事务确保数量。举报对象图的三条分支为互斥且完备的选择：每份举报恰好关联一类中的一个对象，不能解释为三项互相独立的可选引用。
+#### 4.1.1 账号与授权
+
+![SVG](../../models/design/er-account.svg)
+
+#### 4.1.2 论坛
+
+![SVG](../../models/design/er-forum.svg)
+
+#### 4.1.3 私聊核心
+
+![SVG](../../models/design/er-chat.svg)
+
+#### 4.1.4 有向拉黑
+
+![SVG](../../models/design/er-chat-block.svg)
+
+#### 4.1.5 会员与支付
+
+![SVG](../../models/design/er-membership.svg)
+
+#### 4.1.6 举报与审计
+
+![SVG](../../models/design/er-governance.svg)
+
+#### 4.1.7 举报对象
+
+![SVG](../../models/design/er-report-targets.svg)
 
 ### 4.2 数据库结构与迁移对应
 
