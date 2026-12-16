@@ -1,6 +1,6 @@
 # 业务数据与一致性设计
 
-版本 1.2，2026-12-15。对应 [SRS 1.0](../requirements/software-requirements-specification.md)、[US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md)与 [OpenAPI](../../contracts/openapi.yaml)，由[概要设计草稿 HLD-0.2](../design/outline-design-specification.md)引用。本文定义目标关系数据库设计，逐字段类型、键、索引及 CHECK 见[SQL 设计快照](../../models/design/database-schema.sql)；V1/V2 已提供 Spring Session、app_user、forum_board。US-02 的 V3 新增 avatar_url、campus、updated_at 及会员展示读取用的 membership_entitlement、membership_decoration；V4 新增 user_avatar 保存规范化头像；V5 新增六张私聊表，具体清单见第 9.3 节；其余字段和表按对应功能逐步实施。迁移与 QQ 分支的协调见 [US-02 实现说明](us02-profile.md)。
+版本 1.3，2026-12-16。对应 [SRS 1.0](../requirements/software-requirements-specification.md)、[US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md)与 [OpenAPI](../../contracts/openapi.yaml)，由[概要设计草稿 HLD-0.3](../design/outline-design-specification.md)引用。本文定义目标关系数据库设计，逐字段类型、键、索引及 CHECK 见[SQL 设计快照](../../models/design/database-schema.sql)；V1/V2 已提供 Spring Session、app_user、forum_board。US-02 的 V3 新增 avatar_url、campus、updated_at 及会员展示读取用的 membership_entitlement、membership_decoration；V4 新增 user_avatar 保存规范化头像；V5 新增六张私聊表，V6 新增帖子及评论表，具体清单见第 9.3 节；其余字段和表按对应功能逐步实施。迁移与 QQ 分支的协调见 [US-02 实现说明](us02-profile.md)。
 
 ## 1. 类型与迁移规则
 
@@ -110,9 +110,9 @@ dev/test 的普通身份沿用 1001—1004，不把开发身份当组员账号�
 
 ## 9. ER 视图与范式说明
 
-[Chen 业务 ER 总览](../../models/design/er-overview.svg)以实体、属性、联系及基数说明核心业务关系；五张[关系表 ER 图](../../models/design/README.md)分别展开账号论坛、私聊、会员支付、治理及认证会话基础，完整覆盖 24 张业务／辅助表与 2 张 Spring Session 表、36 条外键。每列标明 SQL 类型、非空或可空、主外键及唯一键组；图源由 SQL 设计快照生成。蓝色表已有迁移，黄色表属于本次设计，灰色表仅为跨图主键引用。
+七张[实体关系图](../../models/design/README.md)分别展示账号授权、论坛、私聊核心、私聊投递、会员支付、治理和认证会话基础，覆盖 24 张业务／辅助表与 2 张 Spring Session 表、36 条外键。图使用 Blueprint 样式：实体框列出主键、外键及关键属性，连线两端标明 1、0..1 或 0..*；完整字段、类型、索引及约束见 SQL 设计快照。
 
-表图仅画 SQL 外键，不混入代码调用关系。oauth_context.session_hash、chat_socket_ticket.session_hash 与 Session 的绑定是应用校验；administration_guard 用于事务互斥，也不与用户表建立伪外键。moderation_report 和 audit_event 的 target_type＋target_id 为多态对象引用，由所属业务服务验证。
+图中 V1 至 V6 标明创建该表的迁移，DESIGN 表示目标新增表／字段；中心实体用蓝色强调，与实现状态无关。相同表名是同一实体的重复引用，不代表多张表。关系线只表达真实 SQL 外键：oauth_context.session_hash、chat_socket_ticket.session_hash 是应用校验摘要，administration_guard 是独立互斥记录；moderation_report 和 audit_event 的多态目标由所属业务服务核验。
 
 ### 9.1 规范化基础
 
@@ -137,8 +137,8 @@ dev/test 的普通身份沿用 1001—1004，不把开发身份当组员账号�
 
 ### 9.3 实际迁移与目标关系
 
-当前 V1～V5 共创建 13 张表：V1～V4 创建 SPRING_SESSION、SPRING_SESSION_ATTRIBUTES、app_user、forum_board、membership_decoration、membership_entitlement、user_avatar；[V5 私聊迁移](../../backend/src/main/resources/db/migration/V5__reliable_chat.sql)新增 chat_conversation、chat_message、chat_read_position、chat_block、chat_socket_ticket、chat_outbox。ER 图中其余表及 app_user.administrator 等目标字段由对应功能新增迁移，不能据图宣称已经建表。
+当前 V1～V6 共创建 15 张表：V1～V4 创建 SPRING_SESSION、SPRING_SESSION_ATTRIBUTES、app_user、forum_board、membership_decoration、membership_entitlement、user_avatar；[V5 私聊迁移](../../backend/src/main/resources/db/migration/V5__reliable_chat.sql)新增 chat_conversation、chat_message、chat_read_position、chat_block、chat_socket_ticket、chat_outbox；[V6 论坛迁移](../../backend/src/main/resources/db/migration/V6__forum_posts.sql)新增 forum_post、forum_comment，帖子 body 为 MEDIUMTEXT，评论 body 为 TEXT。ER 图中其余 11 张表及 app_user.administrator 等目标字段由对应功能新增迁移，不能据图宣称已经建表。
 
 普通渠道账号在业务上恰有一个 external_identity；开发 fixture 无此映射，因此物理关系允许 0..1。管理员授权在分析层是独立职责，在目标表中由 app_user.administrator 表达；会话成员在分析层独立建模，持久层由会话两端与 chat_read_position 共同表达。分析对象到存储结构的转换不改变原用例权限。
 
-本设计由 OpenAI Codex 辅助整理。版本 1.2 将 ER 图与可执行的完整 SQL 设计快照对应，补全此前省略的字段类型；已有字段保留 V1～V5 的类型、精度与约束，新增表的 VARCHAR 长度及 CHECK 为本次物理设计取值。快照位于 models/design，不参与 Flyway 启动；上线结构仍通过功能 PR 的增量迁移交付。
+本设计由 OpenAI Codex 辅助整理。版本 1.3 使用 diagram-design 的 ER / data model 模式及 Blueprint 样式，HTML 为可编辑图源，SVG 用于文档预览。SQL 快照同步至 V1～V6，并保留 11 张设计表；已有字段保持迁移中的类型、精度与约束。快照位于 models/design，不参与 Flyway 启动。可运行 python3 models/design/verify-diagrams.py 检查 ER 与 SQL 的对应关系。

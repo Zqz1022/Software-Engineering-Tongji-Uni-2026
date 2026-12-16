@@ -1,6 +1,6 @@
 # 第 6 课课前：接口设计说明
 
-版本 0.2，2026-12-15；配套[概要设计草稿](outline-design-specification.md)。HTTP 接口的完整参数、必填字段、请求／响应 Schema、错误与权限以 [OpenAPI 3.0.3](../../contracts/openapi.yaml) 为维护入口。本文按该 YAML 汇编路径目录，便于课堂查看内外接口。
+版本 0.3，2026-12-16；配套[概要设计草稿](outline-design-specification.md)。HTTP 接口的完整参数、必填字段、请求／响应 Schema、错误与权限以 [OpenAPI 3.0.3](../../contracts/openapi.yaml) 为维护入口。本文按该 YAML 汇编路径目录，便于课堂查看内外接口。
 
 ## 1. 接口边界与公共协议
 
@@ -15,7 +15,7 @@
 
 ## 2. HTTP 与握手接口目录
 
-路径均相对于 /api/v1。当前 YAML 共 **67 个操作**（含 1 个 WebSocket 握手），其中 23 个标为 implemented、44 个为 planned。该标记仅说明接口实现状态；用户故事验收另按[故事—接口覆盖](../../contracts/story-coverage.md)及验收清单核对。
+路径均相对于 /api/v1。当前 YAML 共 **67 个操作**（含 1 个 WebSocket 握手），其中 24 个标为 implemented、43 个为 planned。该标记仅说明接口实现状态；用户故事验收另按[故事—接口覆盖](../../contracts/story-coverage.md)及验收清单核对。
 
 ### 认证与会话
 

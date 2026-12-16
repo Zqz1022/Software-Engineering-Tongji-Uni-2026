@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>系统总体架构</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" integrity="sha384-en/ztfPSRkGfME4KIm05joYXynqzUgbsG5nMrj/xEFAHXkeZfO3yMK8QQ+mP7p1/" crossorigin="anonymous"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace;
+      background: #020617;
+      min-height: 100vh;
+      padding: 2rem;
+      color: white;
+    }
+
+    .container {
+      max-width: 1440px;
+      margin: 0 auto;
+    }
+
+    .header {
+      margin-bottom: 2rem;
+    }
+
+    .header-row {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 0.5rem;
+    }
+
+    .pulse-dot {
+      width: 12px;
+      height: 12px;
+      background: #22d3ee;
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+
+    .subtitle {
+      color: #94a3b8;
+      font-size: 0.875rem;
+      margin-left: 1.75rem;
+    }
+
+    .diagram-container {
+      background: rgba(15, 23, 42, 0.5);
+      border-radius: 1rem;
+      border: 1px solid #1e293b;
+      padding: 1.5rem;
+      overflow-x: auto;
+    }
+
+    svg {
+      width: 100%;
+      min-width: 1280px;
+      display: block;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1rem;
+      margin-top: 2rem;
+    }
+
+    .card {
+      background: rgba(15, 23, 42, 0.5);
+      border-radius: 0.75rem;
+      border: 1px solid #1e293b;
+      padding: 1.25rem;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .card-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .card-dot.cyan { background: #22d3ee; }
+    .card-dot.emerald { background: #34d399; }
+    .card-dot.violet { background: #a78bfa; }
+    .card-dot.amber { background: #fbbf24; }
+    .card-dot.rose { background: #fb7185; }
+
+    .card h3 {
+      font-size: 0.875rem;
+      font-weight: 600;
+    }
+
+    .card ul {
+      list-style: none;
+      color: #94a3b8;
+      font-size: 0.75rem;
+    }
+
+    .card li {
+      margin-bottom: 0.375rem;
+    }
+
+    .footer {
+      text-align: center;
+      margin-top: 1.5rem;
+      color: #475569;
+      font-size: 0.75rem;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 0.5rem;
+      margin-left: auto;
+      flex-shrink: 0;
+      align-items: center;
+    }
+    .toolbar-toggle {
+      background: transparent;
+      border: none;
+      color: #475569;
+      cursor: pointer;
+      font-size: 1.25rem;
+      line-height: 1;
+      padding: 0.25rem 0.5rem;
+      border-radius: 0.375rem;
+      transition: color 0.2s, background 0.2s;
+    }
+    .toolbar-toggle:hover { color: #94a3b8; background: rgba(30, 41, 59, 0.5); }
+    .toolbar-actions {
+      display: none;
+      gap: 0.5rem;
+    }
+    .toolbar.expanded .toolbar-actions { display: flex; }
+    .toolbar-actions button {
+      background: rgba(30, 41, 59, 0.8);
+      border: 1px solid #334155;
+      color: #94a3b8;
+      padding: 0.375rem 0.75rem;
+      border-radius: 0.375rem;
+      font-family: inherit;
+      font-size: 0.75rem;
+      cursor: pointer;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+    .toolbar-actions button:hover {
+      background: rgba(51, 65, 85, 0.8);
+      color: white;
+      border-color: #475569;
+    }
+
+    @media (prefers-reduced-motion: reduce) { .pulse-dot { animation: none; } }
+    @media print {
+      svg { min-width: 0; }
+      .diagram-container { overflow-x: visible; }
+      body { background: #020617; padding: 1rem; }
+      .toolbar { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container" id="report-container">
+    <!-- Header -->
+    <div class="header">
+      <div class="header-row">
+        <div class="pulse-dot"></div>
+        <h1>系统总体架构</h1>
+        <div class="toolbar">
+          <div class="toolbar-actions">
+            <button onclick="copyAsImage(this)">📋 Copy</button>
+            <button onclick="downloadPNG(this)">🖼️ PNG</button>
+            <button onclick="downloadPDF(this)">📄 PDF</button>
+          </div>
+          <button class="toolbar-toggle" onclick="this.parentElement.classList.toggle('expanded')" title="Export options" aria-label="Export options">⋯</button>
+        </div>
+      </div>
+      <p class="subtitle">B/S · 前后端分离 · 模块化单体；展示运行节点、通信协议和外部依赖。</p>
+    </div>
+
+    <!-- Main Diagram -->
+    <div class="diagram-container">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 856" role="img" aria-labelledby="architecture-title architecture-desc">
+<title id="architecture-title">系统总体架构</title>
+<desc id="architecture-desc">B/S · 前后端分离 · 模块化单体；展示运行节点、通信协议和外部依赖。</desc>
+<defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/></pattern>
+<marker id="arrow-normal" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#94a3b8"/></marker>
+<marker id="arrow-auth" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#fb7185"/></marker></defs>
+<rect x="0" y="0" width="1280" height="856" rx="0" fill="#020617" stroke="none" />
+<rect width="1280" height="856" fill="url(#grid)"/>
+<rect x="300" y="128" width="640" height="616" rx="12" fill="none" stroke="#fbbf24" stroke-width="1" stroke-dasharray="8,4"/><text x="316" y="152" fill="#fbbf24" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">应用服务器 / 单机 Compose 部署</text>
+<rect x="324" y="284" width="592" height="400" rx="12" fill="none" stroke="#fbbf24" stroke-width="1" stroke-dasharray="8,4"/><text x="340" y="308" fill="#fbbf24" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">内部服务 / backend 与 db 不发布宿主机端口</text>
+<path d="M 240 216 L 340 216" fill="none" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow-normal)"/><rect x="264.0" y="173" width="52" height="18" rx="2" fill="#020617" stroke="none" /><text x="290" y="186" fill="#f8fafc" font-size="11" font-weight="400" text-anchor="middle" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">HTTPS</text><rect x="254.0" y="193" width="72" height="18" rx="2" fill="#020617" stroke="none" /><text x="290" y="206" fill="#f8fafc" font-size="11" font-weight="400" text-anchor="middle" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">WSS :443</text>
+<path d="M 548 216 L 660 216" fill="none" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow-normal)"/><rect x="578.0" y="175" width="52" height="18" rx="2" fill="#020617" stroke="none" /><text x="604" y="188" fill="#f8fafc" font-size="11" font-weight="400" text-anchor="middle" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">HTTP</text><rect x="547.0" y="195" width="114" height="18" rx="2" fill="#020617" stroke="none" /><text x="604" y="208" fill="#f8fafc" font-size="11" font-weight="400" text-anchor="middle" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">127.0.0.1:8088</text>
+<path d="M 780 244 L 780 360" fill="none" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow-normal)"/><rect x="737.0" y="289" width="86" height="18" rx="2" fill="#020617" stroke="none" /><text x="780" y="302" fill="#f8fafc" font-size="11" font-weight="400" text-anchor="middle" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">/api/v1/**</text><rect x="719.5" y="309" width="121" height="18" rx="2" fill="#020617" stroke="none" /><text x="780" y="322" fill="#f8fafc" font-size="11" font-weight="400" text-anchor="middle" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">HTTP / WS :8080</text>
+<path d="M 460 512 L 460 584" fill="none" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow-normal)"/><rect x="493.0" y="537" width="86" height="18" rx="2" fill="#020617" stroke="none" /><text x="536" y="550" fill="#f8fafc" font-size="11" font-weight="400" text-anchor="middle" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">JDBC :3306</text>
+<path d="M 580 626 L 660 626" fill="none" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow-normal)"/><rect x="591.0" y="599" width="58" height="18" rx="2" fill="#020617" stroke="none" /><text x="620" y="612" fill="#f8fafc" font-size="11" font-weight="400" text-anchor="middle" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">VOLUME</text>
+<path d="M 900 400 L 964 400 Q 972 400 972 392 L 972 336 Q 972 328 980 328 L 1012 328" fill="none" stroke="#fb7185" stroke-width="1.5" marker-end="url(#arrow-auth)" stroke-dasharray="5,4"/>
+<path d="M 900 472 L 1012 472" fill="none" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow-normal)"/><rect x="930.0" y="442" width="52" height="18" rx="2" fill="#020617" stroke="none" /><text x="956" y="455" fill="#f8fafc" font-size="11" font-weight="400" text-anchor="middle" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">HTTPS</text>
+<path d="M 140 172 L 140 80 Q 140 72 148 72 L 1116 72 Q 1124 72 1124 80 L 1124 284" fill="none" stroke="#fb7185" stroke-width="1.5" marker-end="url(#arrow-auth)" stroke-dasharray="5,4"/><rect x="523.0" y="45" width="170" height="18" rx="2" fill="#020617" stroke="none" /><text x="608" y="58" fill="#f8fafc" font-size="11" font-weight="400" text-anchor="middle" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">Browser OAuth redirect</text>
+<path d="M 1124 556 L 1124 708 Q 1124 716 1116 716 L 324 716 Q 316 716 316 708 L 316 272 Q 316 264 324 264 L 436 264 Q 444 264 444 256 L 444 244" fill="none" stroke="#fb7185" stroke-width="1.5" marker-end="url(#arrow-auth)" stroke-dasharray="5,4"/><rect x="591.5" y="691" width="289" height="18" rx="2" fill="#020617" stroke="none" /><text x="736" y="704" fill="#f8fafc" font-size="11" font-weight="400" text-anchor="middle" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">HTTPS /api/v1/payments/{channel}/notify</text>
+<rect x="40" y="172" width="200" height="100" rx="6" fill="#0f172a" stroke="none" />
+<rect x="40" y="172" width="200" height="100" rx="6" fill="rgba(8,51,68,0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+<text x="56" y="198" fill="#f8fafc" font-size="14" font-weight="600" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">浏览器 / Vue 3</text>
+<text x="56" y="220" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">广场 · 聊天 · VIP · 账号</text>
+<text x="56" y="240" fill="#cbd5e1" font-size="10" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">Router / Pinia / API</text>
+<rect x="340" y="172" width="208" height="72" rx="6" fill="#0f172a" stroke="none" />
+<rect x="340" y="172" width="208" height="72" rx="6" fill="rgba(136,19,55,0.4)" stroke="#fb7185" stroke-width="1.5"/>
+<text x="356" y="198" fill="#f8fafc" font-size="14" font-weight="600" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">HTTPS 入口</text>
+<text x="356" y="220" fill="#cbd5e1" font-size="10" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">TLS termination :443</text>
+<rect x="660" y="172" width="240" height="72" rx="6" fill="#0f172a" stroke="none" />
+<rect x="660" y="172" width="240" height="72" rx="6" fill="rgba(8,51,68,0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+<text x="676" y="198" fill="#f8fafc" font-size="14" font-weight="600" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">Nginx / web</text>
+<text x="676" y="220" fill="#cbd5e1" font-size="10" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">SPA assets + reverse proxy</text>
+<rect x="340" y="360" width="560" height="152" rx="6" fill="#0f172a" stroke="none" />
+<rect x="340" y="360" width="560" height="152" rx="6" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.5"/>
+<text x="356" y="386" fill="#f8fafc" font-size="14" font-weight="600" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">Spring Boot / backend :8080</text>
+<text x="356" y="408" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">模块化单体 / Java 21</text>
+<text x="356" y="428" fill="#cbd5e1" font-size="10" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">auth · user · forum · chat · membership · moderation</text>
+<text x="356" y="448" fill="#cbd5e1" font-size="10" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">REST / WebSocket · Session / CSRF · MyBatis</text>
+<text x="356" y="468" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">后台任务：消息 outbox；支付查单补偿（设计）</text>
+<rect x="340" y="584" width="240" height="84" rx="6" fill="#0f172a" stroke="none" />
+<rect x="340" y="584" width="240" height="84" rx="6" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+<text x="356" y="610" fill="#f8fafc" font-size="14" font-weight="600" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">MySQL 8.4 / db</text>
+<text x="356" y="632" fill="#cbd5e1" font-size="10" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">campus_forum :3306</text>
+<text x="356" y="652" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">业务数据 / Session / outbox</text>
+<rect x="660" y="584" width="240" height="84" rx="6" fill="#0f172a" stroke="none" />
+<rect x="660" y="584" width="240" height="84" rx="6" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+<text x="676" y="610" fill="#f8fafc" font-size="14" font-weight="600" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">mysql-data</text>
+<text x="676" y="632" fill="#cbd5e1" font-size="10" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">/var/lib/mysql</text>
+<text x="676" y="652" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">容器持久卷</text>
+<rect x="1012" y="284" width="228" height="100" rx="6" fill="#0f172a" stroke="none" />
+<rect x="1012" y="284" width="228" height="100" rx="6" fill="rgba(30,41,59,0.5)" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="1028" y="310" fill="#f8fafc" font-size="14" font-weight="600" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">QQ / 微信登录</text>
+<text x="1028" y="332" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">身份平台（系统外）</text>
+<text x="1028" y="352" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">HTTPS · 授权码兑换</text>
+<text x="1028" y="372" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">本站账号映射</text>
+<rect x="1012" y="456" width="228" height="100" rx="6" fill="#0f172a" stroke="none" />
+<rect x="1012" y="456" width="228" height="100" rx="6" fill="rgba(30,41,59,0.5)" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="1028" y="482" fill="#f8fafc" font-size="14" font-weight="600" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">支付宝 / 微信支付</text>
+<text x="1028" y="504" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">支付平台（系统外）</text>
+<text x="1028" y="524" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">HTTPS · 下单 / 查单</text>
+<text x="1028" y="544" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">通知验签后发放权益</text>
+<rect x="40" y="780" width="16" height="12" rx="2" fill="rgba(8,51,68,0.4)" stroke="#22d3ee" /><text x="66" y="792" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">浏览器与页面</text>
+<rect x="248" y="780" width="16" height="12" rx="2" fill="rgba(6,78,59,0.4)" stroke="#34d399" /><text x="274" y="792" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">后端组件</text>
+<rect x="424" y="780" width="16" height="12" rx="2" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" /><text x="450" y="792" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">数据库与存储</text>
+<rect x="640" y="780" width="16" height="12" rx="2" fill="rgba(136,19,55,0.4)" stroke="#fb7185" /><text x="666" y="792" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">安全入口</text>
+<rect x="816" y="780" width="16" height="12" rx="2" fill="rgba(30,41,59,0.5)" stroke="#94a3b8" /><text x="842" y="792" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">外部平台</text>
+<text x="40" y="822" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="start" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace">箭头：调用／连接发起方向；响应与推送沿已有连接返回。玫红虚线：授权与可信回调。</text>
+</svg>
+    </div>
+
+    <div class="cards">
+<div class="card"><div class="card-header"><div class="card-dot cyan"></div><h3>请求入口</h3></div><ul><li>• 浏览器由同一站点获取页面、API 和私聊事件。</li><li>• TLS 入口转发到宿主机回环 8088；Nginx 代理 backend:8080。</li><li>• web、backend、db 对应 deploy/compose.yaml。</li></ul></div>
+<div class="card"><div class="card-header"><div class="card-dot violet"></div><h3>数据与安全</h3></div><ul><li>• backend 与 db 不发布宿主机端口。</li><li>• 业务数据、头像、会话与 outbox 存于 MySQL 持久卷。</li><li>• 站内会话配合 CSRF；外部身份和支付结果由服务端核验。</li></ul></div>
+<div class="card"><div class="card-header"><div class="card-dot rose"></div><h3>外部集成与设计范围</h3></div><ul><li>• 授权在浏览器中跳转，凭据兑换在服务端完成。</li><li>• 收银台交互由浏览器／支付客户端完成；图中标出服务端集成。</li><li>• 本图表达完整目标方案；渠道开通和支付补偿随对应功能交付。</li></ul></div>
+</div>
+    <!-- Footer -->
+    <p class="footer">
+      同济校园论坛 · 概要设计草稿 HLD-0.3 · 2026-12-16 · architecture-diagram
+    </p>
+  </div>
+
+  <script>
+    async function copyAsImage(btn) {
+      const orig = btn.textContent;
+      try {
+        const el = document.getElementById('report-container');
+        const r = el.getBoundingClientRect();
+        const pad = 32;
+        const canvas = await html2canvas(document.body, { backgroundColor: '#020617', scale: 2, useCORS: true, ignoreElements: (e) => e.classList && e.classList.contains('toolbar'), x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2 });
+        const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        btn.textContent = '✓ Copied!';
+      } catch (e) {
+        btn.textContent = '✗ Failed';
+      }
+      setTimeout(() => btn.textContent = orig, 2000);
+    }
+
+    async function downloadPNG(btn) {
+      const orig = btn.textContent;
+      btn.textContent = '⏳ ...';
+      try {
+        const el = document.getElementById('report-container');
+        const r = el.getBoundingClientRect();
+        const pad = 32;
+        const canvas = await html2canvas(document.body, { backgroundColor: '#020617', scale: 2, useCORS: true, ignoreElements: (e) => e.classList && e.classList.contains('toolbar'), x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2 });
+        const link = document.createElement('a');
+        link.download = 'architecture.png';
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        btn.textContent = '✓ Done!';
+      } catch (e) {
+        btn.textContent = '✗ Failed';
+      }
+      setTimeout(() => btn.textContent = orig, 2000);
+    }
+
+    async function downloadPDF(btn) {
+      const orig = btn.textContent;
+      btn.textContent = '⏳ ...';
+      try {
+        const el = document.getElementById('report-container');
+        const r = el.getBoundingClientRect();
+        const pad = 32;
+        const canvas = await html2canvas(document.body, { backgroundColor: '#020617', scale: 2, useCORS: true, ignoreElements: (e) => e.classList && e.classList.contains('toolbar'), x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2 });
+        const imgData = canvas.toDataURL('image/png');
+        const { jsPDF } = window.jspdf;
+        const orientation = canvas.width > canvas.height ? 'landscape' : 'portrait';
+        const pdf = new jsPDF({ orientation, unit: 'px', format: [canvas.width, canvas.height], hotfixes: ['px_scaling'] });
+        pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height);
+        pdf.save('architecture.pdf');
+        btn.textContent = '✓ Done!';
+      } catch (e) {
+        btn.textContent = '✗ Failed';
+      }
+      setTimeout(() => btn.textContent = orig, 2000);
+    }
+  </script>
+</body>
+</html>

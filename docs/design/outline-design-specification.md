@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | HLD-0.2，2026-12-15 |
+| 文档版本 | HLD-0.3，2026-12-16 |
 | 课程阶段 | 第 6 次课课前：概要设计草稿 |
 | 项目组 | 张启政、刘笑云、周禹佟、李灏文 |
 | 需求依据 | [SRS 1.0](../requirements/software-requirements-specification.md)与 [US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md) |
@@ -15,7 +15,7 @@
 | 提交项 | 本次材料 |
 | --- | --- |
 | 架构图 | 第 2 节系统总体架构、第 3 节应用分层架构；包含可编辑图源 |
-| 数据库 ER | 第 4 节 Chen 实体联系总览、五张关系表 ER、完整 SQL 设计快照与范式说明 |
+| 数据库 ER | 第 4 节七张实体关系图、完整 SQL 设计快照与范式说明 |
 | 接口文档 | [接口设计说明](interface-design.md)、[OpenAPI](../../contracts/openapi.yaml)、私聊事件及内外服务约定 |
 
 同页“四、课后任务与提交物”列出的签字版概要设计规约、API 契约定稿和 ADR 在课堂讨论后提交。本稿不设置评审结论或签字页。第 7 课的详细设计、部署图和迭代计划按后续阶段提交。
@@ -23,6 +23,8 @@
 ## 2. HLD-01：系统总体架构
 
 ![系统总体架构图](../../models/design/architecture.svg)
+
+[浏览器阅读版与可编辑图源](../../models/design/architecture.html)。
 
 系统采用 **B/S、前后端分离、后端模块化单体**。Vue 页面运行于浏览器；Nginx 提供构建后的静态资源并代理 API 和 WebSocket；所有后端业务模块运行于同一个 Spring Boot 进程；MySQL 保存业务数据、头像、会话与消息 outbox。QQ／微信登录和支付宝／微信支付位于系统边界外。
 
@@ -45,6 +47,8 @@
 ## 3. HLD-02：应用分层与模块职责
 
 ![应用分层架构图](../../models/design/application-architecture.svg)
+
+[浏览器阅读版与可编辑图源](../../models/design/application-architecture.html)。外部渠道适配器位于同一 Spring Boot 进程内，第三方平台位于进程外。
 
 | 层次 | 职责与约束 |
 | --- | --- |
@@ -72,29 +76,33 @@
 
 ## 4. HLD-03：数据库设计
 
-### 4.1 业务实体与联系
+### 4.1 实体、属性与关系
 
-![核心业务 ER 总览](../../models/design/er-overview.svg)
+数据库 ER 采用 **实体框＋关键属性＋双端基数**：框的上部为实体名和表名，下部列出主键、外键及关键业务属性。`#` 标识主键，`→` 标识外键属性；关系线没有方向箭头，两端的 `1`、`0..1`、`0..*` 分别表示恰好一个、零或一个、零至多个。例如板块一侧为 `1`、帖子一侧为 `0..*`，表示每个帖子属于一个板块，一个板块可包含零至多个帖子。
 
-总览采用 Chen 记法：**矩形为实体，椭圆为属性，下划线为键，菱形为联系，1／N／M 表示联系基数，双线表示实体必须参与该联系**。例如每个帖子属于一个板块，每个订单选购一个套餐；一个订单至多对应一笔核验成功的支付交易。用户与私聊会话为多对多参与关系，本系统进一步限制每个会话恰有两名不同用户。每份举报至少保存一份证据。
+![论坛实体关系图](../../models/design/er-forum.svg)
 
-总览展示论坛、私聊、支付和举报的核心业务联系；身份映射、权限关联、会员权益、装扮、会话和辅助数据完整展开在下面的关系表图中。
+ER 图按业务分成七张，采用 Blueprint 蓝白样式。每张至多七个实体框，相同表名始终代表同一实体。私聊图重复显示用户的不同参与角色，以明确两名会话成员、发送者与阅读者各自的关系。
 
-### 4.2 关系表 ER 与完整字段
+| 图 | 展示内容 | 浏览器阅读版／图源 | 文档预览 |
+| --- | --- | --- | --- |
+| 账号与授权 | 用户、外部身份、头像、版主授权、板块 | [HTML](../../models/design/er-account.html) | [SVG](../../models/design/er-account.svg) |
+| 论坛 | 板块、帖子、评论及各自作者 | [HTML](../../models/design/er-forum.html) | [SVG](../../models/design/er-forum.svg) |
+| 私聊核心 | 双人会话、消息、已读位置及用户角色 | [HTML](../../models/design/er-chat.html) | [SVG](../../models/design/er-chat.svg) |
+| 私聊投递 | outbox、连接票据、有向拉黑及关联用户／会话／消息 | [HTML](../../models/design/er-chat-delivery.html) | [SVG](../../models/design/er-chat-delivery.svg) |
+| 会员与支付 | 购买用户、套餐、订单、交易、发放、权益、装扮 | [HTML](../../models/design/er-membership.html) | [SVG](../../models/design/er-membership.svg) |
+| 举报与审计 | 举报、证据、审计及关联用户／板块／消息 | [HTML](../../models/design/er-governance.html) | [SVG](../../models/design/er-governance.svg) |
+| 认证与会话基础 | Session、Session 属性、授权上下文、管理互斥记录 | [HTML](../../models/design/er-infrastructure.html) | [SVG](../../models/design/er-infrastructure.svg) |
 
-关系表图采用 Information Engineering（乌鸦脚）记法。每个框对应一张表，每行一个字段，明确 SQL 类型、可空性、PK／FK 和唯一键组。每条连线对应设计 SQL 中的一条外键；圆圈为 0，竖线为 1，分叉为多。蓝色表已存在于 V1～V5，黄色表为设计新增，灰色框是其他图中的同一表的主键引用。app_user 的 administrator 单独标明为新增设计字段。
+### 4.2 数据库结构与迁移对应
 
-| 图 | 完整展开的表 | 关键关系 |
-| --- | --- | --- |
-| [账号与论坛](../../models/design/er-account-forum.svg) | 7 张 | 用户—身份／头像；用户—版主授权—板块；板块—帖子—评论及各自作者 |
-| [私聊](../../models/design/er-chat.svg) | 6 张 | 双方用户—会话—消息；会话与用户—已读位置；有向拉黑；票据及 outbox |
-| [会员与支付](../../models/design/er-membership.svg) | 6 张 | 套餐—订单—交易／发放；用户—权益—装扮 |
-| [举报与审计](../../models/design/er-governance.svg) | 3 张 | 举报人与目标作者、分派与处理人；举报—证据；操作者—审计 |
-| [认证与会话基础](../../models/design/er-infrastructure.svg) | 4 张 | Spring Session—属性；独立授权上下文及管理互斥行 |
+七张 ER 图合计覆盖 **26 张目标表、36 条外键**，同一表跨图重复展示时不重复计数。每条连线对应 [database-schema.sql](../../models/design/database-schema.sql) 中的真实外键定义，基数由外键可空性、主键和唯一约束确定。服务负责的“恰好两名会话成员”“至少一份举报证据”等业务规则见第 4.3 节。
 
-共 **26 张表、36 条外键**。完整列定义、默认值、索引、CHECK 与字符排序规则集中于 [database-schema.sql](../../models/design/database-schema.sql)，五张表图由该文件生成，避免图中文字缩写掩盖字段或约束。该文件是完整目标结构的设计快照；运行时仍使用[现有 Flyway 迁移](../../backend/src/main/resources/db/migration)，本次不修改迁移或创建业务环境中的新表。
+`ENTITY / V1` 至 `V6` 标明创建该表的迁移版本，`ENTITY / DESIGN` 表示目标设计表；已建表中的目标新增字段另标 `[DESIGN]`。蓝色强调框只是该图的中心实体，不表示实现状态。图中列出关键属性；SQL 快照保存全部字段类型、可空性、默认值、唯一键、索引、CHECK 和字符排序规则。
 
-已建表与设计表的对应见[数据设计第 9.3 节](../development/data-design.md#93-实际迁移与目标关系)。13 张已建表保留现有字段类型和约束，包括 app_user.created_at 的 TIMESTAMP(6)、其余业务时间的 DATETIME(3) 及框架会话的整数时间。
+当前 [V1～V6 迁移](../../backend/src/main/resources/db/migration)已创建 **15 张表**。其中 V6 创建 forum_post、forum_comment；帖子正文为 MEDIUMTEXT，评论正文为 TEXT。其余 **11 张表**和 app_user.administrator 为目标设计。对应清单见[数据设计第 9.3 节](../development/data-design.md#93-实际迁移与目标关系)。
+
+SQL 快照供设计核对，不由 Flyway 自动执行。本次不修改运行迁移；已建表保留迁移中的类型与约束，新表随对应功能 PR 以增量迁移交付。使用 [verify-diagrams.py](../../models/design/verify-diagrams.py)可核对实体、字段、主外键、基数、关系覆盖及 HTML／SVG 一致性。
 
 ### 4.3 关系约束与事务约束
 
@@ -131,4 +139,4 @@
 
 逐条 US／FR／UC 对应沿用[故事—接口覆盖](../../contracts/story-coverage.md)与分析追溯矩阵。质量指标仍以 SRS 与开发验收清单为准，本稿说明实现落点。
 
-本稿及配套图源、SQL 设计与接口目录由 OpenAI Codex 辅助整理；课堂讲解、设计确认与后续签字由项目组完成。
+本稿及配套图源、SQL 设计与接口目录由 OpenAI Codex 辅助整理；架构图使用 architecture-diagram，ER 图使用 diagram-design 的 ER / data model 模式及 Blueprint 样式；课堂讲解、设计确认与后续签字由项目组完成。

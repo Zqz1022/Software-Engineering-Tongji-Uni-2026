@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="1280" height="720" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" role="img" aria-labelledby="er-forum-title er-forum-desc" id="er-forum-root">
+<title id="er-forum-title">论坛板块、帖子与评论</title>
+<desc id="er-forum-desc">帖子归属一个板块，帖子与评论各自记录作者，一个帖子可以有多条评论。</desc>
+  <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #er-forum-root { color: #1a2744; font-family: 'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif; }
+      #er-forum-root p, #er-forum-root li { font-size: 14px; line-height: 1.8; }
+      #er-forum-root .diagram-container { width: 100%; overflow-x: auto; }
+      #er-forum-root a { color: #1b4f9c; }
+      #er-forum-root .notes { border-top: 1px solid #b7c3d4; margin-top: 24px; padding-top: 12px; }
+      @media print {
+#er-forum-root .diagram-container { overflow-x: visible; }
+}</style>
+  </defs>
+<rect x="0" y="0" width="1280" height="720" rx="0" fill="#f4f7fb" stroke="none" />
+<g data-parent="forum_board" data-child="forum_post" data-fk="board_id" data-parent-cardinality="1" data-child-cardinality="0..*">
+<path d="M 280 176 L 480 176" fill="none" stroke="#3d4f72" stroke-width="1.2"/>
+<rect x="292" y="155" width="20" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="292" y="166" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">1</text>
+<rect x="432.0" y="155" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="468" y="166" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="end" font-family="'Geist Mono', ui-monospace, monospace">0..*</text>
+<rect x="352.0" y="151" width="56.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="380" y="162" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace">CONTAINS</text>
+</g>
+<g data-parent="app_user" data-child="forum_post" data-fk="author_id" data-parent-cardinality="1" data-child-cardinality="0..*">
+<path d="M 960 344 L 888 344 Q 880 344 880 336 L 880 224 Q 880 216 872 216 L 800 216" fill="none" stroke="#3d4f72" stroke-width="1.2"/>
+<rect x="928" y="323" width="20" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="948" y="334" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="end" font-family="'Geist Mono', ui-monospace, monospace">1</text>
+<rect x="812" y="195" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="812" y="206" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">0..*</text>
+<rect x="848.0" y="193" width="48.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="872" y="204" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace">AUTHOR</text>
+</g>
+<g data-parent="app_user" data-child="forum_comment" data-fk="author_id" data-parent-cardinality="1" data-child-cardinality="0..*">
+<path d="M 960 408 L 920 408 Q 912 408 912 416 L 912 504 Q 912 512 904 512 L 800 512" fill="none" stroke="#3d4f72" stroke-width="1.2"/>
+<rect x="928" y="387" width="20" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="948" y="398" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="end" font-family="'Geist Mono', ui-monospace, monospace">1</text>
+<rect x="812" y="491" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="812" y="502" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">0..*</text>
+<rect x="840.0" y="487" width="48.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="864" y="498" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace">AUTHOR</text>
+</g>
+<g data-parent="forum_post" data-child="forum_comment" data-fk="post_id" data-parent-cardinality="1" data-child-cardinality="0..*">
+<path d="M 640 304 L 640 432" fill="none" stroke="#3d4f72" stroke-width="1.2"/>
+<rect x="652" y="312" width="20" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="652" y="323" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">1</text>
+<rect x="652" y="408" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="652" y="419" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">0..*</text>
+</g>
+<g data-entity="forum_board" data-fields="id code name" data-node="b">
+<rect x="40" y="96" width="240" height="136" rx="6" fill="#f4f7fb" stroke="none" />
+<rect x="40" y="96" width="240" height="136" rx="6" fill="#ffffff" stroke="#1a2744" stroke-width="1.2"/>
+<path d="M 40 156 H 280" stroke="#b7c3d4" stroke-width="0.8"/>
+<text x="56" y="112" fill="#4a6285" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">ENTITY / V2</text>
+<text x="56" y="131" fill="#1a2744" font-size="14" font-weight="600" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">论坛板块</text>
+<text x="56" y="147" fill="#4a6285" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">forum_board</text>
+<text x="56" y="176" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace"># id</text>
+<text x="56" y="200" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">code</text>
+<text x="56" y="224" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">name</text>
+</g>
+<g data-entity="forum_post" data-fields="id board_id author_id title campus visibility" data-node="p">
+<rect x="480" y="96" width="320" height="208" rx="6" fill="#f4f7fb" stroke="none" />
+<rect x="480" y="96" width="320" height="208" rx="6" fill="#1b4f9c" stroke="#1b4f9c" stroke-width="1.2" fill-opacity="0.08"/>
+<path d="M 480 156 H 800" stroke="#b7c3d4" stroke-width="0.8"/>
+<text x="496" y="112" fill="#1b4f9c" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">ENTITY / V6</text>
+<text x="496" y="131" fill="#1a2744" font-size="14" font-weight="600" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">帖子</text>
+<text x="496" y="147" fill="#4a6285" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">forum_post</text>
+<text x="496" y="176" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace"># id</text>
+<text x="496" y="200" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">→ board_id</text>
+<text x="496" y="224" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">→ author_id</text>
+<text x="496" y="248" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">title</text>
+<text x="496" y="272" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">campus</text>
+<text x="496" y="296" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">visibility</text>
+</g>
+<g data-entity="app_user" data-fields="id display_name status" data-node="u">
+<rect x="960" y="312" width="240" height="136" rx="6" fill="#f4f7fb" stroke="none" />
+<rect x="960" y="312" width="240" height="136" rx="6" fill="#ffffff" stroke="#1a2744" stroke-width="1.2"/>
+<path d="M 960 372 H 1200" stroke="#b7c3d4" stroke-width="0.8"/>
+<text x="976" y="328" fill="#4a6285" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">ENTITY / V2</text>
+<text x="976" y="347" fill="#1a2744" font-size="14" font-weight="600" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">作者</text>
+<text x="976" y="363" fill="#4a6285" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">app_user</text>
+<text x="976" y="392" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace"># id</text>
+<text x="976" y="416" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">display_name</text>
+<text x="976" y="440" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">status</text>
+</g>
+<g data-entity="forum_comment" data-fields="id post_id author_id body visibility" data-node="c">
+<rect x="480" y="432" width="320" height="184" rx="6" fill="#f4f7fb" stroke="none" />
+<rect x="480" y="432" width="320" height="184" rx="6" fill="#ffffff" stroke="#1a2744" stroke-width="1.2"/>
+<path d="M 480 492 H 800" stroke="#b7c3d4" stroke-width="0.8"/>
+<text x="496" y="448" fill="#4a6285" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">ENTITY / V6</text>
+<text x="496" y="467" fill="#1a2744" font-size="14" font-weight="600" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">评论</text>
+<text x="496" y="483" fill="#4a6285" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">forum_comment</text>
+<text x="496" y="512" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace"># id</text>
+<text x="496" y="536" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">→ post_id</text>
+<text x="496" y="560" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">→ author_id</text>
+<text x="496" y="584" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">body</text>
+<text x="496" y="608" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">visibility</text>
+</g>
+<path d="M 40 660 H 1240" stroke="#b7c3d4"/>
+<text x="40" y="690" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif"># 主键</text>
+<text x="148" y="690" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">→ 外键属性</text>
+<text x="308" y="690" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">1：恰一</text>
+<text x="436" y="690" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">0..1：至多一</text>
+<text x="624" y="690" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">0..*：零至多</text>
+<text x="832" y="690" fill="#4a6285" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">同名实体为同一张表；仅列关键属性</text>
+</svg>

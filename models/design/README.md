@@ -1,47 +1,47 @@
 # 第 6 课课前：概要设计图件
 
-配套[概要设计草稿 HLD-0.2](../../docs/design/outline-design-specification.md)。下列 SVG 可直接在浏览器打开或插入课堂材料；PlantUML／Graphviz 源文件可编辑并重新生成。
+配套[概要设计草稿 HLD-0.3](../../docs/design/outline-design-specification.md)。本目录提交架构图和数据库 ER；接口设计见[接口说明](../../docs/design/interface-design.md)。
+
+**查看方式：** GitHub／Markdown 中阅读 SVG 预览；将仓库克隆到本地后，用浏览器打开 HTML，可按原尺寸阅读图及下方说明。HTML 含可编辑的内联 SVG，不依赖 PlantUML 或 Graphviz。
 
 ## 架构图
 
-| 图件 | 表达内容 | 图源 | 预览 |
+| 图件 | 表达内容 | 浏览器阅读版／可编辑图源 | 预览 |
 | --- | --- | --- | --- |
-| 系统总体架构 | 客户端、服务器与容器、数据库、外部服务、协议、端口和持久卷 | [PlantUML](architecture.puml) | [SVG](architecture.svg) |
-| 应用分层架构 | 表示、接入、业务、基础设施与数据层；模块职责及调用方向 | [PlantUML](application-architecture.puml) | [SVG](application-architecture.svg) |
+| 系统总体架构 | 浏览器、HTTPS 入口、Nginx、Spring Boot、MySQL、持久卷和外部平台；通信方向、协议及端口 | [HTML](architecture.html) | [SVG](architecture.svg) |
+| 应用分层与模块架构 | 表示层、接入层、业务模块、持久化设施、数据库及进程内的外部适配器 | [HTML](application-architecture.html) | [SVG](application-architecture.svg) |
 
-图中 web/backend/db 和端口可对照 [deploy/compose.yaml](../../deploy/compose.yaml) 与 [Nginx 配置](../../deploy/nginx.conf)。HTTPS 入口为服务器上的 TLS 终止配置；本次图件说明完整应用方案。
+使用 architecture-diagram skill 的 HTML＋SVG 模板，保留暗色语义配色和右上角导出菜单。web/backend/db 与端口对应 [Compose](../../deploy/compose.yaml)和 [Nginx](../../deploy/nginx.conf)；HTTPS 入口是服务器 TLS 配置。业务模块和渠道适配器同属一个后端进程。
+
+架构 HTML 右上角的 ⋯ 菜单提供复制图片、PNG 和 PDF；导出需联网加载模板的 html2canvas／jsPDF。图本身为内联 SVG，离线仍可阅读；网页字体不可用时使用系统字体。
 
 ## 数据库 ER
 
-| 图件 | 表达内容 | 图源 | 预览 |
+使用 diagram-design skill 的 **ER / data model** 模式及 **Blueprint** 样式，画布 1280 × 720。实体框列出关键属性，关系连接实体框，两端直接标注基数。
+
+| 图件 | 主要实体与关系 | 图源 | 预览 |
 | --- | --- | --- | --- |
-| 核心业务 ER 总览 | Chen 记法：实体、属性、键、联系、基数及参与约束 | [Graphviz DOT](er-overview.dot) | [SVG](er-overview.svg) |
-| 账号与论坛 | 用户、渠道身份、头像、板块、版主授权、帖子、评论（7 表） | [PlantUML](er-account-forum.puml) | [SVG](er-account-forum.svg) |
-| 私聊 | 会话、消息、已读位置、拉黑、票据、outbox（6 表） | [PlantUML](er-chat.puml) | [SVG](er-chat.svg) |
-| 会员与支付 | 套餐、订单、交易、发放、权益、装扮（6 表） | [PlantUML](er-membership.puml) | [SVG](er-membership.svg) |
-| 举报与审计 | 举报、证据、审计（3 表） | [PlantUML](er-governance.puml) | [SVG](er-governance.svg) |
-| 认证与会话基础 | 授权上下文、管理互斥行、Session、Session 属性（4 表） | [PlantUML](er-infrastructure.puml) | [SVG](er-infrastructure.svg) |
+| 账号与授权 | 用户—外部身份／头像；用户—版主授权—板块 | [HTML](er-account.html) | [SVG](er-account.svg) |
+| 论坛 | 板块—帖子—评论；帖子作者与评论作者 | [HTML](er-forum.html) | [SVG](er-forum.svg) |
+| 私聊核心 | 会话双方、消息发送者、会话消息、用户已读位置 | [HTML](er-chat.html) | [SVG](er-chat.svg) |
+| 私聊投递 | 接收用户—outbox—会话／消息；用户—票据；有向拉黑 | [HTML](er-chat-delivery.html) | [SVG](er-chat-delivery.svg) |
+| 会员与支付 | 用户／套餐—订单—交易／发放；用户—权益—装扮 | [HTML](er-membership.html) | [SVG](er-membership.svg) |
+| 举报与审计 | 举报四种用户角色、所属板块、证据及操作审计 | [HTML](er-governance.html) | [SVG](er-governance.svg) |
+| 认证与会话基础 | Session—属性；独立授权上下文和管理互斥记录 | [HTML](er-infrastructure.html) | [SVG](er-infrastructure.svg) |
 
-Chen 总览：矩形为实体，椭圆为属性，下划线为键，菱形为联系；1/N/M 表示基数，双线表示必须参与。总览只展开核心业务关系。完整持久化模型由五张关系表图组成，共 26 张表、36 条外键；同名引用框代表同一张表。
+记法：# 为主键；→ 为外键属性；1 为恰一，0..1 为零或一，0..* 为零至多。关系线没有方向箭头。复合主键的多个字段均标 #。
 
-关系表图使用乌鸦脚：圆圈 0、竖线 1、分叉多；PK 主键、FK 外键、U1/U2 同组字段构成唯一键；星号非空，NULL 可空。蓝色表已建，黄色表属于设计新增，灰色仅展示跨图引用主键。图中每条实线都对应一条 SQL 外键，不使用代码调用或应用校验来冒充表关系。
+七图覆盖 **26 张目标表、36 条外键**，每条外键只画一次；同名实体跨图或按角色重复展示时仍代表同一张表。表头 V1～V6 是创建迁移版本，DESIGN 表示目标设计；新增字段另标 [DESIGN]。蓝色仅强调中心实体，不表示表已实现。
 
-字段及约束的完整来源为 [database-schema.sql](database-schema.sql)，事务和业务规则见[数据设计](../../docs/development/data-design.md)。SQL 是供设计核对的空库结构快照，包含既有 13 表以及规划的 13 表、一个新增字段；不会被 Flyway 自动执行。产品数据库的演进仍通过功能 PR 中的增量迁移完成。
+当前迁移已有 15 张表，另有 11 张目标表及 app_user.administrator。完整字段、类型、可空性、唯一键、索引和 CHECK 保留在 [SQL 设计快照](database-schema.sql)；[数据设计](../../docs/development/data-design.md)说明业务规则和范式。快照供设计核对，不由 Flyway 执行。
 
-## 修改与生成
+图不把 session_hash、管理互斥或多态 target_id 画成虚构外键。数据库外键无法单独保证的规则（例如一份举报至少一份证据）在各 HTML 的图下注明，由业务事务保证。
 
-环境：Python 3、Java、PlantUML 1.2025.10、Graphviz，以及系统可用的中文字体。图使用 Java SansSerif 的系统字体回退；在 Linux 可安装 Noto Sans CJK。
+## 编辑与验证
 
-修改关系表时，先编辑 SQL 设计快照，再从仓库根目录运行下列命令。架构和 Chen 总览直接编辑对应图源。
+1. 直接修改 HTML 中的内联 SVG；实体的 data-entity、data-fields 与关系的 data-child、data-parent、data-fk 同步更新。
+2. 更新同名 SVG 预览。安装 diagram-design skill 的环境可用其 scripts/export_svg.py 输入.html 输出.svg；该导出器保留样式和字体回退，并处理 SVG 定义的命名空间。
+3. 运行 python3 models/design/verify-diagrams.py 和 git diff --check。校验脚本仅用 Python 标准库，检查实体、字段、主外键、基数、关系覆盖及 HTML／SVG 的图形和文字同步。
+4. 使用 skill 的 scripts/self_check.py 与 scripts/verify_geometry.py 检查 ER HTML，并在浏览器中查看完整图件及窄屏滚动效果。
 
-    python3 models/design/generate-er.py
-    java -Djava.awt.headless=true -jar /path/to/plantuml-1.2025.10.jar -charset UTF-8 -failfast2 -tsvg models/design/*.puml
-    neato -n2 -Tsvg models/design/er-overview.dot -o models/design/er-overview.svg
-    python3 models/design/generate-er.py --check
-    git diff --check
-
-生成器检查表覆盖、主键、外键目标和类型匹配，并按可空性与唯一键生成基数；CHECK、索引、默认值和排序规则保留在 SQL。使用 --check 可核对 SQL 与已提交的五张图源是否同步。
-
-记法参考：[UML 构件／节点语法](https://plantuml.com/deployment-diagram)、[Information Engineering ER 记法](https://plantuml.com/ie-diagram)。Chen 总览使用经典实体—联系记法，配套关系表图用于核对到具体字段。
-
-图源、SQL 及生成脚本由 OpenAI Codex 辅助编写；项目组依据课程资料、需求、迁移及接口复核。
+HTML 是可编辑图源，SQL 是完整结构定义。架构图与 ER 图由 OpenAI Codex 按上述 skills 辅助绘制，项目组负责设计确认。
