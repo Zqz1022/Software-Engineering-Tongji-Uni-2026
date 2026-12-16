@@ -71,7 +71,7 @@
 | `PUT /posts/{postId}`           | 编辑本人帖子（`updatePost`）                    | `title`、`body`、`boardId`、`campus`     | `200 Post`        | 400、401、403、404、500      |
 | `DELETE /posts/{postId}`        | 软删除本人帖子（`deletePost`）                  | —                                        | `204`             | 400、401、403、404、500      |
 | `GET /posts/{postId}/comments`  | **已实现**。可见评论分页（`listComments`）      | 查询分页                                 | `200 CommentPage` | 400、401、403、404、500      |
-| `POST /posts/{postId}/comments` | 发表评论（`createComment`）                     | `body`                                   | `201 Comment`     | 400、401、403、404、409、500 |
+| `POST /posts/{postId}/comments` | **已实现**。发表评论（`createComment`）         | `body`                                   | `201 Comment`     | 400、401、403、404、409、500 |
 | `DELETE /comments/{commentId}`  | 软删除本人评论（`deleteComment`）               | —                                        | `204`             | 400、401、403、404、500      |
 
 - `BoardList.items` 为板块数组，每项含 `id`、`code`、`name`、`description`，按排序值及 ID 升序。`CampusList.items` 每项含 `code`、`name`，固定顺序为 `SIPING`（四平路）、`JIADING`（嘉定）、`HUXI`（沪西）、`HUBEI`（沪北）。
@@ -79,7 +79,7 @@
 - `PostPage.items` 返回 `PostSummary`，含 `id`、`title`、`excerpt`、`boardId`、`campus`、`author`、`commentCount`、`createdAt`、`updatedAt` 和 `commentsEnabled`。摘要取正文前 200 个 Unicode 码点，评论数仅统计可见评论。详情 `Post` 另含正文 `body` 和 `permissions`，其中 `canEdit`、`canDelete`、`canComment`、`canReport`、`canChatWithAuthor` 供界面展示。
 - 发帖和编辑提交完整字段，标题 1–120 个码点，正文 1–20000 个码点。编辑要求原帖可见、调用者为作者、目标板块有效。移动板块时同步更新相关公开举报的管理范围。作者重复删除返回 `204`，他人删除返回 `403`。
 - `CommentPage.items` 返回 `Comment`，每项含 `id`、`postId`、`body`、`author`、`createdAt`、`canDelete`、`canReport`，按 `createdAt`、`id` 升序。仅统计并返回该帖的公开评论。本人评论可删除，其他人的评论可举报，权限提示不代表写接口已上线。父帖不存在、隐藏、删除或所属板块停用时返回 404。关闭评论后仍可读取已有公开评论。
-- `createComment` 尚未实现。评论正文 1–2000 个码点，帖子关闭评论时提交应返回 `409 COMMENTS_CLOSED`。
+- `createComment` 只接收 `body`，正文限 1–2000 个 Unicode 码点，保留换行和首尾空白，拒绝纯空白。作者取自当前会话，时间由服务端记录。写入时重新检查板块和父帖，帖子不可见返回 `404 NOT_FOUND`，关闭评论返回 `409 COMMENTS_CLOSED`。
 
 ## 私聊
 

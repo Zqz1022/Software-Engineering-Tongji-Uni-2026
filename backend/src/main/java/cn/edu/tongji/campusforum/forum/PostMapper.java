@@ -61,6 +61,43 @@ interface PostMapper {
 
     record CommentRow(long id, long authorId, String body, Instant createdAt) {}
 
+    // Lock the board first, allowing simultaneous comments on different posts.
+    @Select("""
+            SELECT id FROM forum_board
+            WHERE id = (SELECT board_id FROM forum_post WHERE id = #{postId}) AND enabled = TRUE
+            FOR SHARE
+            """)
+    Long lockCommentBoard(long postId);
+
+    @Select("""
+            SELECT comments_enabled FROM forum_post
+            WHERE id = #{postId} AND board_id = #{boardId} AND visibility = 'VISIBLE'
+            FOR UPDATE
+            """)
+    Boolean lockCommentsEnabled(@Param("postId") long postId, @Param("boardId") long boardId);
+
+    @Insert("""
+            INSERT INTO forum_comment (post_id, author_id, body, created_at, updated_at)
+            VALUES (#{postId}, #{authorId}, #{body}, #{now}, #{now})
+            """)
+    @Options(useGeneratedKeys = true, keyProperty = "id")
+    void insertComment(NewComment comment);
+
+    final class NewComment {
+        long id;
+        final long postId;
+        final long authorId;
+        final String body;
+        final Instant now;
+
+        NewComment(long postId, long authorId, String body, Instant now) {
+            this.postId = postId;
+            this.authorId = authorId;
+            this.body = body;
+            this.now = now;
+        }
+    }
+
     record Row(long id, String title, String excerpt, long boardId, Campus campus, long authorId,
             long commentCount, Instant createdAt, Instant updatedAt, boolean commentsEnabled, String body) {}
 

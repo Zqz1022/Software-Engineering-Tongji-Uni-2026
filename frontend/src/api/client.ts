@@ -63,6 +63,8 @@ export const api = {
   getPost: (id: number) => request<Post>(`/posts/${id}`),
   listComments: (postId: number, page = 1) =>
     request<CommentPage>(`/posts/${postId}/comments?page=${page}`),
+  createComment: (postId: number, input: components['schemas']['CommentInput']) =>
+    write<components['schemas']['Comment']>('POST', `/posts/${postId}/comments`, input),
   posts: (query: operations['listPosts']['parameters']['query'] = {}) => {
     const params = new URLSearchParams()
     for (const [name, value] of Object.entries(query)) {

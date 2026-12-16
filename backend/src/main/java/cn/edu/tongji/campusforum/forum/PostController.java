@@ -42,4 +42,11 @@ public class PostController {
             @RequestParam MultiValueMap<String, String> params) {
         return posts.listComments(Long.parseLong(principal.getName()), postId, PageQuery.parse(params));
     }
+
+    @PostMapping("/{postId}/comments")
+    @ResponseStatus(HttpStatus.CREATED)
+    public CommentPage.Comment createComment(Principal principal, @PathVariable long postId,
+            @RequestBody CommentInput input) {
+        return posts.createComment(Long.parseLong(principal.getName()), postId, input);
+    }
 }
