@@ -150,7 +150,7 @@ paths:
       tags:
         - Forum
       summary: 读取已启用的校园板块
-      description: 要求有效会话和正常账号状态，按 sort_order 与 id 排序。框架只提供板块列表，不代表帖子故事已完成。
+      description: 要求有效会话和正常账号状态，按 sort_order 与 id 排序。
       responses:
         "200":
           description: 板块列表
@@ -551,7 +551,7 @@ paths:
         - Forum
       summary: 浏览、搜索及筛选可见帖子
       description: 按 createdAt DESC,id DESC。keyword trim 后非空，按标题或正文的字面子串匹配，转义 SQL %/_；与板块、校区条件取交集。排除隐藏/删除帖子及停用板块。指定不存在或停用板块返回 404，合法空结果 items=[]。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-03
         - US-09

@@ -99,7 +99,7 @@ export interface paths {
         };
         /**
          * 读取已启用的校园板块
-         * @description 要求有效会话和正常账号状态，按 sort_order 与 id 排序。框架只提供板块列表，不代表帖子故事已完成。
+         * @description 要求有效会话和正常账号状态，按 sort_order 与 id 排序。
          */
         get: operations["listBoards"];
         put?: never;

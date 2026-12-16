@@ -1,6 +1,6 @@
 # 同济校园论坛 API 接口说明
 
-本页对应 OpenAPI 3.0.3 契约版本 `0.1.0-design` 和 SRS 1.0。表中的接口路径均相对于 `/api/v1`，括号内为 `operationId`。契约共定义 65 个操作，含 1 个 WebSocket 握手。标有 **已实现** 的 6 个操作由现有框架提供，其余 59 个为待实现设计。用户故事的验收依据见[用户故事与接口覆盖](story-coverage.md)。
+本页对应 OpenAPI 3.0.3 契约版本 `0.1.0-design` 和 SRS 1.0。表中的接口路径均相对于 `/api/v1`，括号内为 `operationId`。各操作的最新实现状态见 [OpenAPI](openapi.yaml) 的 `x-implementation`，用户故事的验收依据见[用户故事与接口覆盖](story-coverage.md)。
 
 [认证与会话](#认证与会话) · [用户资料](#用户资料) · [论坛](#论坛) · [私聊](#私聊) · [会员与支付](#会员与支付) · [举报与治理](#举报与治理) · [开发环境](#开发环境)
 
@@ -61,22 +61,22 @@
 
 ## 论坛
 
-| 接口                            | 用途（operationId）                        | 请求                                     | 正常响应          | 其他状态                     |
-| ------------------------------- | ------------------------------------------ | ---------------------------------------- | ----------------- | ---------------------------- |
-| `GET /boards`                   | **已实现**。读取启用的板块（`listBoards`） | —                                        | `200 BoardList`   | 401、403                     |
-| `GET /campuses`                 | 读取固定校区列表（`listCampuses`）         | —                                        | `200 CampusList`  | 400、401、403、500           |
-| `GET /posts`                    | 浏览、搜索及筛选帖子（`listPosts`）        | 查询分页、`boardId`、`campus`、`keyword` | `200 PostPage`    | 400、401、403、404、500      |
-| `POST /posts`                   | 发布帖子（`createPost`）                   | `title`、`body`、`boardId`、`campus`     | `201 Post`        | 400、401、403、404、500      |
-| `GET /posts/{postId}`           | 读取帖子详情（`getPost`）                  | —                                        | `200 Post`        | 400、401、403、404、500      |
-| `PUT /posts/{postId}`           | 编辑本人帖子（`updatePost`）               | `title`、`body`、`boardId`、`campus`     | `200 Post`        | 400、401、403、404、500      |
-| `DELETE /posts/{postId}`        | 软删除本人帖子（`deletePost`）             | —                                        | `204`             | 400、401、403、404、500      |
-| `GET /posts/{postId}/comments`  | 分页读取可见评论（`listComments`）         | 查询分页                                 | `200 CommentPage` | 400、401、403、404、500      |
-| `POST /posts/{postId}/comments` | 发表评论（`createComment`）                | `body`                                   | `201 Comment`     | 400、401、403、404、409、500 |
-| `DELETE /comments/{commentId}`  | 软删除本人评论（`deleteComment`）          | —                                        | `204`             | 400、401、403、404、500      |
+| 接口                            | 用途（operationId）                             | 请求                                     | 正常响应          | 其他状态                     |
+| ------------------------------- | ----------------------------------------------- | ---------------------------------------- | ----------------- | ---------------------------- |
+| `GET /boards`                   | **已实现**。读取启用的板块（`listBoards`）      | —                                        | `200 BoardList`   | 401、403                     |
+| `GET /campuses`                 | **已实现**。读取固定校区列表（`listCampuses`）  | —                                        | `200 CampusList`  | 400、401、403、500           |
+| `GET /posts`                    | **已实现**。浏览、搜索及筛选帖子（`listPosts`） | 查询分页、`boardId`、`campus`、`keyword` | `200 PostPage`    | 400、401、403、404、500      |
+| `POST /posts`                   | 发布帖子（`createPost`）                        | `title`、`body`、`boardId`、`campus`     | `201 Post`        | 400、401、403、404、500      |
+| `GET /posts/{postId}`           | 读取帖子详情（`getPost`）                       | —                                        | `200 Post`        | 400、401、403、404、500      |
+| `PUT /posts/{postId}`           | 编辑本人帖子（`updatePost`）                    | `title`、`body`、`boardId`、`campus`     | `200 Post`        | 400、401、403、404、500      |
+| `DELETE /posts/{postId}`        | 软删除本人帖子（`deletePost`）                  | —                                        | `204`             | 400、401、403、404、500      |
+| `GET /posts/{postId}/comments`  | 分页读取可见评论（`listComments`）              | 查询分页                                 | `200 CommentPage` | 400、401、403、404、500      |
+| `POST /posts/{postId}/comments` | 发表评论（`createComment`）                     | `body`                                   | `201 Comment`     | 400、401、403、404、409、500 |
+| `DELETE /comments/{commentId}`  | 软删除本人评论（`deleteComment`）               | —                                        | `204`             | 400、401、403、404、500      |
 
 - `BoardList.items` 为板块数组，每项含 `id`、`code`、`name`、`description`，按排序值及 ID 升序。`CampusList.items` 每项含 `code`、`name`，固定顺序为 `SIPING`（四平路）、`JIADING`（嘉定）、`HUXI`（沪西）、`HUBEI`（沪北）。
 - 列表按 `createdAt`、`id` 降序。关键词去除首尾空白后须有 1–100 个字符，在标题或正文中做字面子串匹配，与板块、校区筛选取交集。例如 `GET /api/v1/posts?boardId=1&campus=JIADING&keyword=组队`。指定停用或不存在的板块返回 `404`，合法的空结果返回空列表。
-- `PostPage.items` 返回 `PostSummary`，含 `id`、`title`、`excerpt`、`boardId`、`campus`、`author`、`commentCount`、`createdAt`、`updatedAt` 和 `commentsEnabled`。详情 `Post` 另含正文 `body` 和 `permissions`，其中 `canEdit`、`canDelete`、`canComment`、`canReport`、`canChatWithAuthor` 供界面展示。
+- `PostPage.items` 返回 `PostSummary`，含 `id`、`title`、`excerpt`、`boardId`、`campus`、`author`、`commentCount`、`createdAt`、`updatedAt` 和 `commentsEnabled`。摘要取正文前 200 个 Unicode 码点，评论数仅统计可见评论。详情 `Post` 另含正文 `body` 和 `permissions`，其中 `canEdit`、`canDelete`、`canComment`、`canReport`、`canChatWithAuthor` 供界面展示。
 - 发帖和编辑提交完整字段，标题 1–120 个码点，正文 1–20000 个码点。编辑要求原帖可见、调用者为作者、目标板块有效。移动板块时同步更新相关公开举报的管理范围。作者重复删除返回 `204`，他人删除返回 `403`。
 - `CommentPage.items` 返回 `Comment`，每项含 `id`、`postId`、`body`、`author`、`createdAt`、`canDelete`、`canReport`，按 `createdAt`、`id` 升序。评论正文 1–2000 个码点。父帖隐藏、删除或所属板块停用时，普通用户无法读取帖子及评论。帖子关闭评论时，提交评论返回 `409 COMMENTS_CLOSED`。
 

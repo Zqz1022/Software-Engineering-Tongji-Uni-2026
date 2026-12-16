@@ -4,6 +4,15 @@ import { api, ApiError } from './client'
 afterEach(() => vi.unstubAllGlobals())
 
 describe('API client', () => {
+  it('encodes post filters and omits absent query parameters', async () => {
+    const fetch = vi.fn().mockImplementation(() => Promise.resolve(new Response('{}')))
+    vi.stubGlobal('fetch', fetch)
+    await api.posts({ boardId: 7, page: 2, campus: undefined, keyword: 'a&b + 50%' })
+    expect(fetch).toHaveBeenCalledWith('/api/v1/posts?boardId=7&page=2&keyword=a%26b+%2B+50%25', {
+      credentials: 'same-origin',
+    })
+  })
+
   it('uploads multipart with CSRF and lets the browser set the boundary', async () => {
     const fetch = vi
       .fn()

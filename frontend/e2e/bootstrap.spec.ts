@@ -7,13 +7,12 @@ test('application navigation preserves the session and logout protects every pag
   await expect(page).toHaveURL(new RegExp('/login$'))
   await page.getByLabel('选择联调账号').selectOption('1004')
   await page.getByRole('button', { name: '进入论坛' }).click()
-  await expect(page.getByRole('heading', { name: '广场正在开发中' })).toBeVisible()
-  await expect(page.getByText('开发用户四', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '广场', exact: true })).toBeVisible()
+  await expect(page.locator('.account-name')).toHaveText('开发用户四')
   await expect(page.getByRole('link', { name: '广场', exact: true })).toHaveAttribute(
     'aria-current',
     'page',
   )
-  // Keep the database connectivity check without exposing a diagnostic board page in the UI.
   const boards = await page.request.get('/api/v1/boards')
   expect(boards.ok()).toBe(true)
   expect((await boards.json()).items).toHaveLength(4)
@@ -71,7 +70,7 @@ test('login, navigation and avatar menu work on a phone viewport', async ({ page
     animations: 'disabled',
   })
   await page.getByRole('button', { name: '进入论坛' }).click()
-  await expect(page.getByRole('heading', { name: '广场正在开发中' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '广场', exact: true })).toBeVisible()
   await page.getByRole('link', { name: '聊天', exact: true }).click()
   await expect(page.getByRole('heading', { name: '校园私信' })).toBeVisible()
   await page.getByRole('link', { name: 'VIP', exact: true }).click()
