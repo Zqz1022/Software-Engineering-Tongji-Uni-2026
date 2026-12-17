@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>举报对象的三选一关系 · 同济校园论坛</title>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; } body { margin: 0; padding: 32px; background: #f4f7fb; color: #1a2744; font-family: 'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif; }
+.frame { max-width: 1360px; min-width: 0; margin: 0 auto; } h1 { font-size: 28px; font-weight: 600; margin: 12px 0; }
+.eyebrow { color: #4a6285; font: 11px 'Geist Mono', ui-monospace, monospace; letter-spacing: .14em; } p, li { font-size: 14px; line-height: 1.8; }
+.diagram-container { width: 100%; overflow-x: auto; } svg { width: 100%; min-width: 1280px; display: block; }
+a { color: #1b4f9c; } .notes { border-top: 1px solid #b7c3d4; margin-top: 24px; padding-top: 12px; }
+@media print { body { padding: 0; } .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+</style></head><body><main class="frame">
+<p class="eyebrow">TONGJI CAMPUS FORUM / BUSINESS ER / BLUEPRINT / HLD-0.4</p><h1>举报对象的三选一关系</h1><p>每份举报通过 target_type 与 target_id 指向一个帖子、评论或私聊消息，由应用核验。</p>
+<div class="diagram-container"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 832" role="img" aria-labelledby="er-report-targets-title er-report-targets-desc">
+<title id="er-report-targets-title">举报对象的三选一关系</title>
+<desc id="er-report-targets-desc">每份举报通过 target_type 与 target_id 指向一个帖子、评论或私聊消息，由应用核验。</desc>
+<rect x="0" y="0" width="1280" height="832" rx="0" fill="#f4f7fb" stroke="none" />
+<g data-association="report-target" data-parent="forum_post" data-child="moderation_report" data-discriminator="POST" data-parent-cardinality="0..1" data-child-cardinality="0..*" data-enforcement="application">
+<path d="M 840 112 L 688 112 Q 680 112 680 120 L 680 272 Q 680 280 672 280 L 400 280" fill="none" stroke="#3d4f72" stroke-width="1.2" stroke-dasharray="5,4"/>
+<rect x="792.0" y="91" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="828" y="102" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="end" font-family="'Geist Mono', ui-monospace, monospace">0..1</text>
+<rect x="412" y="259" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="412" y="270" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">0..*</text>
+<rect x="546.0" y="255" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="564" y="266" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace">POST</text>
+</g>
+<g data-association="report-target" data-parent="forum_comment" data-child="moderation_report" data-discriminator="COMMENT" data-parent-cardinality="0..1" data-child-cardinality="0..*" data-enforcement="application">
+<path d="M 840 328 L 400 328" fill="none" stroke="#3d4f72" stroke-width="1.2" stroke-dasharray="5,4"/>
+<rect x="792.0" y="307" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="828" y="318" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="end" font-family="'Geist Mono', ui-monospace, monospace">0..1</text>
+<rect x="412" y="307" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="412" y="318" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">0..*</text>
+<rect x="594.0" y="303" width="52.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="620" y="314" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace">COMMENT</text>
+</g>
+<g data-association="report-target" data-parent="chat_message" data-child="moderation_report" data-discriminator="MESSAGE" data-parent-cardinality="0..1" data-child-cardinality="0..*" data-enforcement="application">
+<path d="M 840 552 L 608 552 Q 600 552 600 544 L 600 384 Q 600 376 592 376 L 400 376" fill="none" stroke="#3d4f72" stroke-width="1.2" stroke-dasharray="5,4"/>
+<rect x="792.0" y="531" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="828" y="542" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="end" font-family="'Geist Mono', ui-monospace, monospace">0..1</text>
+<rect x="412" y="355" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="412" y="366" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">0..*</text>
+<rect x="478.0" y="351" width="52.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="504" y="362" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace">MESSAGE</text>
+</g>
+<g data-entity="moderation_report" data-fields="id target_type target_id status" data-node="r">
+<rect x="80" y="232" width="320" height="160" rx="6" fill="#f4f7fb" stroke="none" />
+<rect x="80" y="232" width="320" height="160" rx="6" fill="rgba(27,79,156,0.08)" stroke="#1b4f9c" stroke-width="1.2"/>
+<path d="M 80 292 H 400" stroke="#b7c3d4" stroke-width="0.8"/>
+<text x="96" y="248" fill="#1b4f9c" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">ENTITY / DESIGN</text>
+<text x="96" y="267" fill="#1a2744" font-size="14" font-weight="600" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">举报</text>
+<text x="96" y="283" fill="#4a6285" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">moderation_report</text>
+<text x="96" y="312" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace"># id</text>
+<text x="96" y="336" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">target_type</text>
+<text x="96" y="360" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">target_id</text>
+<text x="96" y="384" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">status</text>
+</g>
+<g data-entity="forum_post" data-fields="id author_id title" data-node="p">
+<rect x="840" y="48" width="320" height="136" rx="6" fill="#f4f7fb" stroke="none" />
+<rect x="840" y="48" width="320" height="136" rx="6" fill="#ffffff" stroke="#1a2744" stroke-width="1.2"/>
+<path d="M 840 108 H 1160" stroke="#b7c3d4" stroke-width="0.8"/>
+<text x="856" y="64" fill="#4a6285" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">ENTITY / V6</text>
+<text x="856" y="83" fill="#1a2744" font-size="14" font-weight="600" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">帖子</text>
+<text x="856" y="99" fill="#4a6285" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">forum_post</text>
+<text x="856" y="128" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace"># id</text>
+<text x="856" y="152" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">→ author_id</text>
+<text x="856" y="176" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">title</text>
+</g>
+<g data-entity="forum_comment" data-fields="id author_id post_id" data-node="c">
+<rect x="840" y="264" width="320" height="136" rx="6" fill="#f4f7fb" stroke="none" />
+<rect x="840" y="264" width="320" height="136" rx="6" fill="#ffffff" stroke="#1a2744" stroke-width="1.2"/>
+<path d="M 840 324 H 1160" stroke="#b7c3d4" stroke-width="0.8"/>
+<text x="856" y="280" fill="#4a6285" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">ENTITY / V6</text>
+<text x="856" y="299" fill="#1a2744" font-size="14" font-weight="600" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">评论</text>
+<text x="856" y="315" fill="#4a6285" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">forum_comment</text>
+<text x="856" y="344" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace"># id</text>
+<text x="856" y="368" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">→ author_id</text>
+<text x="856" y="392" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">→ post_id</text>
+</g>
+<g data-entity="chat_message" data-fields="id sender_id conversation_id" data-node="m">
+<rect x="840" y="488" width="320" height="136" rx="6" fill="#f4f7fb" stroke="none" />
+<rect x="840" y="488" width="320" height="136" rx="6" fill="#ffffff" stroke="#1a2744" stroke-width="1.2"/>
+<path d="M 840 548 H 1160" stroke="#b7c3d4" stroke-width="0.8"/>
+<text x="856" y="504" fill="#4a6285" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">ENTITY / V5</text>
+<text x="856" y="523" fill="#1a2744" font-size="14" font-weight="600" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">私聊消息</text>
+<text x="856" y="539" fill="#4a6285" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">chat_message</text>
+<text x="856" y="568" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace"># id</text>
+<text x="856" y="592" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">→ sender_id</text>
+<text x="856" y="616" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">→ conversation_id</text>
+</g>
+<path d="M 40 660 H 1240" stroke="#b7c3d4"/>
+<text x="40" y="690" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif"># 主键</text>
+<text x="148" y="690" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">→ 外键属性</text>
+<text x="308" y="690" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">1：恰一</text>
+<text x="436" y="690" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">0..1：至多一</text>
+<text x="624" y="690" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">0..*：零至多</text>
+<text x="832" y="690" fill="#4a6285" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">同名实体为同一张表；仅列关键属性</text>
+<text x="40" y="732" fill="#4a6285" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">虚线：应用维护的关系，不代表 SQL 外键</text>
+<text x="40" y="768" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">三选一（XOR）：POST / COMMENT / MESSAGE 恰选一个；选中分支必须关联一个真实对象。</text>
+<text x="40" y="792" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">私聊举报的目标是锚点消息；所选多条消息保存在证据实体中。此图不新增任何表或 SQL 外键。</text>
+</svg></div>
+<div class="notes"><ul><li>三条虚线组成互斥且完备的选择：POST、COMMENT、MESSAGE 恰选一类，选中类中必须存在一个对应对象；不是三个彼此独立的可空对象。</li><li>每条分支的对象端为 0..1，因为未被选择的两类没有关联；三个分支整体必须恰好命中一个对象。一个对象可以被零至多份举报指向。</li><li>MESSAGE 的 target_id 为锚点消息，必须包含在本次选中的 1—20 条 messageIds 中。证据可包含同会话、同发送者的多条接收消息，不等于举报有多个主目标。</li></ul><p>V1–V6 表示已有迁移；DESIGN 表示目标设计。完整字段、类型及约束见 <a href="database-schema.sql">SQL 设计快照</a>。<a href="README.md">图件目录</a>。</p>
+<p>Diagram Design · ER / data model · Blueprint · 1280 × 832 · 2026-12-16。网页字体不可用时回退至系统字体。</p></div>
+</main></body></html>

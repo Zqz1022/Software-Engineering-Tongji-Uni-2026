@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>技术附录：私聊投递与连接票据 · 同济校园论坛</title>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; } body { margin: 0; padding: 32px; background: #f4f7fb; color: #1a2744; font-family: 'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif; }
+.frame { max-width: 1360px; min-width: 0; margin: 0 auto; } h1 { font-size: 28px; font-weight: 600; margin: 12px 0; }
+.eyebrow { color: #4a6285; font: 11px 'Geist Mono', ui-monospace, monospace; letter-spacing: .14em; } p, li { font-size: 14px; line-height: 1.8; }
+.diagram-container { width: 100%; overflow-x: auto; } svg { width: 100%; min-width: 1280px; display: block; }
+a { color: #1b4f9c; } .notes { border-top: 1px solid #b7c3d4; margin-top: 24px; padding-top: 12px; }
+@media print { body { padding: 0; } .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+</style></head><body><main class="frame">
+<p class="eyebrow">TONGJI CAMPUS FORUM / TECHNICAL APPENDIX / BLUEPRINT / HLD-0.4</p><h1>技术附录：私聊投递与连接票据</h1><p>辅助数据记录消息投递和连接认证；拉黑业务关系见独立业务 ER 图。</p>
+<div class="diagram-container"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 832" role="img" aria-labelledby="er-chat-delivery-title er-chat-delivery-desc">
+<title id="er-chat-delivery-title">技术附录：私聊投递与连接票据</title>
+<desc id="er-chat-delivery-desc">辅助数据记录消息投递和连接认证；拉黑业务关系见独立业务 ER 图。</desc>
+<rect x="0" y="0" width="1280" height="832" rx="0" fill="#f4f7fb" stroke="none" />
+<g data-enforcement="database" data-parent="app_user" data-child="chat_socket_ticket" data-fk="user_id" data-parent-cardinality="1" data-child-cardinality="0..*">
+<path d="M 160 192 L 160 360" fill="none" stroke="#3d4f72" stroke-width="1.2"/>
+<rect x="172" y="200" width="20" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="172" y="211" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">1</text>
+<rect x="172" y="336" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="172" y="347" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">0..*</text>
+</g>
+<g data-enforcement="database" data-parent="app_user" data-child="chat_outbox" data-fk="recipient_id" data-parent-cardinality="1" data-child-cardinality="0..*">
+<path d="M 280 144 L 376 144 Q 384 144 384 152 L 384 240 Q 384 248 392 248 L 480 248" fill="none" stroke="#3d4f72" stroke-width="1.2"/>
+<rect x="292" y="123" width="20" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="292" y="134" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">1</text>
+<rect x="432.0" y="227" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="468" y="238" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="end" font-family="'Geist Mono', ui-monospace, monospace">0..*</text>
+</g>
+<g data-enforcement="database" data-parent="chat_conversation" data-child="chat_outbox" data-fk="conversation_id" data-parent-cardinality="1" data-child-cardinality="0..*">
+<path d="M 960 144 L 888 144 Q 880 144 880 152 L 880 224 Q 880 232 872 232 L 800 232" fill="none" stroke="#3d4f72" stroke-width="1.2"/>
+<rect x="928" y="123" width="20" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="948" y="134" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="end" font-family="'Geist Mono', ui-monospace, monospace">1</text>
+<rect x="812" y="211" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="812" y="222" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">0..*</text>
+</g>
+<g data-enforcement="database" data-parent="chat_message" data-child="chat_outbox" data-fk="message_id" data-parent-cardinality="0..1" data-child-cardinality="0..*">
+<path d="M 960 416 L 888 416 Q 880 416 880 408 L 880 352 Q 880 344 872 344 L 800 344" fill="none" stroke="#3d4f72" stroke-width="1.2"/>
+<rect x="912.0" y="395" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="948" y="406" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="end" font-family="'Geist Mono', ui-monospace, monospace">0..1</text>
+<rect x="812" y="323" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="812" y="334" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">0..*</text>
+</g>
+<g data-entity="app_user" data-fields="id display_name" data-node="u">
+<rect x="40" y="80" width="240" height="112" rx="6" fill="#f4f7fb" stroke="none" />
+<rect x="40" y="80" width="240" height="112" rx="6" fill="#ffffff" stroke="#1a2744" stroke-width="1.2"/>
+<path d="M 40 140 H 280" stroke="#b7c3d4" stroke-width="0.8"/>
+<text x="56" y="96" fill="#4a6285" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">REFERENCE / V2</text>
+<text x="56" y="115" fill="#1a2744" font-size="14" font-weight="600" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">用户（接收／申领）</text>
+<text x="56" y="131" fill="#4a6285" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">app_user</text>
+<text x="56" y="160" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace"># id</text>
+<text x="56" y="184" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">display_name</text>
+</g>
+<g data-entity="chat_socket_ticket" data-fields="ticket_hash user_id session_hash expires_at" data-node="ticket">
+<rect x="40" y="360" width="240" height="160" rx="6" fill="#f4f7fb" stroke="none" />
+<rect x="40" y="360" width="240" height="160" rx="6" fill="#ffffff" stroke="#1a2744" stroke-width="1.2"/>
+<path d="M 40 420 H 280" stroke="#b7c3d4" stroke-width="0.8"/>
+<text x="56" y="376" fill="#4a6285" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">AUXILIARY / V5</text>
+<text x="56" y="395" fill="#1a2744" font-size="14" font-weight="600" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">一次性连接票据</text>
+<text x="56" y="411" fill="#4a6285" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">chat_socket_ticket</text>
+<text x="56" y="440" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace"># ticket_hash</text>
+<text x="56" y="464" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">→ user_id</text>
+<text x="56" y="488" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">session_hash</text>
+<text x="56" y="512" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">expires_at</text>
+</g>
+<g data-entity="chat_outbox" data-fields="id recipient_id conversation_id message_id event_type delivered_at" data-node="out">
+<rect x="480" y="184" width="320" height="208" rx="6" fill="#f4f7fb" stroke="none" />
+<rect x="480" y="184" width="320" height="208" rx="6" fill="rgba(27,79,156,0.08)" stroke="#1b4f9c" stroke-width="1.2"/>
+<path d="M 480 244 H 800" stroke="#b7c3d4" stroke-width="0.8"/>
+<text x="496" y="200" fill="#1b4f9c" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">AUXILIARY / V5</text>
+<text x="496" y="219" fill="#1a2744" font-size="14" font-weight="600" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">待投递事件</text>
+<text x="496" y="235" fill="#4a6285" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">chat_outbox</text>
+<text x="496" y="264" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace"># id</text>
+<text x="496" y="288" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">→ recipient_id</text>
+<text x="496" y="312" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">→ conversation_id</text>
+<text x="496" y="336" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">→ message_id</text>
+<text x="496" y="360" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">event_type</text>
+<text x="496" y="384" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">delivered_at</text>
+</g>
+<g data-entity="chat_conversation" data-fields="id last_sequence" data-node="v">
+<rect x="960" y="80" width="240" height="112" rx="6" fill="#f4f7fb" stroke="none" />
+<rect x="960" y="80" width="240" height="112" rx="6" fill="#ffffff" stroke="#1a2744" stroke-width="1.2"/>
+<path d="M 960 140 H 1200" stroke="#b7c3d4" stroke-width="0.8"/>
+<text x="976" y="96" fill="#4a6285" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">REFERENCE / V5</text>
+<text x="976" y="115" fill="#1a2744" font-size="14" font-weight="600" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">所属会话</text>
+<text x="976" y="131" fill="#4a6285" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">chat_conversation</text>
+<text x="976" y="160" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace"># id</text>
+<text x="976" y="184" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">last_sequence</text>
+</g>
+<g data-entity="chat_message" data-fields="id sequence" data-node="m">
+<rect x="960" y="360" width="240" height="112" rx="6" fill="#f4f7fb" stroke="none" />
+<rect x="960" y="360" width="240" height="112" rx="6" fill="#ffffff" stroke="#1a2744" stroke-width="1.2"/>
+<path d="M 960 420 H 1200" stroke="#b7c3d4" stroke-width="0.8"/>
+<text x="976" y="376" fill="#4a6285" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">REFERENCE / V5</text>
+<text x="976" y="395" fill="#1a2744" font-size="14" font-weight="600" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">关联消息</text>
+<text x="976" y="411" fill="#4a6285" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">chat_message</text>
+<text x="976" y="440" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace"># id</text>
+<text x="976" y="464" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">sequence</text>
+</g>
+<path d="M 40 660 H 1240" stroke="#b7c3d4"/>
+<text x="40" y="690" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif"># 主键</text>
+<text x="148" y="690" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">→ 外键属性</text>
+<text x="308" y="690" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">1：恰一</text>
+<text x="436" y="690" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">0..1：至多一</text>
+<text x="624" y="690" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">0..*：零至多</text>
+<text x="832" y="690" fill="#4a6285" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">同名实体为同一张表；仅列关键属性</text>
+<text x="40" y="768" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">outbox 是可清理、可重投的投递记录，消息表保存历史；接收人及关联消息须属于同一会话。</text>
+<text x="40" y="792" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">连接票据绑定用户和浏览器会话、30 秒内单次消费；session_hash 由应用比对，不是 Session 外键。</text>
+</svg></div>
+<div class="notes"><ul><li>用户、会话和消息仅为跨图实体引用；outbox 与 socket ticket 是技术辅助数据，不承担消息历史或用户业务关系。</li><li>outbox.message_id 可空：已读事件不必指向消息。这里的 0..1 表示一条事件可关联零或一条消息。</li><li>socket ticket 的 session_hash 是会话校验摘要，不是 SPRING_SESSION 外键。outbox 与消息同事务持久化。</li></ul><p>V1–V6 表示已有迁移；DESIGN 表示目标设计。完整字段、类型及约束见 <a href="../database-schema.sql">SQL 设计快照</a>。<a href="../README.md">图件目录</a>。</p>
+<p>Diagram Design · ER / data model · Blueprint · 1280 × 832 · 2026-12-16。网页字体不可用时回退至系统字体。</p></div>
+</main></body></html>

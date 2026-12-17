@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>技术附录：认证与并发控制 · 同济校园论坛</title>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; } body { margin: 0; padding: 32px; background: #f4f7fb; color: #1a2744; font-family: 'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif; }
+.frame { max-width: 1360px; min-width: 0; margin: 0 auto; } h1 { font-size: 28px; font-weight: 600; margin: 12px 0; }
+.eyebrow { color: #4a6285; font: 11px 'Geist Mono', ui-monospace, monospace; letter-spacing: .14em; } p, li { font-size: 14px; line-height: 1.8; }
+.diagram-container { width: 100%; overflow-x: auto; } svg { width: 100%; min-width: 1280px; display: block; }
+a { color: #1b4f9c; } .notes { border-top: 1px solid #b7c3d4; margin-top: 24px; padding-top: 12px; }
+@media print { body { padding: 0; } .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+</style></head><body><main class="frame">
+<p class="eyebrow">TONGJI CAMPUS FORUM / TECHNICAL APPENDIX / BLUEPRINT / HLD-0.4</p><h1>技术附录：认证与并发控制</h1><p>会话属性由框架保存；授权上下文通过应用绑定浏览器会话；互斥行供事务加锁。</p>
+<div class="diagram-container"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 832" role="img" aria-labelledby="er-infrastructure-title er-infrastructure-desc">
+<title id="er-infrastructure-title">技术附录：认证与并发控制</title>
+<desc id="er-infrastructure-desc">会话属性由框架保存；授权上下文通过应用绑定浏览器会话；互斥行供事务加锁。</desc>
+<rect x="0" y="0" width="1280" height="832" rx="0" fill="#f4f7fb" stroke="none" />
+<g data-enforcement="database" data-parent="SPRING_SESSION" data-child="SPRING_SESSION_ATTRIBUTES" data-fk="SESSION_PRIMARY_ID" data-parent-cardinality="1" data-child-cardinality="0..*">
+<path d="M 360 176 L 840 176" fill="none" stroke="#3d4f72" stroke-width="1.2"/>
+<rect x="372" y="155" width="20" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="372" y="166" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">1</text>
+<rect x="792.0" y="155" width="36.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="828" y="166" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="end" font-family="'Geist Mono', ui-monospace, monospace">0..*</text>
+<rect x="566.0" y="151" width="68.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="600" y="162" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace">ATTRIBUTES</text>
+</g>
+<g data-association="session-hash-binding" data-source="oauth_context" data-target="SPRING_SESSION" data-enforcement="application">
+<path d="M 200 424 L 200 256" fill="none" stroke="#3d4f72" stroke-width="1.2" stroke-dasharray="5,4"/>
+<rect x="206.0" y="333" width="76.0" height="16" rx="2" fill="#f4f7fb" stroke="none" /><text x="244" y="344" fill="#3d4f72" font-size="8" font-weight="400" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace">SESSION HASH</text>
+</g>
+<g data-entity="SPRING_SESSION" data-fields="PRIMARY_ID SESSION_ID PRINCIPAL_NAME EXPIRY_TIME" data-node="s">
+<rect x="40" y="96" width="320" height="160" rx="6" fill="#f4f7fb" stroke="none" />
+<rect x="40" y="96" width="320" height="160" rx="6" fill="rgba(27,79,156,0.08)" stroke="#1b4f9c" stroke-width="1.2"/>
+<path d="M 40 156 H 360" stroke="#b7c3d4" stroke-width="0.8"/>
+<text x="56" y="112" fill="#1b4f9c" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">AUXILIARY / V1</text>
+<text x="56" y="131" fill="#1a2744" font-size="14" font-weight="600" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">本站会话</text>
+<text x="56" y="147" fill="#4a6285" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">SPRING_SESSION</text>
+<text x="56" y="176" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace"># PRIMARY_ID</text>
+<text x="56" y="200" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">SESSION_ID</text>
+<text x="56" y="224" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">PRINCIPAL_NAME</text>
+<text x="56" y="248" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">EXPIRY_TIME</text>
+</g>
+<g data-entity="SPRING_SESSION_ATTRIBUTES" data-fields="SESSION_PRIMARY_ID ATTRIBUTE_NAME ATTRIBUTE_BYTES" data-node="a">
+<rect x="840" y="96" width="320" height="136" rx="6" fill="#f4f7fb" stroke="none" />
+<rect x="840" y="96" width="320" height="136" rx="6" fill="#ffffff" stroke="#1a2744" stroke-width="1.2"/>
+<path d="M 840 156 H 1160" stroke="#b7c3d4" stroke-width="0.8"/>
+<text x="856" y="112" fill="#4a6285" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">AUXILIARY / V1</text>
+<text x="856" y="131" fill="#1a2744" font-size="14" font-weight="600" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">会话属性</text>
+<text x="856" y="147" fill="#4a6285" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">SPRING_SESSION_ATTRIBUTES</text>
+<text x="856" y="176" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace"># → SESSION_PRIMARY_ID</text>
+<text x="856" y="200" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace"># ATTRIBUTE_NAME</text>
+<text x="856" y="224" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">ATTRIBUTE_BYTES</text>
+</g>
+<g data-entity="oauth_context" data-fields="state_hash session_hash provider expires_at consumed_at" data-node="o">
+<rect x="40" y="424" width="320" height="184" rx="6" fill="#f4f7fb" stroke="none" />
+<rect x="40" y="424" width="320" height="184" rx="6" fill="#ffffff" stroke="#1a2744" stroke-width="1.2"/>
+<path d="M 40 484 H 360" stroke="#b7c3d4" stroke-width="0.8"/>
+<text x="56" y="440" fill="#4a6285" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">AUXILIARY / DESIGN</text>
+<text x="56" y="459" fill="#1a2744" font-size="14" font-weight="600" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">外部授权上下文</text>
+<text x="56" y="475" fill="#4a6285" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">oauth_context</text>
+<text x="56" y="504" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace"># state_hash</text>
+<text x="56" y="528" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">session_hash</text>
+<text x="56" y="552" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">provider</text>
+<text x="56" y="576" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">expires_at</text>
+<text x="56" y="600" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">consumed_at</text>
+</g>
+<g data-entity="administration_guard" data-fields="id" data-node="g">
+<rect x="840" y="456" width="320" height="88" rx="6" fill="#f4f7fb" stroke="none" />
+<rect x="840" y="456" width="320" height="88" rx="6" fill="#ffffff" stroke="#1a2744" stroke-width="1.2"/>
+<path d="M 840 516 H 1160" stroke="#b7c3d4" stroke-width="0.8"/>
+<text x="856" y="472" fill="#4a6285" font-size="8" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">AUXILIARY / DESIGN</text>
+<text x="856" y="491" fill="#1a2744" font-size="14" font-weight="600" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">管理操作互斥</text>
+<text x="856" y="507" fill="#4a6285" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace">administration_guard</text>
+<text x="856" y="536" fill="#1a2744" font-size="9" font-weight="400" text-anchor="start" font-family="'Geist Mono', ui-monospace, monospace"># id</text>
+</g>
+<path d="M 40 660 H 1240" stroke="#b7c3d4"/>
+<text x="40" y="690" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif"># 主键</text>
+<text x="148" y="690" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">→ 外键属性</text>
+<text x="308" y="690" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">1：恰一</text>
+<text x="436" y="690" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">0..1：至多一</text>
+<text x="624" y="690" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">0..*：零至多</text>
+<text x="832" y="690" fill="#4a6285" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">同名实体为同一张表；仅列关键属性</text>
+<text x="40" y="732" fill="#4a6285" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">虚线：应用维护的关系，不代表 SQL 外键</text>
+<text x="40" y="768" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">虚线是有效授权期间的会话校验关联；登录上下文可以早于本站账号，过期后按清理策略删除。</text>
+<text x="40" y="792" fill="#1a2744" font-size="12" font-weight="400" text-anchor="start" font-family="'Geist', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif">administration_guard 仅是事务锁定位行（id=1），先初始化再加锁；不表示管理员、权限或业务实体。</text>
+</svg></div>
+<div class="notes"><ul><li>Session 属性主键为 (SESSION_PRIMARY_ID, ATTRIBUTE_NAME)，外键删除级联至所属会话。</li><li>虚线表示有效授权上下文与发起会话的应用绑定：使用 state_hash 和 session_hash 校验、限时和一次性消费，不是 SQL 外键；过期记录可待清理。</li><li>administration_guard 仅有固定 id=1 的互斥行，用于串行化关键管理操作；独立实体之间不添加虚构关系。</li></ul><p>V1–V6 表示已有迁移；DESIGN 表示目标设计。完整字段、类型及约束见 <a href="../database-schema.sql">SQL 设计快照</a>。<a href="../README.md">图件目录</a>。</p>
+<p>Diagram Design · ER / data model · Blueprint · 1280 × 832 · 2026-12-16。网页字体不可用时回退至系统字体。</p></div>
+</main></body></html>
