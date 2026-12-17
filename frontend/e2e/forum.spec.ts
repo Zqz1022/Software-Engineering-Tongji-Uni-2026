@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import type { Board, Post, PostPage, User } from '../src/api/client'
+import type { Board, CommentPage, Post, PostPage, User } from '../src/api/client'
 
 async function login(page: Page) {
   await page.goto('/login')
@@ -158,4 +158,132 @@ test('US-04 手机端拒绝空白，结果不明时保留输入且不自动重�
   expect(writes).toBe(1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: info.outputPath('post-recovery-mobile.png'), fullPage: true })
+})
+
+test('US-05 从广场读取公开评论，从帖子和作者主页进入同一私聊', async ({ page }, info) => {
+  await login(page)
+  await page.getByRole('link', { name: '软件工程课程设计，找一位前端伙伴' }).click()
+  await expect(page.getByRole('heading', { name: '帖子详情', exact: true })).toBeVisible()
+  const article = page.getByRole('article')
+  const comments = page.getByRole('region', { name: /全部评论/ })
+  const detail: Post = await (await page.request.get('/api/v1/posts/1')).json()
+  const result: CommentPage = await (await page.request.get('/api/v1/posts/1/comments')).json()
+  expect(detail.permissions.canChatWithAuthor).toBe(true)
+  expect(result.total).toBe(detail.commentCount)
+  expect(result.items.map((item) => item.body)).toEqual([
+    '有移动端的原型吗？',
+    '有的，可以一起看看。',
+  ])
+  await expect(article.getByRole('heading')).toHaveText(detail.title)
+  await expect(article.locator('p')).toHaveText(detail.body)
+  await expect(article.locator('.author')).toHaveText(detail.author.displayName)
+  await expect(article).toContainText('课程组队')
+  await expect(article).toContainText('嘉定')
+  await expect(comments.getByRole('listitem')).toHaveCount(2)
+  await expect(comments.locator('p')).toHaveText(result.items.map((item) => item.body))
+  await expect(comments.locator('.author')).toHaveText(
+    result.items.map((item) => item.author.displayName),
+  )
+  await expect(comments.locator('time').first()).toHaveAttribute(
+    'datetime',
+    result.items[0]!.createdAt,
+  )
+  await expect(comments.getByRole('listitem').last()).toContainText('楼主')
+  await page.screenshot({ path: info.outputPath('post-detail.png'), fullPage: true })
+  await article.getByRole('link', { name: '2 条评论' }).click()
+  await expect(comments).toBeInViewport()
+  await article.getByRole('button', { name: '私聊' }).click()
+  await expect(page).toHaveURL(/\/chat\/\d+$/)
+  const url = page.url()
+  const conversation = await page.request.get('/api/v1/chat/conversations/' + url.split('/').pop())
+  expect((await conversation.json()).peer.id).toBe(detail.author.id)
+  await page.goto('/posts/1')
+  await comments.locator('.author').last().click()
+  await expect(page).toHaveURL(/\/users\/1002$/)
+  await page.getByRole('button', { name: '私聊', exact: true }).click()
+  await expect(page).toHaveURL(url)
+})
+
+test('US-05 手机端评论翻页恢复、自聊拒绝、帖子不可见和匿名访问', async ({ page }, info) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await login(page)
+  await page.goto('/posts/2?boardId=1&page=3&commentPage=999')
+  await expect(page.getByText('这一页暂无评论。', { exact: false })).toBeVisible()
+  await page.getByRole('link', { name: '回到第一页' }).click()
+  await expect(page).toHaveURL('/posts/2?boardId=1&page=3')
+  await expect(page.getByText('我可以带录音设备。')).toBeVisible()
+  await expect(page.getByRole('link', { name: '返回广场' })).toHaveAttribute(
+    'href',
+    '/?boardId=1&page=3',
+  )
+  await page.reload()
+  await expect(page.getByText('我可以带录音设备。')).toBeVisible()
+  await expect(page.getByRole('button', { name: '私聊', exact: true })).toBeDisabled()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath('post-detail-mobile.png'), fullPage: true })
+  const csrf = await (await page.request.get('/api/v1/auth/csrf')).json()
+  const self = await page.request.post('/api/v1/chat/conversations', {
+    headers: { [csrf.headerName]: csrf.token },
+    data: { targetUserId: 1003 },
+  })
+  expect(self.status()).toBe(409)
+  expect((await self.json()).code).toBe('SELF_CHAT')
+  await page.goto('/posts/999999')
+  await expect(page.getByRole('alert')).toContainText('帖子不存在或已不可见')
+  await expect(page.getByRole('article')).toHaveCount(0)
+  await expect(page.locator('#comments')).toHaveCount(0)
+  await page.context().clearCookies()
+  expect((await page.request.get('/api/v1/posts/2/comments')).status()).toBe(401)
+})
+
+test('US-05 评论分页可刷新和回退，保留广场页码', async ({ page }) => {
+  await login(page)
+  // Use the real API with a smaller page so both sample comments span two pages.
+  await page.route('**/api/v1/posts/1/comments?*', async (route) => {
+    const url = new URL(route.request().url())
+    url.searchParams.set('size', '1')
+    await route.continue({ url: url.href })
+  })
+  await page.goto('/posts/1?boardId=1&page=2')
+  const comments = page.getByRole('region', { name: /全部评论/ })
+  await expect(comments.locator('p')).toHaveText(['有移动端的原型吗？'])
+  await comments.getByRole('link', { name: '下一页' }).click()
+  await expect(page).toHaveURL('/posts/1?boardId=1&page=2&commentPage=2')
+  await expect(comments.locator('p')).toHaveText(['有的，可以一起看看。'])
+  await page.reload()
+  await expect(comments.locator('p')).toHaveText(['有的，可以一起看看。'])
+  await comments.getByRole('link', { name: '上一页' }).click()
+  await expect(comments.locator('p')).toHaveText(['有移动端的原型吗？'])
+  await expect(page.getByRole('link', { name: '返回广场' })).toHaveAttribute(
+    'href',
+    '/?boardId=1&page=2',
+  )
+})
+
+test('US-05 详情打开后拉黑，私聊提交再次校验且刷新后入口禁用', async ({ page }) => {
+  await login(page)
+  await page.goto('/posts/1')
+  const chat = page.getByRole('article').getByRole('button', { name: '私聊' })
+  await expect(chat).toBeEnabled()
+  const csrf = await (await page.request.get('/api/v1/auth/csrf')).json()
+  const headers = { [csrf.headerName]: csrf.token }
+  const path = '/api/v1/chat/blocks/1002'
+  expect((await page.request.put(path, { headers })).ok()).toBe(true)
+  try {
+    const rejected = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api/v1/chat/conversations') &&
+        response.request().method() === 'POST',
+    )
+    await chat.click()
+    const response = await rejected
+    expect(response.status()).toBe(409)
+    expect((await response.json()).code).toBe('CHAT_BLOCKED')
+    await expect(page.getByRole('article').getByRole('alert')).toBeVisible()
+    await page.reload()
+    await expect(chat).toBeDisabled()
+    await expect(page.getByText('有移动端的原型吗？')).toBeVisible()
+  } finally {
+    expect((await page.request.delete(path, { headers })).ok()).toBe(true)
+  }
 })

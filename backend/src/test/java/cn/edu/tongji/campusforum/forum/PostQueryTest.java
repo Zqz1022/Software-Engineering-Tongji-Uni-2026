@@ -29,6 +29,19 @@ class PostQueryTest {
     }
 
     @Test
+    void commentsOnlyUsePagingAndRejectAmbiguousOrEmptyValues() {
+        params.add("keyword", "");
+        assertThat(PageQuery.parse(params)).isEqualTo(new PageQuery(1, 20));
+        params.set("page", "9007199254740991");
+        params.set("size", "100");
+        assertThat(PageQuery.parse(params).offset()).isEqualTo(900719925474099000L);
+        params.add("size", "20");
+        assertThatThrownBy(() -> PageQuery.parse(params)).isInstanceOf(BusinessException.class);
+        params.set("size", "");
+        assertThatThrownBy(() -> PageQuery.parse(params)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
     void rejectsAmbiguousBoardSelection() {
         params.add("boardId", "1");
         params.add("boardId", "2");

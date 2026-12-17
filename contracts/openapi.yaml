@@ -767,7 +767,7 @@ paths:
         - Forum
       summary: 读取可见评论
       description: 先检查父帖可见；按 createdAt ASC,id ASC，排除隐藏/删除评论。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-05
         - US-06

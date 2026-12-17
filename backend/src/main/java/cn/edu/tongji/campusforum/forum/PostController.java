@@ -36,4 +36,10 @@ public class PostController {
     public Post get(Principal principal, @PathVariable long postId) {
         return posts.get(Long.parseLong(principal.getName()), postId);
     }
+
+    @GetMapping("/{postId}/comments")
+    public CommentPage listComments(Principal principal, @PathVariable long postId,
+            @RequestParam MultiValueMap<String, String> params) {
+        return posts.listComments(Long.parseLong(principal.getName()), postId, PageQuery.parse(params));
+    }
 }

@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import jakarta.servlet.http.Cookie;
+import org.apache.ibatis.session.SqlSession;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,7 @@ class PostListIT {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper json;
+    @Autowired SqlSession sql;
     private Cookie session;
 
     @BeforeEach
@@ -52,6 +54,10 @@ class PostListIT {
         return get("/api/v1/posts").cookie(session);
     }
 
+    private MockHttpServletRequestBuilder comments(long postId) {
+        return get("/api/v1/posts/{postId}/comments", postId).cookie(session);
+    }
+
     @BeforeEach
     void prepareBoards() {
         // Keep the dev examples intact after rollback, including when an assertion fails.
@@ -72,6 +78,89 @@ class PostListIT {
                   (106,92,1001,'JIADING','其他','组队 %_!', 'VISIBLE',true,'2026-11-28 08:00:00','2026-11-28 08:00:00'),
                   (107,93,1001,'JIADING','停用','组队 %_!', 'VISIBLE',true,'2026-12-01 08:00:00','2026-12-01 08:00:00')
                 """);
+    }
+
+    @Test
+    void readsOnlyPublicCommentsInStableOrderEvenWhenCommentingIsClosed() throws Exception {
+        jdbc.update("""
+                INSERT INTO forum_comment (id,post_id,author_id,body,visibility,created_at,updated_at) VALUES
+                  (201,102,1002,'后发','VISIBLE','2026-12-01 10:00:00',UTC_TIMESTAMP(3)),
+                  (202,102,1001,'隐藏','HIDDEN','2026-12-01 08:00:00',UTC_TIMESTAMP(3)),
+                  (203,102,1001,'删除','DELETED','2026-12-01 08:00:00',UTC_TIMESTAMP(3)),
+                  (204,102,1001,'<b>先发</b>😀','VISIBLE','2026-12-01 09:00:00.123',UTC_TIMESTAMP(3)),
+                  (205,102,1002,'同一时间','VISIBLE','2026-12-01 09:00:00.123',UTC_TIMESTAMP(3)),
+                  (206,101,1001,'另一帖','VISIBLE','2026-12-01 08:00:00',UTC_TIMESTAMP(3))
+                """);
+        jdbc.update("UPDATE app_user SET display_name='乙同学',status='RESTRICTED',campus='HUXI' WHERE id=1002");
+        jdbc.update("INSERT INTO membership_entitlement VALUES (1002, '2099-01-01', NULL, UTC_TIMESTAMP(3))");
+        mvc.perform(get("/api/v1/posts/102").cookie(session)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.commentCount").value(3))
+                .andExpect(jsonPath("$.permissions.canComment").value(false))
+                .andExpect(jsonPath("$.permissions.canChatWithAuthor").value(false));
+        mvc.perform(comments(102)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.page").value(1)).andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.items[*].id").value(contains(204, 205, 201)))
+                .andExpect(jsonPath("$.items[0].postId").value(102))
+                .andExpect(jsonPath("$.items[0].body").value("<b>先发</b>😀"))
+                .andExpect(jsonPath("$.items[0].createdAt").value("2026-12-01T09:00:00.123Z"))
+                .andExpect(jsonPath("$.items[0].author.id").value(1001))
+                .andExpect(jsonPath("$.items[0].author.membership.goldName").value(false))
+                .andExpect(jsonPath("$.items[0].canDelete").value(true))
+                .andExpect(jsonPath("$.items[0].canReport").value(false))
+                .andExpect(jsonPath("$.items[1].author.displayName").value("乙同学"))
+                .andExpect(jsonPath("$.items[1].author.campus").value("HUXI"))
+                .andExpect(jsonPath("$.items[1].author.membership.goldName").value(true))
+                .andExpect(jsonPath("$.items[1].author.status").doesNotExist())
+                .andExpect(jsonPath("$.items[1].visibility").doesNotExist())
+                .andExpect(jsonPath("$.items[1].canDelete").value(false))
+                .andExpect(jsonPath("$.items[1].canReport").value(true));
+        mvc.perform(comments(102).param("page", "2").param("size", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.page").value(2))
+                .andExpect(jsonPath("$.size").value(1)).andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.items[*].id").value(contains(205)));
+        mvc.perform(comments(102).param("page", "9007199254740991").param("size", "100"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.items").isEmpty());
+        mvc.perform(comments(103)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0)).andExpect(jsonPath("$.items").isEmpty());
+    }
+
+    @Test
+    void commentsNeverRevealContentOrCountsForUnavailableParents() throws Exception {
+        jdbc.update("""
+                INSERT INTO forum_comment (post_id,author_id,body,created_at,updated_at)
+                SELECT id,1001,'不可见',UTC_TIMESTAMP(3),UTC_TIMESTAMP(3)
+                FROM forum_post WHERE id IN (104,105,107)
+                """);
+        for (int id : new int[]{104, 105, 107, 999999}) {
+            mvc.perform(comments(id)).andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("NOT_FOUND"))
+                    .andExpect(jsonPath("$.items").doesNotExist()).andExpect(jsonPath("$.total").doesNotExist());
+        }
+    }
+
+    @Test
+    void rejectsInvalidCommentPagingAndPostIds() throws Exception {
+        for (String query : new String[]{"page=0", "page=abc", "page=9007199254740992", "page=1&page=2",
+                "size=", "size=0", "size=101", "size=1.5", "size=1&size=1"}) {
+            mvc.perform(get("/api/v1/posts/101/comments?" + query).cookie(session))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        }
+        for (String id : new String[]{"0", "-1", "abc", "9007199254740992"}) {
+            mvc.perform(get("/api/v1/posts/{postId}/comments", id).cookie(session))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        }
+    }
+
+    @Test
+    void commentsRequireAnActiveAccountOnEveryPage() throws Exception {
+        mvc.perform(get("/api/v1/posts/101/comments")).andExpect(status().isUnauthorized());
+        mvc.perform(comments(101)).andExpect(status().isOk());
+        jdbc.update("UPDATE app_user SET status='RESTRICTED' WHERE id=1001");
+        sql.clearCache();
+        mvc.perform(comments(101).param("page", "2")).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCOUNT_RESTRICTED"));
     }
 
     @Test

@@ -2,9 +2,12 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError, type Board, type CampusItem, type Post } from '../../api/client'
+import AppIcon from '../../components/AppIcon.vue'
 import { useSessionStore } from '../auth/session'
+import StartChatButton from '../chat/StartChatButton.vue'
 import PostComposer from './PostComposer.vue'
 import PostArticle from './PostArticle.vue'
+import PostComments from './PostComments.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -18,6 +21,12 @@ const creating = computed(() => route.name === 'post-new')
 const board = computed(() => boards.value.find((item) => item.id === post.value?.boardId))
 const campus = computed(() => campuses.value.find((item) => item.code === post.value?.campus))
 const retry = ref(0)
+const active = computed(() => session.user?.status === 'ACTIVE')
+
+function unavailable() {
+  post.value = undefined
+  error.value = '帖子不存在或已不可见。'
+}
 
 function sessionError(cause: ApiError) {
   session.user = null
@@ -28,7 +37,7 @@ function sessionError(cause: ApiError) {
 }
 
 watch(
-  [() => route.fullPath, retry],
+  [() => route.path, () => route.query.boardId, retry],
   async (_, __, onCleanup) => {
     let stale = false
     onCleanup(() => {
@@ -59,12 +68,8 @@ watch(
         (cause.status === 401 || cause.code === 'ACCOUNT_RESTRICTED')
       ) {
         sessionError(cause)
-      } else {
-        error.value =
-          cause instanceof ApiError && cause.code === 'NOT_FOUND'
-            ? '帖子不存在或已不可见。'
-            : '加载失败，请稍后重试。'
-      }
+      } else if (cause instanceof ApiError && cause.code === 'NOT_FOUND') unavailable()
+      else error.value = '加载失败，请稍后重试。'
     } finally {
       if (!stale) loading.value = false
     }
@@ -96,8 +101,33 @@ watch(
         <p v-if="!boards.length || !campuses.length" role="status">暂无可用的板块或校区。</p>
         <PostComposer v-else :boards="boards" :campuses="campuses" @session-error="sessionError" />
       </template>
-      <PostArticle v-else-if="post" :post="post" :campus="campus?.name" :board="board?.name" />
+      <PostArticle v-else-if="post" :post="post" :campus="campus?.name" :board="board?.name">
+        <a
+          v-if="active && post.commentsEnabled && post.permissions.canComment"
+          class="comments"
+          href="#comments"
+        >
+          <AppIcon name="comment" />{{ post.commentCount }} 条评论
+        </a>
+        <span v-else>{{ post.commentsEnabled ? '暂不可评论' : '已关闭评论' }}</span>
+        <StartChatButton
+          :target-user-id="post.author.id"
+          @session-error="sessionError"
+          :disabled="
+            !active || !post.permissions.canChatWithAuthor || post.author.id === session.user?.id
+          "
+        />
+      </PostArticle>
     </div>
+    <PostComments
+      v-if="post"
+      :key="post.id"
+      :post-id="post.id"
+      :author-id="post.author.id"
+      @total="post.commentCount = $event"
+      @session-error="sessionError"
+      @unavailable="unavailable"
+    />
   </section>
 </template>
 
@@ -120,6 +150,15 @@ h1 {
   border: 1px solid #dfe7ec;
   background: white;
   border-radius: 16px;
+}
+.comments {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  text-decoration: none;
+}
+.comments:hover {
+  text-decoration: underline;
 }
 p {
   margin: 0;
