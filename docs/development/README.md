@@ -73,7 +73,7 @@ Spring Boot、MyBatis、Flyway 等库的具体版本固定在 pom 和父 BOM 中
 
 ## 4. 接口与数据开发
 
-登录后的公共布局位于 `frontend/src/layouts/AppLayout.vue`。顶部导航对应广场 `/`、聊天 `/chat`、VIP `/vip`，头像菜单进入编辑账号 `/account` 或退出登录。广场的发帖页 `/posts/new` 和单帖页 `/posts/:postId` 沿用公共导航、路由守卫和会话。顶部、资料页与论坛共用 UserAvatar，头像缺失或加载失败时显示默认图标。
+登录后的公共布局位于 `frontend/src/layouts/AppLayout.vue`。顶部导航对应广场 `/`、聊天 `/chat`、VIP `/vip`，头像菜单进入编辑账号 `/account` 或退出登录。广场的发帖页 `/posts/new`、单帖页 `/posts/:postId` 和[编辑页](us07-edit.md) `/posts/:postId/edit` 沿用公共导航、路由守卫和会话。顶部、资料页与论坛共用 UserAvatar，头像缺失或加载失败时显示默认图标。
 
 接口规范见 [契约维护说明](../../contracts/README.md)。后端请求校验失败返回 400，未认证返回 401，权限或 CSRF 不通过返回 403；前端不把失败展示成成功。Cookie 不进入 localStorage，会员及管理身份由后端判定。
 

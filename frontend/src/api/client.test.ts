@@ -4,6 +4,23 @@ import { api, ApiError } from './client'
 afterEach(() => vi.unstubAllGlobals())
 
 describe('API client', () => {
+  it('updates an existing post via PUT with the current CSRF header and complete input', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ headerName: 'X-EDIT-CSRF', token: 'edit-token' }))
+      .mockResolvedValueOnce(Response.json({ id: 42, title: '更新' }))
+    vi.stubGlobal('fetch', fetch)
+    const input = { title: '更新', body: '  新正文  ', boardId: 9, campus: 'HUBEI' } as const
+    await expect(api.updatePost(42, input)).resolves.toMatchObject({ id: 42, title: '更新' })
+    expect(fetch).toHaveBeenNthCalledWith(1, '/api/v1/auth/csrf', { credentials: 'same-origin' })
+    expect(fetch).toHaveBeenNthCalledWith(2, '/api/v1/posts/42', {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-EDIT-CSRF': 'edit-token' },
+      body: JSON.stringify(input),
+    })
+  })
+
   it('publishes the four post fields with session CSRF and reads the resulting post', async () => {
     const fetch = vi
       .fn()

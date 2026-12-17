@@ -44,6 +44,7 @@ beforeEach(() => {
     ],
   })
   vi.spyOn(api, 'campuses').mockResolvedValue({ items: [{ code: 'JIADING', name: '嘉定' }] })
+  vi.spyOn(api, 'updatePost').mockResolvedValue(saved)
   vi.spyOn(api, 'createPost').mockResolvedValue(saved)
   vi.spyOn(api, 'getPost').mockResolvedValue(saved)
   vi.spyOn(api, 'listComments').mockResolvedValue({ items: [], total: 0, page: 1, size: 20 })
@@ -57,6 +58,7 @@ async function open(path = '/posts/new?boardId=7&page=2') {
     routes: [
       { path: '/', name: 'home', component },
       { path: '/posts/new', name: 'post-new', component: PostEntryPage },
+      { path: '/posts/:postId/edit', name: 'post-edit', component: PostEntryPage },
       { path: '/posts/:postId', name: 'post-detail', component: PostEntryPage },
       { path: '/users/:userId', name: 'user-profile', component },
       { path: '/login', name: 'login', component },
@@ -347,5 +349,125 @@ describe('US-04 发布帖子', () => {
     await flushPromises()
     expect(wrapper.find('article').exists()).toBe(false)
     expect(wrapper.get('[role=alert]').text()).toContain('不可见')
+  })
+})
+
+describe('US-07 编辑本人帖子', () => {
+  it('prefills from the post, submits once and reloads the moved post without the old board page', async () => {
+    const router = await open('/posts/42?boardId=7&page=3&commentPage=2')
+    await wrapper.get('article .edit').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/posts/42/edit')
+    expect(wrapper.find('#comments').exists()).toBe(false)
+    expect(wrapper.get<HTMLSelectElement>('#post-board').element.value).toBe('9')
+    expect(wrapper.get<HTMLSelectElement>('#post-campus').element.value).toBe(saved.campus)
+    expect(wrapper.get<HTMLInputElement>('#post-title').element.value).toBe(saved.title)
+    expect(wrapper.get<HTMLTextAreaElement>('#post-body').element.value).toBe(saved.body)
+    const changed = { ...saved, title: '新标题', body: '  正文\n😀  ', boardId: 7 }
+    let finish!: (post: Post) => void
+    vi.mocked(api.updatePost).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
+    await wrapper.get('#post-board').setValue('7')
+    await wrapper.get('#post-title').setValue(' 新标题　')
+    await wrapper.get('#post-body').setValue(changed.body)
+    await wrapper.get('form').trigger('submit')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.get('form button').attributes('disabled')).toBeDefined()
+    expect(api.createPost).not.toHaveBeenCalled()
+    expect(api.updatePost).toHaveBeenCalledTimes(1)
+    expect(api.updatePost).toHaveBeenCalledWith(42, {
+      title: changed.title,
+      body: changed.body,
+      boardId: 7,
+      campus: saved.campus,
+    })
+    vi.mocked(api.getPost).mockResolvedValueOnce(changed)
+    finish(changed)
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/posts/42?boardId=7&commentPage=2')
+    expect(wrapper.get('article h2').text()).toBe('新标题')
+    expect(wrapper.get('article p').element.textContent).toBe(changed.body)
+    expect(wrapper.get('header a').attributes('href')).toBe('/?boardId=7')
+  })
+
+  it('keeps pagination on the same board and validates text before saving', async () => {
+    const router = await open('/posts/42/edit?boardId=9&page=4&commentPage=2')
+    expect(api.listComments).not.toHaveBeenCalled()
+    await wrapper.get('textarea').setValue('　')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.get('[role=alert]').text()).toContain('正文不能为空')
+    expect(api.updatePost).not.toHaveBeenCalled()
+    await wrapper.get('textarea').setValue(saved.body)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/posts/42?boardId=9&page=4&commentPage=2')
+  })
+
+  it.each([
+    { ...saved, permissions: { ...saved.permissions, canEdit: false } },
+    { ...saved, author: { ...saved.author, id: 1002 } },
+  ])('checks permission and ownership on both the detail and direct edit routes', async (post) => {
+    vi.mocked(api.getPost).mockResolvedValue(post)
+    const router = await open('/posts/42')
+    expect(wrapper.find('.edit').exists()).toBe(false)
+    await router.push('/posts/42/edit')
+    await flushPromises()
+    expect(wrapper.get('[role=alert]').text()).toContain('只能编辑本人')
+    expect(wrapper.find('form').exists()).toBe(false)
+    expect(wrapper.find('#comments').exists()).toBe(false)
+    expect(api.updatePost).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [new ApiError(403, 'FORBIDDEN', '无权限'), '无权限'],
+    [new ApiError(404, 'NOT_FOUND', '不可见'), '原帖不可见或板块已停用'],
+    [new Error('offline'), '无法确认保存结果'],
+  ] as const)(
+    'keeps changes after a failed edit and allows cancellation (%s)',
+    async (cause, message) => {
+      vi.mocked(api.updatePost).mockRejectedValueOnce(cause)
+      const router = await open('/posts/42/edit?boardId=9&page=2')
+      await wrapper.get('textarea').setValue('未保存草稿')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(wrapper.get('[role=alert]').text()).toContain(message)
+      expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('未保存草稿')
+      expect(wrapper.get('[role=alert] a').attributes('href')).toBe('/posts/42')
+      await wrapper.get('footer a').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe('/posts/42?boardId=9&page=2')
+      expect(wrapper.get('article p').element.textContent).toBe(saved.body)
+      expect(api.updatePost).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('leaves the edit page when the session expires during save', async () => {
+    vi.mocked(api.updatePost).mockRejectedValueOnce(new ApiError(401, 'UNAUTHENTICATED', '请登录'))
+    const router = await open('/posts/42/edit')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(useSessionStore().user).toBeNull()
+    expect(router.currentRoute.value.name).toBe('login')
+  })
+
+  it('ignores an old save after switching to another post', async () => {
+    let finish!: (post: Post) => void
+    vi.mocked(api.updatePost).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
+    const router = await open('/posts/42/edit')
+    await wrapper.get('form').trigger('submit')
+    vi.mocked(api.getPost).mockResolvedValueOnce({ ...saved, id: 43, title: '另一篇' })
+    await router.push('/posts/43/edit')
+    await flushPromises()
+    finish(saved)
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/posts/43/edit')
+    expect(wrapper.get<HTMLInputElement>('#post-title').element.value).toBe('另一篇')
   })
 })

@@ -1,32 +1,48 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api, ApiError, type Board, type CampusItem, type PostInput } from '../../api/client'
+import {
+  api,
+  ApiError,
+  type Board,
+  type CampusItem,
+  type Post,
+  type PostInput,
+} from '../../api/client'
 import AppIcon from '../../components/AppIcon.vue'
 
-const props = defineProps<{ boards: Board[]; campuses: CampusItem[] }>()
+const props = defineProps<{ boards: Board[]; campuses: CampusItem[]; post?: Post }>()
 const emit = defineEmits<{ sessionError: [error: ApiError] }>()
 const route = useRoute()
 const router = useRouter()
-const initial = props.boards.find((item) => String(item.id) === route.query.boardId)
+const original = props.post
+const initial = props.boards.find((item) =>
+  original ? item.id === original.boardId : String(item.id) === route.query.boardId,
+)
 const available = ref(props.boards)
 const boardId = ref(initial?.id)
-const campus = ref<PostInput['campus']>()
-const title = ref('')
-const body = ref('')
+const campus = ref<PostInput['campus'] | undefined>(original?.campus)
+const title = ref(original?.title ?? '')
+const body = ref(original?.body ?? '')
 const titleLength = computed(() => Array.from(title.value.trim()).length)
 const bodyLength = computed(() => Array.from(body.value).length)
 const sending = ref(false)
 const error = ref(
-  route.query.boardId !== undefined && !initial ? '板块不存在或已停用，请重新选择。' : '',
+  (original || route.query.boardId !== undefined) && !initial
+    ? '板块不存在或已停用，请重新选择。'
+    : '',
 )
+const submitLabel = computed(() => {
+  if (original) return sending.value ? '保存中…' : '保存修改'
+  return sending.value ? '发布中…' : '发布帖子'
+})
 const uncertainBoard = ref<number>()
 let disposed = false
 onBeforeUnmount(() => {
   disposed = true
 })
 
-async function publish() {
+async function submit() {
   if (sending.value) return
   error.value = ''
   if (!boardId.value || !campus.value) {
@@ -45,17 +61,22 @@ async function publish() {
   sending.value = true
   uncertainBoard.value = undefined
   try {
-    const post = await api.createPost({
+    const input: PostInput = {
       title: title.value.trim(),
       body: body.value,
       boardId: boardId.value,
       campus: campus.value,
-    })
+    }
+    const post = original ? await api.updatePost(original.id, input) : await api.createPost(input)
     if (!disposed) {
       await router.replace({
         name: 'post-detail',
         params: { postId: post.id },
-        query: { boardId: post.boardId },
+        query: {
+          boardId: post.boardId,
+          page: original?.boardId === post.boardId ? route.query.page : undefined,
+          commentPage: original ? route.query.commentPage : undefined,
+        },
       })
     }
   } catch (cause) {
@@ -63,6 +84,8 @@ async function publish() {
     if (cause instanceof ApiError && cause.status < 500) {
       if (cause.status === 401 || cause.code === 'ACCOUNT_RESTRICTED') {
         emit('sessionError', cause)
+      } else if (cause.code === 'NOT_FOUND' && original) {
+        error.value = '原帖不可见或板块已停用，请先查看原帖并确认所选板块。'
       } else if (cause.code === 'NOT_FOUND') {
         available.value = available.value.filter((item) => item.id !== boardId.value)
         boardId.value = undefined
@@ -72,7 +95,9 @@ async function publish() {
       }
     } else {
       uncertainBoard.value = boardId.value
-      error.value = '暂时无法确认发布结果，请先查看板块，避免重复发布。'
+      error.value = original
+        ? '暂时无法确认保存结果，请先查看帖子，避免覆盖更新。'
+        : '暂时无法确认发布结果，请先查看板块，避免重复发布。'
     }
   } finally {
     sending.value = false
@@ -81,7 +106,7 @@ async function publish() {
 </script>
 
 <template>
-  <form novalidate :aria-busy="sending" @submit.prevent="publish">
+  <form novalidate :aria-busy="sending" @submit.prevent="submit">
     <div class="tags">
       <div>
         <label for="post-board">板块</label>
@@ -132,7 +157,14 @@ async function publish() {
     <div v-if="error" role="alert">
       {{ error }}
       <RouterLink
-        v-if="uncertainBoard"
+        v-if="original"
+        :to="{ name: 'post-detail', params: { postId: original.id } }"
+        target="_blank"
+        rel="noopener"
+        >查看帖子（新窗口）</RouterLink
+      >
+      <RouterLink
+        v-else-if="uncertainBoard"
         :to="{ name: 'home', query: { boardId: uncertainBoard } }"
         target="_blank"
         rel="noopener"
@@ -140,9 +172,18 @@ async function publish() {
       >
     </div>
     <footer>
-      <span>发布后，所有已登录的同学都能看到这篇帖子。</span>
+      <template v-if="original">
+        <RouterLink
+          v-if="!sending"
+          :to="{ name: 'post-detail', params: { postId: original.id }, query: route.query }"
+          replace
+          >取消编辑</RouterLink
+        >
+        <span v-else>正在保存修改…</span>
+      </template>
+      <span v-else>发布后，所有已登录的同学都能看到这篇帖子。</span>
       <button type="submit" :disabled="sending || !available.length">
-        <AppIcon name="write" />{{ sending ? '发布中…' : '发布帖子' }}
+        <AppIcon name="write" />{{ submitLabel }}
       </button>
     </footer>
   </form>
@@ -169,6 +210,11 @@ footer {
 label {
   font-size: 0.95rem;
   font-weight: 600;
+}
+a {
+  color: var(--el-color-primary);
+  font-size: 0.9rem;
+  text-underline-offset: 3px;
 }
 span {
   font-size: 0.82rem;
