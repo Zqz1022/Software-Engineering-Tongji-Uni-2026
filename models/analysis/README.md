@@ -1,8 +1,8 @@
 # 同济大学校园论坛与站内私聊系统分析模型
 
-版本 1.0，2026-12-14；配套[需求分析规约 RAS-1.0](../../docs/requirements/requirements-analysis-specification.md)、[CRC 卡](crc-cards.md)与[追溯矩阵 v1](traceability.md)，评审签字见[第 5 课评审单](../../docs/reviews/lesson05-analysis-review.md)。
+版本 1.1，2026-12-14；配套[需求分析规约 RAS-1.1](../../docs/requirements/requirements-analysis-specification.md)、[CRC 卡](crc-cards.md)与[追溯矩阵 v1.1](traceability.md)，本次增量评审见[US-02 文档同步评审单](../../docs/reviews/us02-document-sync-review.md)，第 5 课基线评审记录独立保留。
 
-以 [SRS 1.0](../../docs/requirements/software-requirements-specification.md)、[用例与场景说明](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/blob/srs-v1.0/docs/requirements/use-cases-and-scenarios.md)和[用例图源](../requirements/use-cases.puml)为依据。类图展开领域对象、关系及约束。状态图追踪对象或规则的状态变化，顺序图描述参与者、界面、控制与领域对象之间的交互。
+以 [SRS 1.0](../../docs/requirements/software-requirements-specification.md)、[US-02 头像变更](../../docs/requirements/changes/CR-2026-12-11-us02-avatar.md)、[用例与场景说明](../../docs/requirements/use-cases-and-scenarios.md)和[用例图源](../requirements/use-cases.puml)为依据。类图展开领域对象、关系及约束。状态图追踪对象或规则的状态变化，顺序图描述参与者、界面、控制与领域对象之间的交互。
 
 ## 类图与用例
 
