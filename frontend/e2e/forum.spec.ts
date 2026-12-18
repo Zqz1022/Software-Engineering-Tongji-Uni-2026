@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { Board, CommentPage, Post, PostPage, User } from '../src/api/client'
 
-async function login(page: Page) {
+async function login(page: Page, userId = '1003') {
   await page.goto('/login')
-  await page.getByLabel('选择联调账号').selectOption('1003')
+  await page.getByLabel('选择联调账号').selectOption(userId)
   await page.getByRole('button', { name: '进入论坛' }).click()
   await expect(page.getByRole('heading', { name: '广场', exact: true })).toBeVisible()
 }
@@ -286,4 +286,128 @@ test('US-05 详情打开后拉黑，私聊提交再次校验且刷新后入口�
   } finally {
     expect((await page.request.delete(path, { headers })).ok()).toBe(true)
   }
+})
+
+test('US-06 跨账号发表评论，进入新尾页并在刷新和广场中核对记录', async ({ page }, info) => {
+  await login(page)
+  const csrf = await (await page.request.get('/api/v1/auth/csrf')).json()
+  const headers = { [csrf.headerName]: csrf.token }
+  const boards: Board[] = (await (await page.request.get('/api/v1/boards')).json()).items
+  const boardId = boards.find((item) => item.code === 'events')!.id
+  const title = '校园摄影交流 ' + Date.now()
+  const created = await page.request.post('/api/v1/posts', {
+    headers,
+    data: { boardId, title, body: '周六有同学来拍照吗？', campus: 'SIPING' },
+  })
+  expect(created.status()).toBe(201)
+  const post: Post = await created.json()
+  const path = `/api/v1/posts/${post.id}/comments`
+  const initial = await page.request.post(path, { headers, data: { body: '下午两点集合。' } })
+  expect(initial.status()).toBe(201)
+  await page.context().clearCookies()
+  await login(page, '1004')
+  const author: User = await (await page.request.get('/api/v1/auth/me')).json()
+  // Keep both pages on the real database and make the second comment start a new page.
+  await page.route(`**${path}?*`, async (route) => {
+    const url = new URL(route.request().url())
+    url.searchParams.set('size', '1')
+    await route.continue({ url: url.href })
+  })
+  await page.goto(`/posts/${post.id}?boardId=${boardId}`)
+  const comments = page.getByRole('region', { name: /全部评论/ })
+  await expect(comments.getByRole('listitem')).toContainText('下午两点集合。')
+  await page.getByRole('link', { name: '1 条评论' }).click()
+  const draft = comments.getByLabel('评论正文')
+  const body = '  我可以参加！📷\n<b>在哪儿集合？</b>  '
+  await draft.fill(body)
+  const write = page.waitForResponse(
+    (r) => r.url().endsWith(path) && r.request().method() === 'POST',
+  )
+  await comments.getByRole('button', { name: '发表评论' }).click()
+  const response = await write
+  expect(response.status()).toBe(201)
+  expect(response.request().postDataJSON()).toEqual({ body })
+  const saved: CommentPage['items'][number] = await response.json()
+  expect(saved).toMatchObject({
+    postId: post.id,
+    body,
+    author: { id: author.id },
+    canDelete: true,
+    canReport: false,
+  })
+  await expect(page).toHaveURL(`/posts/${post.id}?boardId=${boardId}&commentPage=2`)
+  await expect(draft).toHaveValue('')
+  const item = comments.getByRole('listitem')
+  await expect(item.locator('p')).toHaveJSProperty('textContent', body)
+  await expect(item).toBeInViewport()
+  await expect(page.getByRole('article')).toContainText('2 条评论')
+  await page.screenshot({ path: info.outputPath('comment-published.png'), fullPage: true })
+  await page.reload()
+  await expect(item.locator('.author')).toHaveText(author.displayName)
+  await expect(item.locator('time')).toHaveAttribute('datetime', saved.createdAt)
+  await expect(item.locator('p')).toHaveJSProperty('textContent', body)
+  await expect(item.locator('b')).toHaveCount(0)
+  await expect(item).not.toContainText('楼主')
+  await page.getByRole('link', { name: '返回广场' }).click()
+  await expect(page.getByRole('article').filter({ hasText: title })).toContainText('2 条评论')
+  const result: CommentPage = await (await page.request.get(path)).json()
+  expect(result.total).toBe(2)
+  expect(result.items[1]).toEqual(saved)
+})
+
+test('US-06 手机端校验空白，提交时关闭评论后保留草稿与历史', async ({ page }, info) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await login(page)
+  await page.goto('/posts/1')
+  const comments = page.getByRole('region', { name: /全部评论/ })
+  await expect(comments.getByRole('listitem')).toHaveCount(2)
+  const draft = comments.getByLabel('评论正文')
+  const publish = comments.getByRole('button', { name: '发表评论' })
+  let writes = 0
+  await page.route('**/api/v1/posts/1/comments', async (route) => {
+    writes++
+    await route.fulfill({
+      status: 409,
+      json: { code: 'COMMENTS_CLOSED', status: 409, message: '该帖已关闭评论' },
+    })
+  })
+  await draft.fill('　 \n')
+  await publish.click()
+  await expect(comments.getByRole('alert')).toContainText('评论不能为空')
+  expect(writes).toBe(0)
+  await draft.fill('可以看看设计稿吗？')
+  await publish.click()
+  await expect(comments.getByRole('alert')).toContainText('草稿未发表')
+  await expect(page.getByRole('article')).toContainText('已关闭评论')
+  await expect(draft).toHaveValue('可以看看设计稿吗？')
+  await expect(draft).not.toBeEditable()
+  await expect(publish).toHaveCount(0)
+  await expect(comments.getByRole('listitem')).toHaveCount(2)
+  expect(writes).toBe(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath('comment-closed-mobile.png'), fullPage: true })
+})
+
+test('US-06 服务端拒绝空白、伪造作者、缺少 CSRF 和匿名提交，评论数不变', async ({ page }) => {
+  await login(page)
+  const path = '/api/v1/posts/1/comments'
+  const csrf = await (await page.request.get('/api/v1/auth/csrf')).json()
+  const headers = { [csrf.headerName]: csrf.token }
+  const data = { body: '参加讨论' }
+  const before: CommentPage = await (await page.request.get(path)).json()
+  for (const input of [{ body: '　\n' }, { ...data, authorId: 1001 }]) {
+    const rejected = await page.request.post(path, { headers, data: input })
+    expect(rejected.status()).toBe(400)
+    expect((await rejected.json()).code).toBe('INVALID_REQUEST')
+  }
+  expect((await page.request.post(path, { data })).status()).toBe(403)
+  await page.context().clearCookies()
+  const anonymous = await (await page.request.get('/api/v1/auth/csrf')).json()
+  const response = await page.request.post(path, {
+    headers: { [anonymous.headerName]: anonymous.token },
+    data,
+  })
+  expect(response.status()).toBe(401)
+  await login(page)
+  expect(await (await page.request.get(path)).json()).toEqual(before)
 })

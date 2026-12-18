@@ -44,6 +44,28 @@ describe('API client', () => {
     ])
   })
 
+  it('posts only the original comment body with the current session CSRF header', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ headerName: 'X-COMMENT-CSRF', token: 'current' }))
+      .mockResolvedValueOnce(Response.json({ id: 18, postId: 42 }, { status: 201 }))
+    vi.stubGlobal('fetch', fetch)
+    const body = '  你好 😀\n  '
+    await expect(api.createComment(42, { body })).resolves.toMatchObject({ id: 18, postId: 42 })
+    expect(fetch.mock.calls).toEqual([
+      ['/api/v1/auth/csrf', { credentials: 'same-origin' }],
+      [
+        '/api/v1/posts/42/comments',
+        {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', 'X-COMMENT-CSRF': 'current' },
+          body: JSON.stringify({ body }),
+        },
+      ],
+    ])
+  })
+
   it('uploads multipart with CSRF and lets the browser set the boundary', async () => {
     const fetch = vi
       .fn()

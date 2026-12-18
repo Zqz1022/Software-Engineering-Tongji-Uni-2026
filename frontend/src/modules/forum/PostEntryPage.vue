@@ -22,6 +22,9 @@ const board = computed(() => boards.value.find((item) => item.id === post.value?
 const campus = computed(() => campuses.value.find((item) => item.code === post.value?.campus))
 const retry = ref(0)
 const active = computed(() => session.user?.status === 'ACTIVE')
+const canComment = computed(
+  () => active.value && !!post.value?.commentsEnabled && post.value.permissions.canComment,
+)
 
 function unavailable() {
   post.value = undefined
@@ -102,11 +105,7 @@ watch(
         <PostComposer v-else :boards="boards" :campuses="campuses" @session-error="sessionError" />
       </template>
       <PostArticle v-else-if="post" :post="post" :campus="campus?.name" :board="board?.name">
-        <a
-          v-if="active && post.commentsEnabled && post.permissions.canComment"
-          class="comments"
-          href="#comments"
-        >
+        <a v-if="canComment" class="comments" href="#comments">
           <AppIcon name="comment" />{{ post.commentCount }} 条评论
         </a>
         <span v-else>{{ post.commentsEnabled ? '暂不可评论' : '已关闭评论' }}</span>
@@ -124,6 +123,8 @@ watch(
       :key="post.id"
       :post-id="post.id"
       :author-id="post.author.id"
+      :can-comment="canComment"
+      @closed="post.commentsEnabled = false"
       @total="post.commentCount = $event"
       @session-error="sessionError"
       @unavailable="unavailable"
