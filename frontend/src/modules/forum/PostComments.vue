@@ -1,13 +1,21 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, nextTick, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError, type CommentPage } from '../../api/client'
+import CommentComposer from './CommentComposer.vue'
 import ForumByline from './ForumByline.vue'
 
-const props = defineProps<{ postId: number; authorId: number }>()
-const emit = defineEmits<{ sessionError: [error: ApiError]; unavailable: []; total: [number] }>()
+const props = defineProps<{ postId: number; authorId: number; canComment: boolean }>()
+const emit = defineEmits<{
+  sessionError: [error: ApiError]
+  unavailable: []
+  total: [number]
+  closed: []
+}>()
 const route = useRoute()
+const router = useRouter()
 const comments = ref<CommentPage>()
+let latest: { id?: number } | undefined
 const retry = ref(0)
 const failed = ref(false)
 const page = computed(() => {
@@ -25,6 +33,19 @@ function location(page: number) {
   return { query: { ...route.query, commentPage: page === 1 ? undefined : page } }
 }
 
+function denied(cause: ApiError) {
+  if (cause.code === 'NOT_FOUND') emit('unavailable')
+  else emit('sessionError', cause)
+}
+
+function showLatest(id?: number) {
+  latest = { id }
+  const current = comments.value
+  const target = current ? Math.floor(current.total / current.size) + 1 : 1
+  if (target === page.value) retry.value++
+  else void router.replace(location(target))
+}
+
 watch(
   [page, retry],
   async ([current], _, onCleanup) => {
@@ -40,15 +61,27 @@ watch(
       if (stale) return
       comments.value = result
       emit('total', result.total)
+      if (latest) {
+        // The previous total can be stale if another reader has just commented.
+        const id = latest.id
+        const last = Math.max(1, pages.value)
+        if (last !== current && !result.items.some((item) => item.id === id)) {
+          void router.replace(location(last))
+          return
+        }
+        latest = undefined
+        await nextTick()
+        const target = id ?? result.items.at(-1)?.id
+        if (!stale && target)
+          document.getElementById(`comment-${target}`)?.scrollIntoView({ block: 'nearest' })
+      }
     } catch (cause) {
       if (stale) return
       if (
         cause instanceof ApiError &&
-        (cause.status === 401 || cause.code === 'ACCOUNT_RESTRICTED')
+        (cause.status === 401 || cause.code === 'ACCOUNT_RESTRICTED' || cause.code === 'NOT_FOUND')
       ) {
-        emit('sessionError', cause)
-      } else if (cause instanceof ApiError && cause.code === 'NOT_FOUND') {
-        emit('unavailable')
+        denied(cause)
       } else {
         failed.value = true
       }
@@ -63,6 +96,14 @@ watch(
     <h2 id="comments-heading">
       全部评论 <span v-if="comments">{{ comments.total }}</span>
     </h2>
+    <CommentComposer
+      :post-id="postId"
+      :allowed="canComment"
+      @published="showLatest"
+      @check="showLatest()"
+      @denied="denied"
+      @closed="emit('closed')"
+    />
     <div v-if="!page" class="notice" role="alert">
       评论页码无效。<RouterLink :to="location(1)">回到第一页</RouterLink>
     </div>
@@ -76,7 +117,7 @@ watch(
     </div>
     <template v-else>
       <ol>
-        <li v-for="item in comments.items" :key="item.id">
+        <li v-for="item in comments.items" :id="`comment-${item.id}`" :key="item.id">
           <div class="meta">
             <ForumByline :author="item.author" :created-at="item.createdAt" />
             <span v-if="item.author.id === authorId" class="original">楼主</span>

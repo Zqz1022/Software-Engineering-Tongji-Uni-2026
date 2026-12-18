@@ -822,7 +822,7 @@ paths:
         - Forum
       summary: 发表评论
       description: 父帖可见且 commentsEnabled=true；关闭评论返回 COMMENTS_CLOSED。作者来自会话；纯空白拒绝。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-06
       responses:

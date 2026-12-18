@@ -46,7 +46,7 @@ beforeEach(() => {
   vi.spyOn(api, 'campuses').mockResolvedValue({ items: [{ code: 'JIADING', name: '嘉定' }] })
   vi.spyOn(api, 'updatePost').mockResolvedValue(saved)
   vi.spyOn(api, 'createPost').mockResolvedValue(saved)
-  vi.spyOn(api, 'getPost').mockResolvedValue(saved)
+  vi.spyOn(api, 'getPost').mockResolvedValue({ ...saved })
   vi.spyOn(api, 'listComments').mockResolvedValue({ items: [], total: 0, page: 1, size: 20 })
 })
 afterEach(() => wrapper.unmount())
@@ -150,12 +150,14 @@ describe('US-05 查看帖子详情', () => {
     vi.mocked(api.listComments).mockResolvedValueOnce(first)
     const router = await open('/posts/42')
     expect(wrapper.get('article').text()).toContain('已关闭评论')
+    expect(wrapper.find('#comments textarea').exists()).toBe(false)
     expect(wrapper.find('article .comments').exists()).toBe(false)
     expect(wrapper.get('#comments p').element.textContent).toBe(comment.body)
     expect(wrapper.get('article button').attributes('disabled')).toBeUndefined()
     await router.push('/posts/43')
     await flushPromises()
     expect(wrapper.get('article').text()).toContain('暂不可评论')
+    expect(wrapper.find('#comments textarea').exists()).toBe(false)
     expect(wrapper.get('article button').attributes('disabled')).toBeDefined()
     expect(wrapper.get('#comments').text()).toContain('暂无评论')
   })
@@ -237,6 +239,164 @@ describe('US-05 查看帖子详情', () => {
       if (status === 401) expect(router.currentRoute.value.name).toBe('login')
       else expect(wrapper.get('[role=alert]').text()).toContain('账号受限')
     }
+  })
+})
+
+describe('US-06 发表评论', () => {
+  const comment: CommentPage['items'][number] = {
+    id: 20,
+    postId: saved.id,
+    author: saved.author,
+    body: '  <b>好</b> 😀\n  ',
+    createdAt: saved.createdAt,
+    canDelete: true,
+    canReport: false,
+  }
+  const first = { items: [comment], total: 1, size: 20, page: 1 }
+  const draft = () => wrapper.get<HTMLTextAreaElement>('#comments textarea')
+  const submit = () => wrapper.get('#comments form').trigger('submit')
+
+  it('validates blank and oversized drafts, counts emoji and posts the untrimmed text once', async () => {
+    let finish!: (saved: typeof comment) => void
+    vi.spyOn(api, 'createComment').mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
+    await open('/posts/42')
+    for (const body of ['', '\t　\n\u00A0\uFEFF', '😀'.repeat(2001)]) {
+      await draft().setValue(body)
+      await submit()
+      expect(wrapper.get('#comments [role=alert]').text()).toContain('评论不能为空')
+    }
+    expect(api.createComment).not.toHaveBeenCalled()
+    const body = ' \n' + '😀'.repeat(1997) + ' '
+    await draft().setValue(body)
+    expect(wrapper.get('#comment-count').text()).toBe('2000 / 2000')
+    await submit()
+    await submit()
+    expect(api.createComment).toHaveBeenCalledExactlyOnceWith(42, { body })
+    expect(draft().element.disabled).toBe(true)
+    expect(wrapper.get('#comments form button').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('#comments li').exists()).toBe(false)
+    vi.mocked(api.listComments).mockResolvedValueOnce({ ...first, items: [{ ...comment, body }] })
+    finish({ ...comment, body })
+    await flushPromises()
+    expect(draft().element.value).toBe('')
+    expect(wrapper.get('#comments li p').element.textContent).toBe(body)
+    expect(wrapper.get('article .comments').text()).toContain('1 条评论')
+    expect(api.listComments).toHaveBeenCalledTimes(2)
+  })
+
+  it('finds the published comment on a new last page even if the count changed meanwhile', async () => {
+    vi.spyOn(api, 'createComment').mockResolvedValue(comment)
+    const earlier = { ...comment, id: 19, body: '先到的评论' }
+    vi.mocked(api.listComments)
+      .mockResolvedValueOnce({ ...first, items: [], total: 0, size: 1 })
+      .mockResolvedValueOnce({ ...first, items: [earlier], total: 2, size: 1 })
+      .mockResolvedValueOnce({ ...first, total: 2, size: 1, page: 2 })
+    const router = await open('/posts/42?boardId=9&page=3')
+    await draft().setValue(comment.body)
+    await submit()
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ boardId: '9', page: '3', commentPage: '2' })
+    expect(api.listComments).toHaveBeenLastCalledWith(42, 2)
+    expect(wrapper.get('#comments li p').element.textContent).toBe(comment.body)
+    expect(wrapper.find('#comments li b').exists()).toBe(false)
+    expect(wrapper.get('#comments li').text()).toContain('楼主')
+    expect(wrapper.get('article .comments').text()).toContain('2 条评论')
+  })
+
+  it('retries just the list after a successful write and a failed refresh', async () => {
+    vi.spyOn(api, 'createComment').mockResolvedValue(comment)
+    await open('/posts/42')
+    vi.mocked(api.listComments)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(first)
+    await draft().setValue(comment.body)
+    await submit()
+    await flushPromises()
+    expect(wrapper.get('#comments form').text()).toContain('评论已发表')
+    expect(draft().element.value).toBe('')
+    await wrapper.get('#comments [role=alert] button').trigger('click')
+    await flushPromises()
+    expect(api.createComment).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('#comments li p').element.textContent).toBe(comment.body)
+  })
+
+  it.each([new Error('offline'), new ApiError(500, 'INTERNAL_ERROR', '服务异常')])(
+    'keeps the draft and avoids automatic resubmission on an uncertain write',
+    async (cause) => {
+      vi.spyOn(api, 'createComment').mockRejectedValue(cause)
+      await open('/posts/42')
+      await draft().setValue(comment.body)
+      await submit()
+      await flushPromises()
+      expect(wrapper.get('#comments [role=alert]').text()).toContain('无法确认发表结果')
+      expect(draft().element.value).toBe(comment.body)
+      expect(draft().element.disabled).toBe(false)
+      expect(wrapper.find('#comments li').exists()).toBe(false)
+      vi.mocked(api.listComments).mockResolvedValueOnce(first)
+      await wrapper.get('#comments [role=alert] button').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('#comments li p').element.textContent).toBe(comment.body)
+      expect(draft().element.value).toBe(comment.body)
+      expect(api.createComment).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('keeps the existing comments and a copyable draft if the post just closed', async () => {
+    vi.spyOn(api, 'createComment').mockRejectedValue(new ApiError(409, 'COMMENTS_CLOSED', '已关闭'))
+    vi.mocked(api.listComments).mockResolvedValue(first)
+    await open('/posts/42')
+    await draft().setValue('我的草稿')
+    await submit()
+    await flushPromises()
+    expect(wrapper.get('article').text()).toContain('已关闭评论')
+    expect(wrapper.get('#comments li p').element.textContent).toBe(comment.body)
+    expect(draft().element.value).toBe('我的草稿')
+    expect(draft().element.readOnly).toBe(true)
+    expect(wrapper.find('#comments form button').exists()).toBe(false)
+    await submit()
+    expect(api.createComment).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    [401, 'UNAUTHENTICATED'],
+    [403, 'ACCOUNT_RESTRICTED'],
+    [404, 'NOT_FOUND'],
+  ] as const)('removes inaccessible content on write rejection (%s)', async (status, code) => {
+    vi.spyOn(api, 'createComment').mockRejectedValue(new ApiError(status, code, '不可用'))
+    const router = await open('/posts/42')
+    await draft().setValue(comment.body)
+    await submit()
+    await flushPromises()
+    expect(wrapper.find('article').exists()).toBe(false)
+    expect(wrapper.find('#comments').exists()).toBe(false)
+    if (status === 404) expect(useSessionStore().user?.id).toBe(1001)
+    else expect(useSessionStore().user).toBeNull()
+    if (status === 401) expect(router.currentRoute.value.name).toBe('login')
+  })
+
+  it('ignores a late submission after navigating to another post', async () => {
+    let finish!: (saved: typeof comment) => void
+    vi.spyOn(api, 'createComment').mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
+    const router = await open('/posts/42')
+    await draft().setValue(comment.body)
+    await submit()
+    vi.mocked(api.getPost).mockResolvedValueOnce({ ...saved, id: 43 })
+    await router.push('/posts/43')
+    await flushPromises()
+    await draft().setValue('另一篇的评论')
+    finish(comment)
+    await flushPromises()
+    expect(api.listComments).toHaveBeenCalledTimes(2)
+    expect(draft().element.value).toBe('另一篇的评论')
+    expect(wrapper.find('#comments li').exists()).toBe(false)
   })
 })
 

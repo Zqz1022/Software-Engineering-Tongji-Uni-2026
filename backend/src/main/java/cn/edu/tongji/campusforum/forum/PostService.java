@@ -6,6 +6,7 @@ import cn.edu.tongji.campusforum.forum.api.PostMoved;
 import cn.edu.tongji.campusforum.membership.api.MembershipReader;
 import cn.edu.tongji.campusforum.user.api.AccountPolicy;
 import cn.edu.tongji.campusforum.user.api.UserBasic;
+import cn.edu.tongji.campusforum.user.api.UserBasic;
 import cn.edu.tongji.campusforum.user.api.UserDirectory;
 import java.time.Clock;
 import java.time.Instant;
@@ -13,6 +14,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
@@ -91,6 +93,25 @@ public class PostService {
                     row.createdAt(), own, !own);
         }).toList();
         return new CommentPage(items, query.page(), query.size(), total);
+    }
+
+    public CommentPage.Comment createComment(long actorId, long postId, CommentInput input) {
+        return writeAs(actorId, author -> {
+            validatePostId(postId);
+            Long boardId = posts.lockCommentBoard(postId);
+            if (boardId == null) throw notFound();
+            // Recheck board membership and visibility under the parent lock, including after a move.
+            Boolean enabled = posts.lockCommentsEnabled(postId, boardId);
+            if (enabled == null) throw notFound();
+            if (!enabled) throw new BusinessException(409, "COMMENTS_CLOSED", "该帖已关闭评论");
+            input.validate();
+
+            Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
+            var comment = new PostMapper.NewComment(postId, actorId, input.body(), now);
+            posts.insertComment(comment);
+            var user = PostPage.PublicUser.from(author, membership.get(actorId, now));
+            return new CommentPage.Comment(comment.id, postId, input.body(), user, now, true, false);
+        });
     }
 
     private <T> T writeAs(long actorId, Function<UserBasic, T> action) {
