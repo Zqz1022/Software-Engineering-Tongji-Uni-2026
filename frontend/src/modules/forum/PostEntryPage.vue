@@ -18,6 +18,11 @@ const post = ref<Post>()
 const loading = ref(false)
 const error = ref('')
 const creating = computed(() => route.name === 'post-new')
+const editing = computed(() => route.name === 'post-edit')
+const canEdit = computed(
+  () =>
+    active.value && post.value?.permissions.canEdit && post.value.author.id === session.user?.id,
+)
 const board = computed(() => boards.value.find((item) => item.id === post.value?.boardId))
 const campus = computed(() => campuses.value.find((item) => item.code === post.value?.campus))
 const retry = ref(0)
@@ -84,7 +89,7 @@ watch(
 <template>
   <section class="entry" :aria-busy="loading">
     <header>
-      <h1>{{ creating ? '发布帖子' : '帖子详情' }}</h1>
+      <h1>{{ creating ? '发布帖子' : editing ? '编辑帖子' : '帖子详情' }}</h1>
       <RouterLink
         :to="{
           name: 'home',
@@ -100,15 +105,34 @@ watch(
         <button v-if="session.user" type="button" @click="retry++">重试</button>
         <RouterLink v-else to="/login">重新登录</RouterLink>
       </p>
-      <template v-else-if="creating">
-        <p v-if="!boards.length || !campuses.length" role="status">暂无可用的板块或校区。</p>
-        <PostComposer v-else :boards="boards" :campuses="campuses" @session-error="sessionError" />
+      <template v-else-if="creating || editing">
+        <p v-if="editing && !canEdit" role="alert">
+          只能编辑本人发布的帖子。
+          <RouterLink :to="{ name: 'post-detail', params: route.params, query: route.query }"
+            >返回详情</RouterLink
+          >
+        </p>
+        <p v-else-if="!boards.length || !campuses.length" role="status">暂无可用的板块或校区。</p>
+        <PostComposer
+          v-else
+          :boards="boards"
+          :campuses="campuses"
+          :post="post"
+          @session-error="sessionError"
+        />
       </template>
       <PostArticle v-else-if="post" :post="post" :campus="campus?.name" :board="board?.name">
         <a v-if="canComment" class="comments" href="#comments">
           <AppIcon name="comment" />{{ post.commentCount }} 条评论
         </a>
         <span v-else>{{ post.commentsEnabled ? '暂不可评论' : '已关闭评论' }}</span>
+        <RouterLink
+          v-if="canEdit"
+          class="edit"
+          :to="{ name: 'post-edit', params: { postId: post.id }, query: route.query }"
+        >
+          <AppIcon name="write" />编辑帖子
+        </RouterLink>
         <StartChatButton
           :target-user-id="post.author.id"
           @session-error="sessionError"
@@ -119,7 +143,7 @@ watch(
       </PostArticle>
     </div>
     <PostComments
-      v-if="post"
+      v-if="post && !editing"
       :key="post.id"
       :post-id="post.id"
       :author-id="post.author.id"
@@ -152,12 +176,14 @@ h1 {
   background: white;
   border-radius: 16px;
 }
+.edit,
 .comments {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
   text-decoration: none;
 }
+.edit:hover,
 .comments:hover {
   text-decoration: underline;
 }

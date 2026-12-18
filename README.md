@@ -43,6 +43,7 @@
 - [US-06 发表评论](docs/development/us06-comment.md)记录评论提交、分页定位、并发校验和验收步骤。
 - [项目框架与协作开发约定](docs/development/project-bootstrap-and-collaboration.md)：记录 Vue 3／Spring Boot／MySQL 技术栈、工程目录、业务模块、Issue 与 PR 流程、CI、框架验收标准和三个增量安排。
 - [用户故事分工与验收安排](docs/development/user-story-assignment.md)：28 条故事的四人分配、逐条验收要点、跨组接口和手动建立 Issue 的步骤。
+- [US-07 编辑本人帖子](docs/development/us07-edit.md)说明作者如何从详情页修改帖子、移动板块，以及如何核对权限与失败回滚。
 
 开发前请阅读[四人实施与联调约定](docs/development/implementation-contracts.md)，其中关联完整的[故事与接口覆盖](contracts/story-coverage.md)、[数据设计](docs/development/data-design.md)、[私聊事件](contracts/chat-events.md)、[外部接入配置](docs/development/external-integrations.md)和[验收清单](docs/development/acceptance-matrix.md)。尚未实现的接口标为 planned；本分支已实现 US-02 的资料、校区与头像操作，详情见资料实现文档。
 

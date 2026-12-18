@@ -160,6 +160,135 @@ test('US-04 手机端拒绝空白，结果不明时保留输入且不自动重�
   await page.screenshot({ path: info.outputPath('post-recovery-mobile.png'), fullPage: true })
 })
 
+test('US-07 作者修改四项内容，刷新详情并核对新旧板块', async ({ page }, info) => {
+  await login(page)
+  const csrf = await (await page.request.get('/api/v1/auth/csrf')).json()
+  const boards: Board[] = (await (await page.request.get('/api/v1/boards')).json()).items
+  const source = boards.find((board) => board.code === 'events')!
+  const target = boards.find((board) => board.code === 'campus')!
+  const created = await page.request.post('/api/v1/posts', {
+    headers: { [csrf.headerName]: csrf.token },
+    data: {
+      boardId: source.id,
+      title: '周末骑行 ' + Date.now(),
+      body: '周六出发。',
+      campus: 'SIPING',
+    },
+  })
+  expect(created.status()).toBe(201)
+  const post: Post = await created.json()
+  const path = '/posts/' + post.id
+  await page.goto(path + '?boardId=' + source.id + '&page=3')
+  await page.getByRole('link', { name: '编辑帖子' }).click()
+  await expect(page.getByRole('heading', { name: '编辑帖子' })).toBeVisible()
+  await page.reload()
+  const board = page.getByLabel('板块', { exact: true })
+  const campus = page.getByLabel('校区', { exact: true })
+  const title = page.getByLabel('标题', { exact: true })
+  const body = page.getByLabel('正文', { exact: true })
+  await expect(board).toHaveValue(String(source.id))
+  await expect(campus).toHaveValue(post.campus)
+  await expect(title).toHaveValue(post.title)
+  await expect(body).toHaveValue(post.body)
+  const changed = {
+    title: '改期通知 ' + post.id,
+    body: '  周日出发 🚲\n<b>带好头盔</b>  ',
+    boardId: target.id,
+    campus: 'JIADING',
+  }
+  await board.selectOption(String(changed.boardId))
+  await campus.selectOption(changed.campus)
+  await title.fill('　' + changed.title + ' ')
+  await body.fill(changed.body)
+  await page.screenshot({ path: info.outputPath('post-edit.png'), fullPage: true })
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/v1' + path) && response.request().method() === 'PUT',
+  )
+  await page.getByRole('button', { name: '保存修改' }).click()
+  const response = await saved
+  expect(response.status()).toBe(200)
+  expect(response.request().postDataJSON()).toEqual(changed)
+  expect(await response.json()).toMatchObject({
+    ...changed,
+    id: post.id,
+    author: { id: post.author.id },
+    createdAt: post.createdAt,
+  })
+  await expect(page).toHaveURL(path + '?boardId=' + target.id)
+  const article = page.getByRole('article')
+  await expect(article.getByRole('heading')).toHaveText(changed.title)
+  await page.reload()
+  await expect(article.locator('time')).toHaveAttribute('datetime', post.createdAt)
+  await expect(article.locator('.author')).toHaveText(post.author.displayName)
+  await expect(article.locator('p')).toHaveJSProperty('textContent', changed.body)
+  await expect(article.locator('b')).toHaveCount(0)
+  await expect(article).toContainText('嘉定')
+  await expect(article).toContainText(target.name)
+  await page.getByRole('link', { name: '返回广场' }).click()
+  const entry = page.getByRole('article').filter({ hasText: changed.title })
+  await expect(entry).toHaveCount(1)
+  await expect(entry).toContainText('周日出发')
+  await expect(entry).toContainText('嘉定')
+  await page.getByRole('link', { name: source.name, exact: true }).click()
+  await expect(page.getByRole('heading', { name: source.name, exact: true })).toBeVisible()
+  await expect(page.getByRole('article').first()).toBeVisible()
+  await expect(entry).toHaveCount(0)
+  await expect(page.getByRole('link', { name: post.title, exact: true })).toHaveCount(0)
+})
+
+test('US-07 非作者手动访问编辑页和携带有效 CSRF 的 PUT 都被拒绝', async ({ page }) => {
+  await login(page)
+  const path = '/api/v1/posts/1'
+  const before: Post = await (await page.request.get(path)).json()
+  expect(before.permissions.canEdit).toBe(false)
+  await page.goto('/posts/1')
+  await expect(page.getByRole('article')).toContainText(before.title)
+  await expect(page.getByRole('link', { name: '编辑帖子' })).toHaveCount(0)
+  await page.goto('/posts/1/edit')
+  await expect(page.getByRole('alert')).toContainText('只能编辑本人')
+  await expect(page.getByLabel('正文', { exact: true })).toHaveCount(0)
+  const csrf = await (await page.request.get('/api/v1/auth/csrf')).json()
+  const denied = await page.request.put(path, {
+    headers: { [csrf.headerName]: csrf.token },
+    data: { title: '越权修改', body: '不应保存', campus: before.campus, boardId: before.boardId },
+  })
+  expect(denied.status()).toBe(403)
+  expect((await denied.json()).code).toBe('FORBIDDEN')
+  expect(await (await page.request.get(path)).json()).toEqual(before)
+  await page.context().clearCookies()
+  await page.goto('/posts/1/edit')
+  await expect(page).toHaveURL(/\/login$/)
+})
+
+test('US-07 手机端保存异常保留输入，取消编辑恢复原帖与评论', async ({ page }, info) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await login(page)
+  const before: Post = await (await page.request.get('/api/v1/posts/2')).json()
+  await page.goto('/posts/2/edit')
+  const body = page.getByLabel('正文', { exact: true })
+  await expect(body).toHaveValue(before.body)
+  let writes = 0
+  await page.route('**/api/v1/posts/2', async (route) => {
+    if (route.request().method() !== 'PUT') return route.continue()
+    writes++
+    await route.fulfill({
+      status: 500,
+      json: { code: 'INTERNAL_ERROR', status: 500, message: '保存异常' },
+    })
+  })
+  await body.fill('新的路线')
+  await page.getByRole('button', { name: '保存修改' }).click()
+  await expect(page.getByRole('alert')).toContainText('无法确认保存结果')
+  await expect(body).toHaveValue('新的路线')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath('post-edit-mobile.png'), fullPage: true })
+  await page.getByRole('link', { name: '取消编辑' }).click()
+  await expect(page.getByRole('article').locator('p')).toHaveText(before.body)
+  await expect(page.getByText('我可以带录音设备。')).toBeVisible()
+  expect(writes).toBe(1)
+})
+
 test('US-05 从广场读取公开评论，从帖子和作者主页进入同一私聊', async ({ page }, info) => {
   await login(page)
   await page.getByRole('link', { name: '软件工程课程设计，找一位前端伙伴' }).click()

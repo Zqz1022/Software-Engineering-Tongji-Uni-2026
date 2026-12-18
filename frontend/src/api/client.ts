@@ -60,6 +60,7 @@ export const api = {
   logout: () => write<void>('POST', '/auth/logout'),
   boards: () => request<components['schemas']['BoardList']>('/boards'),
   createPost: (input: PostInput) => write<Post>('POST', '/posts', input),
+  updatePost: (id: number, input: PostInput) => write<Post>('PUT', `/posts/${id}`, input),
   getPost: (id: number) => request<Post>(`/posts/${id}`),
   listComments: (postId: number, page = 1) =>
     request<CommentPage>(`/posts/${postId}/comments?page=${page}`),

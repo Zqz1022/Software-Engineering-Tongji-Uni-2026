@@ -690,7 +690,7 @@ paths:
         - Forum
       summary: 编辑本人帖子
       description: 校验原作者且原帖可见，目标板块有效；作者/创建时间不可修改。并发编辑采用最后成功保存者的内容。 移动板块和关联公开举报范围更新在同一事务中提交，见数据设计。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-07
       responses:

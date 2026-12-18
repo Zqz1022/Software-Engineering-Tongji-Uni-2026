@@ -17,6 +17,11 @@ export const router = createRouter({
           component: () => import('../modules/forum/PostEntryPage.vue'),
         },
         {
+          path: 'posts/:postId(\\d+)/edit',
+          name: 'post-edit',
+          component: () => import('../modules/forum/PostEntryPage.vue'),
+        },
+        {
           path: 'posts/:postId(\\d+)',
           name: 'post-detail',
           component: () => import('../modules/forum/PostEntryPage.vue'),

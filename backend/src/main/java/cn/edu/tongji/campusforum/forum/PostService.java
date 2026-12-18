@@ -2,8 +2,10 @@ package cn.edu.tongji.campusforum.forum;
 
 import cn.edu.tongji.campusforum.chat.api.ChatAccess;
 import cn.edu.tongji.campusforum.common.BusinessException;
+import cn.edu.tongji.campusforum.forum.api.PostMoved;
 import cn.edu.tongji.campusforum.membership.api.MembershipReader;
 import cn.edu.tongji.campusforum.user.api.AccountPolicy;
+import cn.edu.tongji.campusforum.user.api.UserBasic;
 import cn.edu.tongji.campusforum.user.api.UserBasic;
 import cn.edu.tongji.campusforum.user.api.UserDirectory;
 import java.time.Clock;
@@ -13,7 +15,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,10 +33,11 @@ public class PostService {
     private final ChatAccess chat;
     private final Clock clock;
     private final TransactionTemplate transaction;
+    private final ApplicationEventPublisher events;
 
     public PostService(AccountPolicy accounts, BoardMapper boards, PostMapper posts,
             UserDirectory users, MembershipReader membership, ChatAccess chat, Clock clock,
-            TransactionTemplate transaction) {
+            TransactionTemplate transaction, ApplicationEventPublisher events) {
         this.accounts = accounts;
         this.boards = boards;
         this.posts = posts;
@@ -41,6 +46,7 @@ public class PostService {
         this.chat = chat;
         this.clock = clock;
         this.transaction = transaction;
+        this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -141,6 +147,31 @@ public class PostService {
         accounts.requireActive(actorId);
         validatePostId(postId);
         return detail(actorId, postId, clock.instant());
+    }
+
+    public Post update(long actorId, long postId, PostInput input) {
+        return writeAs(actorId, author -> {
+            validatePostId(postId);
+            input.validate();
+            // Discover the lock set first. Recheck the original board and visibility under the post lock.
+            Long source = posts.findBoardId(postId);
+            if (source == null) throw notFound();
+            long target = input.boardId();
+            if (boards.lockEnabled(Math.min(source, target)) == null
+                    || (source != target && boards.lockEnabled(Math.max(source, target)) == null)) {
+                throw new BusinessException(404, "NOT_FOUND", "帖子不可见或板块已停用");
+            }
+            Long owner = posts.lockVisibleAuthor(postId, source);
+            if (owner == null) throw notFound();
+            if (owner != author.id()) {
+                throw new BusinessException(403, "FORBIDDEN", "只能编辑本人发布的帖子");
+            }
+
+            Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
+            posts.update(postId, input, now);
+            if (source != target) events.publishEvent(new PostMoved(postId, target));
+            return detail(actorId, postId, now);
+        });
     }
 
     private static void validatePostId(long postId) {
