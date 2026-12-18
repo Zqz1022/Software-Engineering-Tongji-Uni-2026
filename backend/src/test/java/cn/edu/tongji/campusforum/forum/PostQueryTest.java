@@ -49,6 +49,14 @@ class PostQueryTest {
     }
 
     @Test
+    void trimsOnlyTheEndsAndEscapesEachLikeMetacharacter() {
+        params.set("keyword", "\uFEFF\t　课程  设计!%_\\😀\u00A0\n");
+        var query = PostQuery.parse(params);
+        assertThat(query.keyword()).isEqualTo("课程  设计!%_\\😀");
+        assertThat(query.keywordPattern()).isEqualTo("%课程  设计!!!%!_\\😀%");
+    }
+
+    @Test
     void countsCodePointsAfterTrimming() {
         params.set("keyword", "　" + "😀".repeat(100) + " ");
         assertThat(PostQuery.parse(params).keyword()).isEqualTo("😀".repeat(100));
