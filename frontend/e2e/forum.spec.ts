@@ -288,6 +288,132 @@ test('US-05 详情打开后拉黑，私聊提交再次校验且刷新后入口�
   }
 })
 
+test.describe('US-08 删除本人内容', () => {
+  async function csrfHeaders(page: Page) {
+    const csrf = await (await page.request.get('/api/v1/auth/csrf')).json()
+    return { [csrf.headerName]: csrf.token }
+  }
+
+  async function createDiscussion(page: Page) {
+    await login(page)
+    const headers = await csrfHeaders(page)
+    const boards: Board[] = (await (await page.request.get('/api/v1/boards')).json()).items
+    const boardId = boards.find((board) => board.code === 'events')!.id
+    const title = '社团体验日 ' + Date.now()
+    const result = await page.request.post('/api/v1/posts', {
+      headers,
+      data: { boardId, title, campus: 'HUXI', body: '周五下午开放报名。' },
+    })
+    expect(result.status()).toBe(201)
+    const post: Post = await result.json()
+    const path = `/api/v1/posts/${post.id}`
+    const reply = await page.request.post(path + '/comments', {
+      headers,
+      data: { body: '欢迎大家来参加！' },
+    })
+    expect(reply.status()).toBe(201)
+    const comment: CommentPage['items'][number] = await reply.json()
+    return { post, comment, path, detail: `/posts/${post.id}?boardId=${boardId}` }
+  }
+
+  test('取消后保留原帖，确认后列表、搜索、详情和评论均不可见', async ({ page }, info) => {
+    const { post, comment, path, detail } = await createDiscussion(page)
+    const headers = await csrfHeaders(page)
+    const search = () => page.request.get('/api/v1/posts', { params: { keyword: post.title } })
+    expect((await (await search()).json()).total).toBe(1)
+    await page.goto(detail)
+    await expect(page.locator('#comments li')).toContainText(comment.body)
+    const remove = page.getByRole('button', { name: '删除帖子' })
+    const requests: string[] = []
+    page.on('request', (request) => {
+      if (request.method() === 'DELETE') requests.push(request.url())
+    })
+    page.once('dialog', (dialog) => dialog.dismiss())
+    await remove.click()
+    await expect(page.getByRole('article')).toContainText(post.title)
+    await page.screenshot({ path: info.outputPath('delete-post.png'), fullPage: true })
+    expect(requests).toHaveLength(0)
+    const response = page.waitForResponse(
+      (r) => r.url().endsWith(path) && r.request().method() === 'DELETE',
+    )
+    page.once('dialog', (dialog) => dialog.accept())
+    await remove.click()
+    expect((await response).status()).toBe(204)
+    await expect(page).toHaveURL('/?boardId=' + post.boardId)
+    await expect(page.getByRole('heading', { name: '活动信息', exact: true })).toBeVisible()
+    await expect(page.getByRole('article').first()).toBeVisible()
+    await expect(page.getByRole('link', { name: post.title })).toHaveCount(0)
+    expect(requests).toHaveLength(1)
+    expect((await (await search()).json()).total).toBe(0)
+    expect((await page.request.delete(path, { headers })).status()).toBe(204)
+    expect((await page.request.get(path + '/comments')).status()).toBe(404)
+    await page.goto(detail)
+    await expect(page.getByRole('alert')).toContainText('帖子不存在或已不可见')
+    await expect(page.getByRole('article')).toHaveCount(0)
+    await expect(page.locator('#comments')).toHaveCount(0)
+    expect(
+      (await page.request.delete('/api/v1/comments/' + comment.id, { headers })).status(),
+    ).toBe(204)
+  })
+
+  test('手机端只允许删除自己的评论，删除尾页唯一评论后回到前一页', async ({ page }, info) => {
+    await page.setViewportSize({ width: 375, height: 812 })
+    const { post, comment, path, detail } = await createDiscussion(page)
+    await page.context().clearCookies()
+    await login(page, '1004')
+    const headers = await csrfHeaders(page)
+    for (const target of [path, '/api/v1/comments/' + comment.id]) {
+      const rejected = await page.request.delete(target, { headers })
+      expect(rejected.status()).toBe(403)
+      expect((await rejected.json()).code).toBe('FORBIDDEN')
+    }
+    const reply = await page.request.post(path + '/comments', {
+      headers,
+      data: { body: '有名额限制吗？' },
+    })
+    expect(reply.status()).toBe(201)
+    const ownPath = '/api/v1/comments/' + (await reply.json()).id
+    expect((await page.request.delete(ownPath)).status()).toBe(403)
+    await page.route(`**${path}/comments?*`, async (route) => {
+      const url = new URL(route.request().url())
+      url.searchParams.set('size', '1')
+      await route.continue({ url: url.href })
+    })
+    await page.goto(detail)
+    const item = page.locator('#comments li')
+    await expect(item).toContainText(comment.body)
+    await expect(page.getByRole('button', { name: /删除/ })).toHaveCount(0)
+    await page.getByRole('link', { name: '下一页' }).click()
+    await expect(item).toContainText('有名额限制吗？')
+    const remove = item.getByRole('button', { name: '删除评论' })
+    page.once('dialog', (dialog) => dialog.dismiss())
+    await remove.click()
+    await expect(page.getByRole('article')).toContainText('2 条评论')
+    await page.getByLabel('评论正文').fill('草稿保留')
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await page.screenshot({ path: info.outputPath('delete-comment-mobile.png'), fullPage: true })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    const response = page.waitForResponse(
+      (r) => r.url().endsWith(ownPath) && r.request().method() === 'DELETE',
+    )
+    page.once('dialog', (dialog) => dialog.accept())
+    await remove.click()
+    expect((await response).status()).toBe(204)
+    await expect(page).toHaveURL(detail)
+    await expect(item).toContainText(comment.body)
+    await expect(page.getByLabel('评论正文')).toHaveValue('草稿保留')
+    await expect(page.getByRole('article')).toContainText('1 条评论')
+    expect((await page.request.delete(ownPath, { headers })).status()).toBe(204)
+    await page.reload()
+    await expect(item).toContainText(comment.body)
+    await expect(page.getByRole('link', { name: '下一页' })).toHaveCount(0)
+    await page.getByRole('link', { name: '返回广场' }).click()
+    await expect(page.getByRole('article').filter({ hasText: post.title })).toContainText(
+      '1 条评论',
+    )
+  })
+})
+
 test('US-06 跨账号发表评论，进入新尾页并在刷新和广场中核对记录', async ({ page }, info) => {
   await login(page)
   const csrf = await (await page.request.get('/api/v1/auth/csrf')).json()

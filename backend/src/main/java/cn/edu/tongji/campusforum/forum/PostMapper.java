@@ -8,6 +8,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 @Mapper
 interface PostMapper {
@@ -60,6 +61,25 @@ interface PostMapper {
             @Param("offset") long offset);
 
     record CommentRow(long id, long authorId, String body, Instant createdAt) {}
+
+    // Author deletion also applies to hidden content. Never read the body or cascade to replies.
+    @Select("SELECT author_id FROM forum_post WHERE id = #{id} FOR UPDATE")
+    Long lockPostAuthor(long id);
+
+    @Select("SELECT author_id FROM forum_comment WHERE id = #{id} FOR UPDATE")
+    Long lockCommentAuthor(long id);
+
+    @Update("""
+            UPDATE forum_post SET visibility = 'DELETED', updated_at = #{now}
+            WHERE id = #{id} AND visibility <> 'DELETED'
+            """)
+    void softDeletePost(@Param("id") long id, @Param("now") Instant now);
+
+    @Update("""
+            UPDATE forum_comment SET visibility = 'DELETED', updated_at = #{now}
+            WHERE id = #{id} AND visibility <> 'DELETED'
+            """)
+    void softDeleteComment(@Param("id") long id, @Param("now") Instant now);
 
     // Lock the board first, allowing simultaneous comments on different posts.
     @Select("""

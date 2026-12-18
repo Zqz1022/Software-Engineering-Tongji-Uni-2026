@@ -41,6 +41,7 @@
 - [US-04 发布帖子](docs/development/us04-publish.md)记录发布、刷新详情和返回板块的验收步骤。
 - [US-05 查看帖子详情](docs/development/us05-detail.md)记录公开评论分页、作者私聊、权限边界和验收步骤。
 - [US-06 发表评论](docs/development/us06-comment.md)记录评论提交、分页定位、并发校验和验收步骤。
+- [US-08 删除本人内容](docs/development/us08-delete.md)说明如何确认删除帖子或评论，以及如何验证作者权限和删除后的可见性。
 - [项目框架与协作开发约定](docs/development/project-bootstrap-and-collaboration.md)：记录 Vue 3／Spring Boot／MySQL 技术栈、工程目录、业务模块、Issue 与 PR 流程、CI、框架验收标准和三个增量安排。
 - [用户故事分工与验收安排](docs/development/user-story-assignment.md)：28 条故事的四人分配、逐条验收要点、跨组接口和手动建立 Issue 的步骤。
 

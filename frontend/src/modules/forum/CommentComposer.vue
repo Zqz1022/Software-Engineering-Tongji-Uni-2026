@@ -14,12 +14,12 @@ const length = computed(() => Array.from(body.value).length)
 const sending = ref(false)
 const closed = ref(false)
 const error = ref('')
-const published = ref(false)
+const notice = defineModel<string>('notice', { required: true })
 const uncertain = ref(false)
 
 function resetFeedback() {
   error.value = ''
-  published.value = false
+  notice.value = ''
   uncertain.value = false
 }
 
@@ -35,7 +35,7 @@ async function submit() {
   try {
     const saved = await api.createComment(props.postId, { body: body.value })
     body.value = ''
-    published.value = true
+    notice.value = '评论已发表'
     emit('published', saved.id)
   } catch (cause) {
     if (!(cause instanceof ApiError) || cause.status >= 500) {
@@ -75,7 +75,7 @@ async function submit() {
     />
     <footer>
       <span id="comment-count" :class="{ over: length > 2000 }">{{ length }} / 2000</span>
-      <span v-if="published" role="status">评论已发表</span>
+      <span v-if="notice" role="status">{{ notice }}</span>
       <button v-if="!closed" type="submit" :disabled="sending">
         {{ sending ? '发表中…' : '发表评论' }}
       </button>
@@ -87,6 +87,7 @@ async function submit() {
       </button>
     </div>
   </form>
+  <p v-else-if="notice" role="status">{{ notice }}</p>
 </template>
 
 <style scoped>

@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError, type CommentPage } from '../../api/client'
 import CommentComposer from './CommentComposer.vue'
+import DeleteContentButton from './DeleteContentButton.vue'
 import ForumByline from './ForumByline.vue'
 
 const props = defineProps<{ postId: number; authorId: number; canComment: boolean }>()
@@ -18,6 +19,8 @@ const comments = ref<CommentPage>()
 let latest: { id?: number } | undefined
 const retry = ref(0)
 const failed = ref(false)
+const notice = ref('')
+let afterRemoval = false
 const page = computed(() => {
   const value = route.query.commentPage
   if (value === undefined) return 1
@@ -39,11 +42,19 @@ function denied(cause: ApiError) {
 }
 
 function showLatest(id?: number) {
+  afterRemoval = false
   latest = { id }
   const current = comments.value
   const target = current ? Math.floor(current.total / current.size) + 1 : 1
   if (target === page.value) retry.value++
   else void router.replace(location(target))
+}
+
+function refreshAfterRemoval(deleted: boolean) {
+  notice.value = deleted ? '评论已删除' : '该评论已不存在'
+  if (comments.value) emit('total', comments.value.total - 1)
+  afterRemoval = true
+  retry.value++
 }
 
 watch(
@@ -59,8 +70,17 @@ watch(
     try {
       const result = await api.listComments(props.postId, current)
       if (stale) return
-      comments.value = result
       emit('total', result.total)
+      if (afterRemoval) {
+        // Other readers may have added or removed replies since the confirmation.
+        afterRemoval = false
+        const last = Math.max(1, Math.ceil(result.total / result.size))
+        if (current > last) {
+          void router.replace(location(last))
+          return
+        }
+      }
+      comments.value = result
       if (latest) {
         // The previous total can be stale if another reader has just commented.
         const id = latest.id
@@ -97,6 +117,7 @@ watch(
       全部评论 <span v-if="comments">{{ comments.total }}</span>
     </h2>
     <CommentComposer
+      v-model:notice="notice"
       :post-id="postId"
       :allowed="canComment"
       @published="showLatest"
@@ -121,6 +142,15 @@ watch(
           <div class="meta">
             <ForumByline :author="item.author" :created-at="item.createdAt" />
             <span v-if="item.author.id === authorId" class="original">楼主</span>
+            <DeleteContentButton
+              kind="comment"
+              :id="item.id"
+              :author-id="item.author.id"
+              :can-delete="item.canDelete"
+              @deleted="refreshAfterRemoval(true)"
+              @missing="refreshAfterRemoval(false)"
+              @session-error="emit('sessionError', $event)"
+            />
           </div>
           <p>{{ item.body }}</p>
         </li>
@@ -170,6 +200,13 @@ nav {
   display: flex;
   align-items: center;
   gap: 1rem;
+}
+.meta {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.meta :deep(button) {
+  margin-left: auto;
 }
 .original {
   flex-shrink: 0;
