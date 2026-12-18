@@ -47,6 +47,24 @@ interface PostMapper {
     @Select(SELECT_POST + " p.body " + VISIBLE + " AND p.id = #{id}")
     Row findVisible(long id);
 
+    @Select("SELECT board_id FROM forum_post WHERE id = #{id}")
+    Long findBoardId(long id);
+
+    @Select("""
+            SELECT author_id FROM forum_post
+            WHERE id = #{id} AND board_id = #{boardId} AND visibility = 'VISIBLE'
+            FOR UPDATE
+            """)
+    Long lockVisibleAuthor(@Param("id") long id, @Param("boardId") long boardId);
+
+    @Update("""
+            UPDATE forum_post
+            SET title = #{input.title}, body = #{input.body}, board_id = #{input.boardId},
+                campus = #{input.campus}, updated_at = #{now}
+            WHERE id = #{id}
+            """)
+    void update(@Param("id") long id, @Param("input") PostInput input, @Param("now") Instant now);
+
     // No parent row means inaccessible. A visible post without comments returns zero.
     @Select("SELECT " + COMMENT_COUNT + VISIBLE + " AND p.id = #{id}")
     Long countVisibleComments(long id);
