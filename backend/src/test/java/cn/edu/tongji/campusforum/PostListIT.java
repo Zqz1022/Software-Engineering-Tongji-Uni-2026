@@ -226,6 +226,70 @@ class PostListIT {
     }
 
     @Test
+    void searchesTitlesAndFullBodiesAcrossEnabledBoardsBeforePaging() throws Exception {
+        jdbc.update("UPDATE forum_post SET title='组队课程设计', body='选题' WHERE id=102");
+        jdbc.update("UPDATE forum_post SET body=? WHERE id=103", "😀".repeat(200) + "组队");
+        jdbc.update("UPDATE app_user SET campus='SIPING' WHERE id=1002");
+        // 101 is in another campus. 104, 105 and 107 match but are not visible.
+        mvc.perform(posts().param("keyword", "　组队 ").param("campus", "JIADING").param("size", "2"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.items[*].id").value(contains(102, 103)))
+                .andExpect(jsonPath("$.items[1].excerpt").value("😀".repeat(200)))
+                .andExpect(jsonPath("$.items[1].body").doesNotExist());
+        mvc.perform(posts().param("keyword", "组队").param("campus", "JIADING")
+                .param("size", "2").param("page", "2"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.items[*].id").value(contains(106)));
+        mvc.perform(posts().param("campus", "JIADING").param("boardId", "91"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.items[*].id").value(contains(102, 103)));
+    }
+
+    @Test
+    void matchesLiteralPunctuationButNotSimilarTextOrComments() throws Exception {
+        String phrase = "预算!50%_A+B&C\\😀";
+        jdbc.update("UPDATE forum_post SET title=? WHERE id=102", phrase);
+        jdbc.update("UPDATE forum_post SET body=? WHERE id=103", "预算!500XA+B&C\\😀");
+        jdbc.update("""
+                INSERT INTO forum_comment (post_id,author_id,body,created_at,updated_at)
+                VALUES (101,1001,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))
+                """, phrase);
+        mvc.perform(posts().param("keyword", phrase))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[*].id").value(contains(102)));
+        mvc.perform(posts().param("keyword", phrase).param("campus", "SIPING"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0))
+                .andExpect(jsonPath("$.items").isEmpty());
+    }
+
+    @Test
+    void neverWidensInvalidSearchFiltersToAnUnfilteredList() throws Exception {
+        for (String keyword : new String[]{"", " \uFEFF　", "😀".repeat(101)}) {
+            mvc.perform(posts().param("keyword", keyword).param("campus", "JIADING"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        }
+        for (var request : new MockHttpServletRequestBuilder[]{
+                posts().param("keyword", "组队", "课程"), posts().param("campus", "SIPING", "JIADING"),
+                posts().param("campus", "").param("keyword", "组队")}) {
+            mvc.perform(request).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        }
+        mvc.perform(posts().param("keyword", "组队").param("boardId", "93"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOT_FOUND"));
+    }
+
+    @Test
+    void searchRequiresAnActiveSessionEvenForLaterPages() throws Exception {
+        mvc.perform(get("/api/v1/posts").param("keyword", "组队")).andExpect(status().isUnauthorized());
+        mvc.perform(posts().param("keyword", "组队").param("size", "1")).andExpect(status().isOk());
+        jdbc.update("UPDATE app_user SET status='RESTRICTED' WHERE id=1001");
+        sql.clearCache();
+        mvc.perform(posts().param("keyword", "组队").param("page", "2").param("size", "1"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCOUNT_RESTRICTED"))
+                .andExpect(jsonPath("$.items").doesNotExist()).andExpect(jsonPath("$.total").doesNotExist());
+    }
+
+    @Test
     void distinguishesMissingOrDisabledBoardsFromBadRequests() throws Exception {
         for (String id : new String[]{"93", "999999"}) {
             mvc.perform(posts().param("boardId", id))

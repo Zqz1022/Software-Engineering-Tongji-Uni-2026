@@ -666,3 +666,112 @@ test('US-06 服务端拒绝空白、伪造作者、缺少 CSRF 和匿名提交�
   await login(page)
   expect(await (await page.request.get(path)).json()).toEqual(before)
 })
+
+test.describe('US-09 搜索与校区筛选', () => {
+  test('标题与正文均可命中，校区和板块取交集，清除后不再发送筛选参数', async ({ page }, info) => {
+    await login(page)
+    const keyword = page.getByRole('searchbox', { name: '关键词' })
+    const campus = page.getByLabel('筛选校区', { exact: true })
+    const titles = page.locator('article h3')
+    const team = '软件工程课程设计，找一位前端伙伴'
+    const map = '一起完成城市街区的声音地图'
+    await keyword.fill('　设计 ')
+    await keyword.press('Enter')
+    await expect(titles).toHaveText([team, map])
+    await expect(keyword).toHaveValue('设计')
+    await expect(page.getByRole('heading', { name: '全部板块' })).toBeVisible()
+    await campus.selectOption({ label: '四平路' })
+    await page.getByRole('button', { name: '搜索' }).click()
+    await expect(titles).toHaveText([map])
+    await expect(page.getByRole('article')).toContainText('一起设计采样路线')
+    await page.reload()
+    await expect(campus).toHaveValue('SIPING')
+    await expect(titles).toHaveText([map])
+    await page.screenshot({ path: info.outputPath('search-desktop.png'), fullPage: true })
+    await page.getByRole('link', { name: '学习交流', exact: true }).click()
+    await expect(page.getByRole('status')).toContainText('没有找到符合条件的帖子')
+    await expect(titles).toHaveCount(0)
+    const boardId = await page.getByLabel('搜索范围').inputValue()
+    const cleared = page.waitForRequest((r) => new URL(r.url()).pathname === '/api/v1/posts')
+    await page.getByRole('button', { name: '清除筛选' }).click()
+    expect(Object.fromEntries(new URL((await cleared).url()).searchParams)).toEqual({
+      boardId,
+      page: '1',
+    })
+    await expect(keyword).toHaveValue('')
+    await expect(campus).toHaveValue('')
+    await expect(titles.first()).toContainText('高数期末复习')
+  })
+
+  test('手机端跨板块翻页，详情返回保留条件，单独选择校区回到首页', async ({ page }, info) => {
+    await page.setViewportSize({ width: 375, height: 812 })
+    await login(page)
+    // Make the two matching examples span pages, keeping the real database response.
+    await page.route('**/api/v1/posts?*', async (route) => {
+      const url = new URL(route.request().url())
+      if (url.searchParams.has('keyword')) url.searchParams.set('size', '1')
+      await route.continue({ url: url.href })
+    })
+    const keyword = page.getByRole('searchbox')
+    const submit = page.getByRole('button', { name: '搜索' })
+    await keyword.fill('　 ')
+    await submit.click()
+    await expect(page.getByRole('alert')).toContainText('不能全为空白')
+    await keyword.fill('复习')
+    await submit.click()
+    await expect(page.locator('article h3')).toHaveText(['数据结构复习小组招募'])
+    await page.getByRole('link', { name: '下一页' }).click()
+    const title = '高数期末复习，怎么整理错题更有效？'
+    await expect(page.locator('article h3')).toHaveText([title])
+    const results = page.url()
+    await page.getByRole('link', { name: title }).click()
+    await expect(page.locator('article h2')).toHaveText(title)
+    await page.getByRole('link', { name: '返回广场' }).click()
+    await expect(page).toHaveURL(results)
+    await expect(keyword).toHaveValue('复习')
+    await expect(page.locator('article h3')).toHaveText([title])
+    await expect(page.getByRole('navigation', { name: '帖子分页' })).toContainText('第 2 / 2 页')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath('search-mobile.png'), fullPage: true })
+    await keyword.fill('')
+    await page.getByLabel('筛选校区', { exact: true }).selectOption('JIADING')
+    await submit.click()
+    await expect(page).toHaveURL('/?campus=JIADING')
+    await expect(page.locator('article .campus').first()).toHaveText('嘉定')
+    await expect(page.locator('article .campus').filter({ hasNotText: '嘉定' })).toHaveCount(0)
+  })
+
+  test('特殊字符按原文搜索，作者删除后回到空结果，未登录请求被拒绝', async ({ page }) => {
+    await login(page)
+    const csrf = await (await page.request.get('/api/v1/auth/csrf')).json()
+    const boards: Board[] = (await (await page.request.get('/api/v1/boards')).json()).items
+    const boardId = boards.find((board) => board.code === 'events')!.id
+    const phrase = '报名 50%_! + & # 😀' + Date.now()
+    const title = '周末讲座 ' + Date.now()
+    const created = await page.request.post('/api/v1/posts', {
+      headers: { [csrf.headerName]: csrf.token },
+      data: { title, body: '欢迎' + phrase, boardId, campus: 'HUBEI' },
+    })
+    expect(created.status()).toBe(201)
+    await page.getByRole('searchbox').fill(phrase)
+    await page.getByLabel('搜索范围').selectOption(String(boardId))
+    await page.getByLabel('筛选校区', { exact: true }).selectOption('HUBEI')
+    await page.getByRole('button', { name: '搜索' }).click()
+    await expect(page.locator('article h3')).toHaveText([title])
+    const results = page.url()
+    await page.getByRole('link', { name: title }).click()
+    page.once('dialog', (dialog) => dialog.accept())
+    await page.getByRole('button', { name: '删除帖子' }).click()
+    await expect(page).toHaveURL(results)
+    await expect(page.getByRole('status')).toContainText('没有找到符合条件的帖子')
+    await expect(page.getByRole('searchbox')).toHaveValue(phrase)
+    await page.context().clearCookies()
+    expect(
+      (
+        await page.request.get('/api/v1/posts', { params: { keyword: phrase, campus: 'HUBEI' } })
+      ).status(),
+    ).toBe(401)
+    await page.reload()
+    await expect(page).toHaveURL(/\/login$/)
+  })
+})

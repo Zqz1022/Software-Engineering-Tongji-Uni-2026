@@ -17,13 +17,7 @@ record PostInput(String title, String body, Long boardId, Campus campus) {
     }
 
     PostInput {
-        if (title != null) {
-            int first = 0;
-            int last = title.length();
-            while (first < last && ForumText.space(title.charAt(first))) first++;
-            while (last > first && ForumText.space(title.charAt(last - 1))) last--;
-            title = title.substring(first, last);
-        }
+        if (title != null) title = ForumText.trim(title);
     }
 
     void validate() {
