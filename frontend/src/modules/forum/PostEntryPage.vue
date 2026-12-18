@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { api, ApiError, type Board, type CampusItem, type Post } from '../../api/client'
 import AppIcon from '../../components/AppIcon.vue'
 import { useSessionStore } from '../auth/session'
@@ -8,6 +9,7 @@ import StartChatButton from '../chat/StartChatButton.vue'
 import PostComposer from './PostComposer.vue'
 import PostArticle from './PostArticle.vue'
 import PostComments from './PostComments.vue'
+import DeleteContentButton from './DeleteContentButton.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -30,6 +32,13 @@ const active = computed(() => session.user?.status === 'ACTIVE')
 const canComment = computed(
   () => active.value && !!post.value?.commentsEnabled && post.value.permissions.canComment,
 )
+
+function postDeleted() {
+  const query = { boardId: post.value?.boardId, page: route.query.page }
+  post.value = undefined
+  ElMessage.success('帖子已删除')
+  void router.replace({ name: 'home', query })
+}
 
 function unavailable() {
   post.value = undefined
@@ -139,6 +148,15 @@ watch(
           :disabled="
             !active || !post.permissions.canChatWithAuthor || post.author.id === session.user?.id
           "
+        />
+        <DeleteContentButton
+          kind="post"
+          :id="post.id"
+          :author-id="post.author.id"
+          :can-delete="post.permissions.canDelete"
+          @deleted="postDeleted"
+          @missing="unavailable"
+          @session-error="sessionError"
         />
       </PostArticle>
     </div>

@@ -733,7 +733,7 @@ paths:
         - Forum
       summary: 软删除本人帖子
       description: 仅作者；同作者重复删除返回 204；其他用户 403。保留举报证据，所属评论随帖子对普通访问不可见。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-08
       responses:
@@ -868,7 +868,7 @@ paths:
         - Forum
       summary: 软删除本人评论
       description: 仅作者；重复删除 204，不恢复隐藏状态；父帖不可见时仍可执行已知本人评论的删除，不返回正文。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-08
       responses:

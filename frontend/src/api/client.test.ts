@@ -83,6 +83,33 @@ describe('API client', () => {
     ])
   })
 
+  it.each([
+    ['deletePost', '/api/v1/posts/42'],
+    ['deleteComment', '/api/v1/comments/42'],
+  ] as const)(
+    'uses session CSRF and no body for %s, accepting an empty 204',
+    async (operation, path) => {
+      const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({ headerName: 'X-DELETE-CSRF', token: 'current' }))
+        .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      vi.stubGlobal('fetch', fetch)
+      await expect(api[operation](42)).resolves.toBeUndefined()
+      expect(fetch.mock.calls).toEqual([
+        ['/api/v1/auth/csrf', { credentials: 'same-origin' }],
+        [
+          path,
+          {
+            method: 'DELETE',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', 'X-DELETE-CSRF': 'current' },
+            body: undefined,
+          },
+        ],
+      ])
+    },
+  )
+
   it('uploads multipart with CSRF and lets the browser set the boundary', async () => {
     const fetch = vi
       .fn()

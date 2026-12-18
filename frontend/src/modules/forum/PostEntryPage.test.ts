@@ -400,6 +400,208 @@ describe('US-06 发表评论', () => {
   })
 })
 
+describe('US-08 删除本人内容', () => {
+  const own = {
+    id: 21,
+    postId: saved.id,
+    author: saved.author,
+    body: '我的评论',
+    createdAt: saved.createdAt,
+    canDelete: true,
+    canReport: false,
+  }
+  const other = {
+    ...own,
+    id: 20,
+    author: { ...saved.author, id: 1002 },
+    body: '他人评论',
+    canDelete: false,
+  }
+  const first = { items: [own], total: 1, page: 1, size: 20 }
+  const deletePost = () =>
+    wrapper.findAll('article button').find((button) => button.text() === '删除帖子')!
+  const deleteComment = () => wrapper.get('#comment-21 button')
+
+  beforeEach(() => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    vi.spyOn(api, 'deletePost').mockResolvedValue(undefined)
+    vi.spyOn(api, 'deleteComment').mockResolvedValue(undefined)
+    vi.mocked(api.listComments).mockResolvedValueOnce(first)
+  })
+
+  it('requires both author ownership and permission, independently of the comment switch', async () => {
+    vi.mocked(api.getPost)
+      .mockResolvedValueOnce({
+        ...saved,
+        commentsEnabled: false,
+        permissions: { ...saved.permissions, canDelete: false },
+      })
+      .mockResolvedValueOnce({ ...saved, id: 43, author: other.author })
+    vi.mocked(api.listComments).mockResolvedValueOnce({
+      ...first,
+      total: 2,
+      items: [
+        { ...own, canDelete: false },
+        { ...other, canDelete: true },
+      ],
+    })
+    const router = await open('/posts/42')
+    expect(deletePost()).toBeUndefined()
+    expect(deleteComment().text()).toBe('删除评论')
+    expect(wrapper.find('textarea').exists()).toBe(false)
+    await router.push('/posts/43')
+    await flushPromises()
+    expect(deletePost()).toBeUndefined()
+    expect(wrapper.find('#comments li button').exists()).toBe(false)
+  })
+
+  it('cancels without a write, prevents duplicate confirmation, then returns to the source board', async () => {
+    let finish!: () => void
+    vi.mocked(api.deletePost).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
+    vi.mocked(window.confirm).mockReturnValueOnce(false).mockReturnValueOnce(false)
+    const router = await open('/posts/42?boardId=9&page=3&commentPage=2')
+    await deleteComment().trigger('click')
+    expect(window.confirm).toHaveBeenLastCalledWith(expect.stringContaining('这条评论'))
+    await deletePost().trigger('click')
+    expect(window.confirm).toHaveBeenLastCalledWith(expect.stringContaining('所有评论'))
+    expect(api.deletePost).not.toHaveBeenCalled()
+    expect(api.deleteComment).not.toHaveBeenCalled()
+    const button = deletePost()
+    await button.trigger('click')
+    expect(button.attributes('disabled')).toBeDefined()
+    await button.trigger('click')
+    expect(api.deletePost).toHaveBeenCalledExactlyOnceWith(42)
+    expect(router.currentRoute.value.name).toBe('post-detail')
+    finish()
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/?boardId=9&page=3')
+    expect(wrapper.find('article').exists()).toBe(false)
+  })
+
+  it('refills the current page, keeps the draft, and uses the server count after a concurrent reply', async () => {
+    vi.mocked(api.listComments).mockResolvedValueOnce({ ...first, items: [other] })
+    await open('/posts/42')
+    await wrapper.get('textarea').setValue('还没写完')
+    await deleteComment().trigger('click')
+    await flushPromises()
+    expect(api.deleteComment).toHaveBeenCalledExactlyOnceWith(21)
+    expect(api.listComments).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('#comments li p').text()).toBe('他人评论')
+    expect(wrapper.get('article .comments').text()).toContain('1 条评论')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('还没写完')
+    expect(wrapper.get('#comments').text()).toContain('评论已删除')
+  })
+
+  it('returns from an emptied last page without losing the board page or reloading the article', async () => {
+    vi.mocked(api.listComments)
+      .mockReset()
+      .mockResolvedValueOnce({ ...first, total: 2, page: 2, size: 1 })
+      .mockResolvedValueOnce({ items: [], total: 1, page: 2, size: 1 })
+      .mockResolvedValueOnce({ ...first, size: 1, items: [other] })
+    const router = await open('/posts/42?boardId=9&page=3&commentPage=2')
+    await deleteComment().trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/posts/42?boardId=9&page=3')
+    expect(api.listComments).toHaveBeenLastCalledWith(42, 1)
+    expect(api.getPost).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('#comments li').text()).toContain('他人评论')
+    expect(wrapper.get('article .comments').text()).toContain('1 条评论')
+  })
+
+  it('replaces the publication notice when deleting the new reply and clears it on further input', async () => {
+    vi.spyOn(api, 'createComment').mockResolvedValueOnce(own)
+    vi.mocked(api.listComments)
+      .mockReset()
+      .mockResolvedValueOnce({ ...first, items: [], total: 0 })
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce({ ...first, items: [], total: 0 })
+    await open('/posts/42')
+    await wrapper.get('textarea').setValue(own.body)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('评论已发表')
+    await deleteComment().trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('评论已发表')
+    expect(wrapper.text()).toContain('评论已删除')
+    await wrapper.get('textarea').setValue('接着讨论')
+    expect(wrapper.text()).not.toContain('评论已删除')
+  })
+
+  it('distinguishes a missing comment from a missing post and retries only the failed read', async () => {
+    const missing = new ApiError(404, 'NOT_FOUND', '内容不存在')
+    vi.mocked(api.deleteComment).mockRejectedValueOnce(missing)
+    vi.mocked(api.listComments).mockRejectedValueOnce(new Error('offline'))
+    vi.mocked(api.deletePost).mockRejectedValueOnce(missing)
+    await open('/posts/42')
+    await deleteComment().trigger('click')
+    await flushPromises()
+    expect(wrapper.get('article .comments').text()).toContain('0 条评论')
+    expect(wrapper.find('#comments li').exists()).toBe(false)
+    await wrapper.get('#comments [role=alert] button').trigger('click')
+    await flushPromises()
+    expect(api.deleteComment).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('#comments').text()).toContain('暂无评论')
+    await deletePost().trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('帖子不存在或已不可见')
+    expect(wrapper.find('article').exists()).toBe(false)
+    expect(wrapper.find('#comments').exists()).toBe(false)
+  })
+
+  it('keeps the content and never reports success for a rejected or uncertain deletion', async () => {
+    vi.mocked(api.deleteComment).mockRejectedValueOnce(new ApiError(403, 'FORBIDDEN', '无权操作'))
+    vi.mocked(api.deletePost).mockRejectedValueOnce(new Error('offline'))
+    await open('/posts/42')
+    await deleteComment().trigger('click')
+    await deletePost().trigger('click')
+    await flushPromises()
+    expect(wrapper.get('article [role=alert]').text()).toContain('无法确认删除结果')
+    expect(wrapper.get('#comments [role=alert]').text()).toBe('无权操作')
+    expect(wrapper.get('#comments li p').text()).toBe(own.body)
+    expect(wrapper.text()).not.toContain('已删除')
+    expect(api.listComments).toHaveBeenCalledTimes(1)
+    expect(useSessionStore().user?.id).toBe(1001)
+  })
+
+  it.each([
+    new ApiError(401, 'UNAUTHENTICATED', '请登录'),
+    new ApiError(403, 'ACCOUNT_RESTRICTED', '账号不可用'),
+  ])('clears the post and comments on $code', async (cause) => {
+    vi.mocked(api.deleteComment).mockRejectedValueOnce(cause)
+    const router = await open('/posts/42')
+    await deleteComment().trigger('click')
+    await flushPromises()
+    expect(useSessionStore().user).toBeNull()
+    expect(wrapper.find('article').exists()).toBe(false)
+    expect(wrapper.find('#comments').exists()).toBe(false)
+    if (cause.status === 401) expect(router.currentRoute.value.name).toBe('login')
+    else expect(wrapper.text()).toContain(cause.message)
+  })
+
+  it('does not redirect another post when an old deletion finishes', async () => {
+    let finish!: () => void
+    vi.mocked(api.deletePost).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
+    const router = await open('/posts/42')
+    await deletePost().trigger('click')
+    vi.mocked(api.getPost).mockResolvedValueOnce({ ...saved, id: 43, title: '另一篇帖子' })
+    await router.push('/posts/43')
+    await flushPromises()
+    finish()
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/posts/43')
+    expect(wrapper.get('article h2').text()).toBe('另一篇帖子')
+  })
+})
+
 describe('US-04 发布帖子', () => {
   it('prefills the board, submits only once and renders the persisted body as plain text', async () => {
     let finish!: (post: Post) => void

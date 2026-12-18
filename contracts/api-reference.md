@@ -75,18 +75,18 @@
 | `POST /posts`                   | **已实现**。发布帖子（`createPost`）            | `title`、`body`、`boardId`、`campus`     | `201 Post`        | 400、401、403、404、500      |
 | `GET /posts/{postId}`           | **已实现**。读取帖子详情（`getPost`）           | —                                        | `200 Post`        | 400、401、403、404、500      |
 | `PUT /posts/{postId}`           | **已实现**。编辑本人帖子（`updatePost`）        | `title`、`body`、`boardId`、`campus`     | `200 Post`        | 400、401、403、404、500      |
-| `DELETE /posts/{postId}`        | 软删除本人帖子（`deletePost`）                  | —                                        | `204`             | 400、401、403、404、500      |
+| `DELETE /posts/{postId}`        | **已实现**。软删除本人帖子（`deletePost`）      | —                                        | `204`             | 400、401、403、404、500      |
 | `GET /posts/{postId}/comments`  | **已实现**。可见评论分页（`listComments`）      | 查询分页                                 | `200 CommentPage` | 400、401、403、404、500      |
 | `POST /posts/{postId}/comments` | **已实现**。发表评论（`createComment`）         | `body`                                   | `201 Comment`     | 400、401、403、404、409、500 |
-| `DELETE /comments/{commentId}`  | 软删除本人评论（`deleteComment`）               | —                                        | `204`             | 400、401、403、404、500      |
+| `DELETE /comments/{commentId}`  | **已实现**。软删除本人评论（`deleteComment`）   | —                                        | `204`             | 400、401、403、404、500      |
 
 - `BoardList.items` 为板块数组，每项含 `id`、`code`、`name`、`description`，按排序值及 ID 升序。`CampusList.items` 每项含 `code`、`name`，固定顺序为 `SIPING`（四平路）、`JIADING`（嘉定）、`HUXI`（沪西）、`HUBEI`（沪北）。
 - 列表按 `createdAt`、`id` 降序。关键词去除首尾空白后须有 1–100 个字符，在标题或正文中做字面子串匹配，与板块、校区筛选取交集。例如 `GET /api/v1/posts?boardId=1&campus=JIADING&keyword=组队`。指定停用或不存在的板块返回 `404`，合法的空结果返回空列表。
 - `PostPage.items` 返回 `PostSummary`，含 `id`、`title`、`excerpt`、`boardId`、`campus`、`author`、`commentCount`、`createdAt`、`updatedAt` 和 `commentsEnabled`。摘要取正文前 200 个 Unicode 码点，评论数仅统计可见评论。详情 `Post` 另含正文 `body` 和 `permissions`，其中 `canEdit`、`canDelete`、`canComment`、`canReport`、`canChatWithAuthor` 供界面展示。
 - 发帖和编辑提交完整字段，标题去除首尾空白后为 1–120 个码点，正文保留原文，限 1–20000 个码点且不能全为空白。编辑可见帖子时非作者返回 `403 FORBIDDEN`。帖子不存在、已隐藏、已删除或原板块、目标板块无效时返回 `404 NOT_FOUND`。
 - 编辑保留作者、发布时间、评论开关和原有评论。并发编辑以最后成功保存的内容为准。跨板块移动在事务中同步发布 `PostMoved`，治理模块需在同一事务更新帖子和评论的举报范围，接入状态见 [US-07](../docs/development/us07-edit.md)。
-- 删除接口仍为计划项。按契约，作者重复删除返回 `204`，他人删除返回 `403`。
-- `CommentPage.items` 返回 `Comment`，每项含 `id`、`postId`、`body`、`author`、`createdAt`、`canDelete`、`canReport`，按 `createdAt`、`id` 升序。仅统计并返回该帖的公开评论。本人评论可删除，其他人的评论可举报，权限提示不代表写接口已上线。父帖不存在、隐藏、删除或所属板块停用时返回 404。关闭评论后仍可读取已有公开评论。
+- `CommentPage.items` 返回 `Comment`，每项含 `id`、`postId`、`body`、`author`、`createdAt`、`canDelete`、`canReport`，按 `createdAt`、`id` 升序。仅统计并返回该帖的公开评论。读取评论时，父帖不存在、隐藏、删除或所属板块停用均返回 404。关闭评论后仍可读取已有公开评论。
+- `deletePost` 和 `deleteComment` 使用会话与 CSRF，无请求正文。作者首次和重复删除均返回 `204`，非作者返回 `403`，对象不存在返回 `404`。删除保留原记录和举报证据。帖子删除后，其评论对普通浏览不可见。即使父帖已不可见，评论作者仍可按已知 ID 删除本人评论，响应不含正文。
 - `createComment` 只接收 `body`，正文限 1–2000 个 Unicode 码点，保留换行和首尾空白，拒绝纯空白。作者取自当前会话，时间由服务端记录。写入时重新检查板块和父帖，帖子不可见返回 `404 NOT_FOUND`，关闭评论返回 `409 COMMENTS_CLOSED`。
 
 ## 私聊

@@ -62,10 +62,12 @@ export const api = {
   createPost: (input: PostInput) => write<Post>('POST', '/posts', input),
   updatePost: (id: number, input: PostInput) => write<Post>('PUT', `/posts/${id}`, input),
   getPost: (id: number) => request<Post>(`/posts/${id}`),
+  deletePost: (id: number) => write<void>('DELETE', `/posts/${id}`),
   listComments: (postId: number, page = 1) =>
     request<CommentPage>(`/posts/${postId}/comments?page=${page}`),
   createComment: (postId: number, input: components['schemas']['CommentInput']) =>
     write<components['schemas']['Comment']>('POST', `/posts/${postId}/comments`, input),
+  deleteComment: (id: number) => write<void>('DELETE', `/comments/${id}`),
   posts: (query: operations['listPosts']['parameters']['query'] = {}) => {
     const params = new URLSearchParams()
     for (const [name, value] of Object.entries(query)) {

@@ -114,6 +114,32 @@ public class PostService {
         });
     }
 
+    public void deletePost(long actorId, long postId) {
+        writeAs(actorId, author -> {
+            validatePostId(postId);
+            requireAuthor(actorId, posts.lockPostAuthor(postId));
+            posts.softDeletePost(postId, clock.instant().truncatedTo(ChronoUnit.MILLIS));
+            return null;
+        });
+    }
+
+    public void deleteComment(long actorId, long commentId) {
+        writeAs(actorId, author -> {
+            if (commentId < 1 || commentId > PageQuery.MAX_SAFE_INTEGER) {
+                throw new BusinessException(400, "INVALID_REQUEST", "评论编号不正确");
+            }
+            // A known comment remains deletable by its author even if the parent is unavailable.
+            requireAuthor(actorId, posts.lockCommentAuthor(commentId));
+            posts.softDeleteComment(commentId, clock.instant().truncatedTo(ChronoUnit.MILLIS));
+            return null;
+        });
+    }
+
+    private static void requireAuthor(long actorId, Long authorId) {
+        if (authorId == null) throw new BusinessException(404, "NOT_FOUND", "内容不存在");
+        if (authorId != actorId) throw new BusinessException(403, "FORBIDDEN", "只能删除本人发布的内容");
+    }
+
     private <T> T writeAs(long actorId, Function<UserBasic, T> action) {
         // Retry only transient database failures after rollback, never a lost HTTP response.
         for (int attempt = 1; ; attempt++) {
