@@ -302,8 +302,9 @@ paths:
         - Auth
       summary: 读取本人实时管理授权
       description: 账号正常；VIP 不作为管理角色返回。模块必须再次在服务端判定授权，不信任缓存或客户端。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
+        - US-16
         - US-17
         - US-19
       responses:
@@ -1986,7 +1987,7 @@ paths:
         - Moderation
       summary: 读取有权处理的举报队列
       description: 版主只看授权板块公开举报；管理员可看全站元数据；私聊正文只通过已分派给本人的 evidence 接口提供。队列按 createdAt ASC,id ASC。 队列不返回举报原因/处置理由自由文本，详情经 evidence 权限检查后提供。公开举报依据目标当前所属板块判定范围，板块移动后同步更新队列范围。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-16
         - US-17
@@ -2042,7 +2043,8 @@ paths:
         - Moderation
       summary: 读取获授权的指定举报证据
       description: 版主限所属板块公开内容；管理员看公开内容，私聊必须 assignedAdminId=本人。返回保存的所选证据，messages 不得扩展为整段会话；公开举报 messages=[]，私聊 contentSnapshot=null。记录脱敏访问审计。
-      x-implementation: planned
+      x-implementation-notes: US-16 已实现公开举报；MESSAGE 证据读取与处置统一拒绝，待 US-17 实现管理员分派与账号限制后开放。
+      x-implementation: partial
       x-user-stories:
         - US-16
         - US-17
@@ -2126,7 +2128,8 @@ paths:
         - Moderation
       summary: 按权限处理举报并记录理由
       description: 仅 OPEN 可首次处理。公开举报允许 HIDE_CONTENT、NO_ACTION、DISMISS；私聊仅已分派管理员可 RESTRICT_ACCOUNT、NO_ACTION、DISMISS。RESTRICT_ACCOUNT 的目标由举报证据确定，不接受客户端 userId。重复相同处置返回原结果，不同处置 REPORT_ALREADY_RESOLVED。处置+状态+审计同事务。
-      x-implementation: planned
+      x-implementation-notes: US-16 已实现公开举报；MESSAGE 证据读取与处置统一拒绝，待 US-17 实现管理员分派与账号限制后开放。
+      x-implementation: partial
       x-user-stories:
         - US-16
         - US-17
@@ -2173,7 +2176,7 @@ paths:
         - Moderation
       summary: 按板块授权处置公开内容
       description: 版主限所属板块，管理员全站。HIDE 适用于帖子和评论；CLOSE_COMMENTS/OPEN_COMMENTS 只适用于未删除帖子。父帖隐藏后普通详情/评论也不可访问；操作和理由记审计。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-16
         - US-17
@@ -4142,6 +4145,7 @@ components:
         - reporterId
         - boardId
         - assignedAdminId
+        - targetAuthorName
       properties:
         id:
           type: integer
@@ -4199,6 +4203,12 @@ components:
           minimum: 1
           maximum: 9007199254740991
           nullable: true
+        targetAuthorName:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 被举报作者当前显示名；队列不含举报原因、处置理由或内容摘要。
+
     ReportQueue:
       type: object
       additionalProperties: false
@@ -4804,6 +4814,10 @@ components:
         - reporterId
         - boardId
         - assignedAdminId
+        - targetAuthorName
+        - targetLabel
+        - targetUrl
+        - withdrawnAt
       properties:
         id:
           type: integer
@@ -4869,4 +4883,23 @@ components:
           format: int64
           minimum: 1
           maximum: 9007199254740991
+          nullable: true
+
+        targetAuthorName:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 被举报作者当前显示名；队列不含举报原因、处置理由或内容摘要。
+        targetLabel:
+          type: string
+          minLength: 1
+          maxLength: 120
+        targetUrl:
+          type: string
+          maxLength: 200
+          nullable: true
+          description: 当前可见公开内容的站内定位地址，不可见时为 null；历史快照仍可在 contentSnapshot 查看。
+        withdrawnAt:
+          type: string
+          format: date-time
           nullable: true

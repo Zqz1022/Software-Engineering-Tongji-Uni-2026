@@ -2,9 +2,12 @@ package cn.edu.tongji.campusforum.forum.api;
 
 import java.time.Instant;
 
-/** Public-content evidence only; management actions are provided by the governance stories. */
+/** Forum owns content writes; callers hold the actor lock and share the same transaction. */
 public interface ForumModeration {
     PublicEvidence snapshotForReport(long actorId, ContentRef content);
+    long lockForModeration(long actorId, ContentRef content);
+    void applyAction(long actorId, ContentRef content, ContentAction action, String reason);
+    enum ContentAction { HIDE, CLOSE_COMMENTS, OPEN_COMMENTS }
 
     ContentLocation locateForReport(long actorId, ContentRef content);
     record ContentLocation(String label, String url) {}

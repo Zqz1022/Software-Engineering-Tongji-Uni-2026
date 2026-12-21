@@ -1,6 +1,6 @@
 # 开发接口契约
 
-[openapi.yaml](openapi.yaml) 是 HTTP 接口的唯一维护入口，当前版本为 `0.1.0-design`，对应 SRS 1.0。前端 `src/api/schema.d.ts` 由它生成，不手工维护。契约描述目标行为；`x-implementation: planned` 表示尚未实现，不能因为出现在类型文件中就直接调用或宣称验收完成。
+[openapi.yaml](openapi.yaml) 是 HTTP 接口的唯一维护入口，当前版本为 `0.1.0-design`，对应 SRS 1.0。前端 `src/api/schema.d.ts` 由它生成，不手工维护。契约描述目标行为；`x-implementation: planned` 表示尚未实现，不能因为出现在类型文件中就直接调用或宣称验收完成。标为 `partial` 的共享端点以 `x-implementation-notes` 注明已实现范围；例如 US-16 的公开举报已实现，而私信证据与处置等待 US-17。
 
 ## 阅读入口与当前状态
 

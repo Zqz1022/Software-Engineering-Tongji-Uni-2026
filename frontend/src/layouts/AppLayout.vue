@@ -41,7 +41,7 @@ function closeAccountMenu() {
 }
 
 async function handleAccountCommand(command: string) {
-  if (command === 'account' || command === 'reports') {
+  if (command === 'account' || command === 'reports' || command === 'moderation') {
     await router.push('/' + command)
     return
   }
@@ -115,6 +115,9 @@ async function handleAccountCommand(command: string) {
               <el-dropdown-item command="reports"
                 ><AppIcon name="report" />我的举报</el-dropdown-item
               >
+              <el-dropdown-item v-if="session.canModerate" command="moderation">
+                <AppIcon name="shield" />举报管理
+              </el-dropdown-item>
               <el-dropdown-item command="logout" divided :disabled="loggingOut">
                 <AppIcon name="logout" />退出登录
               </el-dropdown-item>

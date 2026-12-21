@@ -1,10 +1,22 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { api, ApiError, type PublicUser, type User } from '../../api/client'
+import { api, ApiError, type PermissionSet, type PublicUser, type User } from '../../api/client'
 
 export const useSessionStore = defineStore('session', () => {
   const user = ref<User | null>(null)
   const profile = ref<PublicUser | null>(null)
+  const permissions = ref<PermissionSet | null>(null)
+  const canModerate = computed(
+    () =>
+      user.value?.status === 'ACTIVE' &&
+      !!(permissions.value?.administrator || permissions.value?.moderatedBoardIds.length),
+  )
+  function canModerateBoard(boardId: number) {
+    return (
+      user.value?.status === 'ACTIVE' &&
+      !!(permissions.value?.administrator || permissions.value?.moderatedBoardIds.includes(boardId))
+    )
+  }
   const avatarUrl = computed(() =>
     user.value && profile.value?.id === user.value.id ? profile.value.avatarUrl : null,
   )
@@ -21,18 +33,25 @@ export const useSessionStore = defineStore('session', () => {
 
   async function restore() {
     try {
-      const [current, details] = await Promise.all([api.me(), api.myProfile()])
+      const [current, details, roles] = await Promise.all([
+        api.me(),
+        api.myProfile(),
+        api.permissions(),
+      ])
       user.value = current
       applyProfile(details)
+      permissions.value = roles
     } catch (error) {
       user.value = null
       profile.value = null
+      permissions.value = null
       if (!(error instanceof ApiError && error.status === 401)) throw error
     }
   }
 
   async function login(userId: number) {
     profile.value = null
+    permissions.value = null
     user.value = await api.devLogin(userId)
   }
 
@@ -40,7 +59,20 @@ export const useSessionStore = defineStore('session', () => {
     await api.logout()
     user.value = null
     profile.value = null
+    permissions.value = null
   }
 
-  return { user, profile, avatarUrl, applyProfile, applyAvatar, restore, login, logout }
+  return {
+    user,
+    profile,
+    permissions,
+    canModerate,
+    canModerateBoard,
+    avatarUrl,
+    applyProfile,
+    applyAvatar,
+    restore,
+    login,
+    logout,
+  }
 })

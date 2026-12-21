@@ -42,9 +42,9 @@
 | MembershipAdministration（membership，李灏文） | listPlans(actorId)、createPlan(actorId,PlanInput)、updatePlan(actorId,planId,PlanInput)、listOrders(actorId,OrderQuery) | moderation 的 admin HTTP 入口；参数/返回与 OpenAPI 对齐；只读订单不能手工发放 |
 | AccountAdministration（user，张启政） | setRestriction(actorId,targetId,restricted,reason)、replaceRoles(actorId,targetId,RoleUpdate) | moderation；执行最后管理员保护与账号状态更新 |
 | ReportScopeUpdater（moderation，张启政） | movePublicContentScope(postId,newBoardId): void；更新该帖及评论已有举报的 board_id | forum 编辑跨板块时在同一事务发布 PostMoved 领域事件，由 moderation 同步监听调用；不直接修改治理表 |
-| AuditWriter（moderation，张启政） | append(actorId,action,targetType,targetId,reason): auditId | 治理编排层在同一事务内调用；不写私聊正文或凭据 |
+| AuditWriter（moderation，张启政） | append(actorId,action,targetType,targetId,reason): Audit（含 id；targetId 为字符串） | 治理编排层在同一事务内调用；不写私聊正文或凭据 |
 
-US-15 已提供 ForumModeration.snapshotForReport 和 ReportScopeUpdater；公开证据新增 createdAt，保留被举报内容的创建时间；locateForReport 查询当前可访问对象的标题／摘要及定位地址。举报生命周期以[撤回与个人删除变更](../requirements/changes/CR-2026-12-21-us15-report-management.md)为准，治理不把个人删除当作删除证据。US-15 在举报人账号锁内拦截本人 OPEN 的重复对象及任意私信证据重叠，返回 REPORT_ALREADY_PENDING，整次失败不写入部分证据；结束状态不阻止新举报。ForumModeration.applyAction 仍按 US-16／US-17 实施，不通过提交举报直接处置内容。
+US-15 已提供 ForumModeration.snapshotForReport 和 ReportScopeUpdater；公开证据新增 createdAt，保留被举报内容的创建时间；locateForReport 查询当前可访问对象的标题／摘要及定位地址。举报生命周期以[撤回与个人删除变更](../requirements/changes/CR-2026-12-21-us15-report-management.md)为准，治理不把个人删除当作删除证据。US-15 在举报人账号锁内拦截本人 OPEN 的重复对象及任意私信证据重叠，返回 REPORT_ALREADY_PENDING，整次失败不写入部分证据；结束状态不阻止新举报。US-16 已实现 ForumModeration.applyAction 与治理队列、公开证据、处置和审计；lockForModeration 先锁当前板块和内容，允许治理在锁举报前固定权限范围。详见 [版主治理实现](us16-moderation.md)，提交举报本身不直接处置内容。
 
 PublicUser 由输出组装层组合 UserBasic 和 MembershipReader，auth/user 核心身份服务不反向依赖 membership；否则 membership→user→membership 会形成依赖环。MembershipReader 缺少记录返回 inactive/null，不得把查询失败伪装成普通会员。公共 auth/me 的原有 User 结构保持，资料和授权分别走新增端点。
 

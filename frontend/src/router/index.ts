@@ -11,6 +11,16 @@ export const router = createRouter({
       meta: { requiresAuth: true },
       children: [
         {
+          path: 'moderation',
+          name: 'moderation',
+          component: () => import('../modules/moderation/ModerationPage.vue'),
+        },
+        {
+          path: 'moderation/reports/:reportId',
+          name: 'moderation-report',
+          component: () => import('../modules/moderation/ModerationPage.vue'),
+        },
+        {
           path: 'reports',
           name: 'my-reports',
           component: () => import('../modules/moderation/MyReportsPage.vue'),

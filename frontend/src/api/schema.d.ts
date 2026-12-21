@@ -1635,6 +1635,8 @@ export interface components {
             boardId: number | null;
             /** Format: int64 */
             assignedAdminId: number | null;
+            /** @description 被举报作者当前显示名；队列不含举报原因、处置理由或内容摘要。 */
+            targetAuthorName: string;
         };
         ReportQueue: {
             items: components["schemas"]["ReportQueueItem"][];
@@ -1851,6 +1853,13 @@ export interface components {
             boardId: number | null;
             /** Format: int64 */
             assignedAdminId: number | null;
+            /** @description 被举报作者当前显示名；队列不含举报原因、处置理由或内容摘要。 */
+            targetAuthorName: string;
+            targetLabel: string;
+            /** @description 当前可见公开内容的站内定位地址，不可见时为 null；历史快照仍可在 contentSnapshot 查看。 */
+            targetUrl: string | null;
+            /** Format: date-time */
+            withdrawnAt: string | null;
         };
     };
     responses: {

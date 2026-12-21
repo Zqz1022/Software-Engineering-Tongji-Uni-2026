@@ -56,7 +56,22 @@ async function write<T>(
   })
 }
 
+export type PermissionSet = components['schemas']['PermissionSet']
+export type ReportQueue = components['schemas']['ReportQueue']
+export type ReportEvidence = components['schemas']['ReportEvidence']
+export type ReportResolution = components['schemas']['ReportResolution']
+export type ContentAction = components['schemas']['ContentAction']
+
 export const api = {
+  permissions: () => request<PermissionSet>('/auth/permissions'),
+  moderationReports: (page = 1, status?: Report['status']) =>
+    request<ReportQueue>('/moderation/reports?page=' + page + (status ? '&status=' + status : '')),
+  reportEvidence: (id: number) =>
+    request<ReportEvidence>('/moderation/reports/' + id + '/evidence'),
+  resolveReport: (id: number, input: ReportResolution) =>
+    write<Report>('POST', '/moderation/reports/' + id + '/resolution', input),
+  moderateContent: (input: ContentAction) =>
+    write<components['schemas']['Audit']>('POST', '/moderation/content-actions', input),
   withdrawMyReport: (id: number) => write<Report>('POST', '/reports/' + id + '/withdrawal'),
   deleteMyReport: (id: number) => write<void>('DELETE', '/reports/' + id),
   createReport: (input: ReportInput) => write<Report>('POST', '/reports', input),

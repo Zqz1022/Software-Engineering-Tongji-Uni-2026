@@ -186,7 +186,7 @@
 
 | 接口                                             | 用途（operationId）                             | 请求                                                                | 正常响应              | 其他状态                     |
 | ------------------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------- | --------------------- | ---------------------------- |
-| `GET /moderation/reports`                        | 读取获授权的举报队列（`listModerationReports`） | 查询分页、`status`（`OPEN`、`RESOLVED`、`REJECTED`）                | `200 ReportQueue`     | 400、401、403、500           |
+| `GET /moderation/reports`                        | 读取获授权的举报队列（`listModerationReports`） | 查询分页、`status`（`OPEN`、`RESOLVED`、`REJECTED`、`WITHDRAWN`）   | `200 ReportQueue`     | 400、401、403、500           |
 | `GET /moderation/reports/{reportId}/evidence`    | 读取指定举报的获授权证据（`getReportEvidence`） | —                                                                   | `200 ReportEvidence`  | 400、401、403、404、500      |
 | `PUT /moderation/reports/{reportId}/assignment`  | 管理员分派或撤销私聊举报（`assignReport`）      | `adminUserId`（`null` 撤销）、`reason`                              | `200 ReportQueueItem` | 400、401、403、404、409、500 |
 | `POST /moderation/reports/{reportId}/resolution` | 处理举报并保存处置理由（`resolveReport`）       | `action`、`reason`                                                  | `200 Report`          | 400、401、403、404、409、500 |
@@ -228,3 +228,7 @@
 开发登录公开给 `dev`／`test` 环境的调用者，生产环境不注册该路由。流程为先请求 `GET /auth/csrf`，再带上 Cookie 和 CSRF 请求头建立会话。登录后重新获取 CSRF，可用 `GET /auth/me` 确认当前用户。
 
 接口字段、长度、枚举及各状态的精确定义以 [OpenAPI 契约](openapi.yaml)为准。
+
+## US-16 实施范围
+
+实时授权、板块举报队列和公开内容操作已实现；证据／处置共用端点当前仅实现公开举报，私信证据和账号限制依 US-17 实施，当前统一拒绝。队列新增 targetAuthorName；管理详情新增同名字段、targetLabel、targetUrl 与 withdrawnAt，原文隐藏／删除后链接为 null，保存的 contentSnapshot 不变。实现、开发版主账号及验收步骤见 [US-16](../docs/development/us16-moderation.md)。
