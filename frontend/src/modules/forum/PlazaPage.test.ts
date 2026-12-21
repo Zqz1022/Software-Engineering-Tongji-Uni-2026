@@ -173,3 +173,145 @@ describe('US-03 广场', () => {
     expect(api.posts).not.toHaveBeenCalled()
   })
 })
+
+describe('US-09 搜索与校区筛选', () => {
+  const input = () => wrapper.get<HTMLInputElement>('input[type=search]')
+  const campus = () => wrapper.get<HTMLSelectElement>('select[aria-label="筛选校区"]')
+  const scope = () => wrapper.get<HTMLSelectElement>('select[aria-label="搜索范围"]')
+  async function search() {
+    await wrapper.get('form[role=search]').trigger('submit')
+    await flushPromises()
+  }
+
+  it('searches all boards by default, keeps special characters literal and labels the board', async () => {
+    const router = await open()
+    const keyword = '<b>组队</b> + 50%_!&?#'
+    await input().setValue('　' + keyword + ' ')
+    await campus().setValue('JIADING')
+    expect(api.posts).toHaveBeenCalledTimes(1)
+    vi.mocked(api.posts).mockResolvedValueOnce(result(9, '正文命中'))
+    await search()
+    expect(vi.mocked(api.posts).mock.lastCall?.[0]).toStrictEqual({
+      keyword,
+      campus: 'JIADING',
+      page: 1,
+    })
+    expect(router.currentRoute.value.query).toEqual({ keyword, campus: 'JIADING' })
+    expect(wrapper.get('h2').text()).toBe('全部板块')
+    expect(wrapper.get('article .board').text()).toBe('学习交流')
+    expect(wrapper.get('.summary').text()).toContain(keyword)
+    expect(wrapper.find('.summary b').exists()).toBe(false)
+    await wrapper.get('h3 a').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('post-detail')
+    expect(router.currentRoute.value.query).toEqual({
+      keyword,
+      campus: 'JIADING',
+    })
+  })
+
+  it('keeps submitted filters on pagination and board changes, resets page, and clears optional parameters', async () => {
+    vi.mocked(api.posts).mockResolvedValueOnce({ ...result(9, '第二页'), page: 2, total: 21 })
+    const router = await open('/?boardId=9&campus=JIADING&keyword=组队&page=2')
+    expect(input().element.value).toBe('组队')
+    expect(scope().element.value).toBe('9')
+    expect(campus().element.value).toBe('JIADING')
+    await input().setValue('未提交')
+    await wrapper.get('.pages a').trigger('click')
+    await flushPromises()
+    expect(api.posts).toHaveBeenLastCalledWith({
+      boardId: 9,
+      campus: 'JIADING',
+      keyword: '组队',
+      page: 1,
+    })
+    expect(input().element.value).toBe('组队')
+    await wrapper.get('.boards a').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({
+      boardId: '7',
+      campus: 'JIADING',
+      keyword: '组队',
+    })
+    await input().setValue('')
+    await search()
+    expect(vi.mocked(api.posts).mock.lastCall?.[0]).toStrictEqual({
+      boardId: 7,
+      campus: 'JIADING',
+      page: 1,
+    })
+    await wrapper.get('button[aria-label="清除筛选"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ boardId: '7' })
+    expect(campus().element.value).toBe('')
+    expect(vi.mocked(api.posts).mock.lastCall?.[0]).toStrictEqual({ boardId: 7, page: 1 })
+  })
+
+  it('distinguishes no matches from an out-of-range page and retries the original search', async () => {
+    vi.mocked(api.posts)
+      .mockResolvedValueOnce({ ...empty, page: 5, total: 2 })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(empty)
+    await open('/?keyword=图书馆&page=5')
+    await wrapper.get('.notice a').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role=alert]').text()).toContain('重试')
+    await input().setValue('其他草稿')
+    await wrapper.get('[role=alert] button').trigger('click')
+    await flushPromises()
+    expect(api.posts).toHaveBeenLastCalledWith({ keyword: '图书馆', page: 1 })
+    expect(wrapper.get('[role=status]').text()).toContain('没有找到符合条件的帖子')
+    expect(wrapper.find('article').exists()).toBe(false)
+  })
+
+  it('rejects blank and oversized queries and counts code points after trimming', async () => {
+    await open('/?boardId=7&page=3')
+    for (const invalid of ['', '　 ', '😀'.repeat(101)]) {
+      await input().setValue(invalid)
+      await search()
+      expect(wrapper.get('form [role=alert]').text()).toContain('关键词')
+    }
+    expect(api.posts).toHaveBeenCalledTimes(1)
+    const keyword = '😀'.repeat(100)
+    await input().setValue(' ' + keyword + '　')
+    await scope().setValue('9')
+    await search()
+    expect(api.posts).toHaveBeenLastCalledWith({ boardId: 9, keyword, page: 1 })
+    expect(wrapper.find('[role=alert]').exists()).toBe(false)
+  })
+
+  it.each([
+    'keyword=',
+    'keyword',
+    'keyword=a&keyword=b',
+    'campus=OTHER',
+    'campus=JIADING&campus=JIADING',
+  ])('refuses malformed URL filters instead of fetching more posts: %s', async (params) => {
+    await open('/?' + params)
+    expect(wrapper.get('[role=alert]').text()).toMatch(/校区|关键词/)
+    expect(api.posts).not.toHaveBeenCalled()
+    await wrapper.get('button[aria-label="清除筛选"]').trigger('click')
+    await flushPromises()
+    expect(api.posts).toHaveBeenCalledExactlyOnceWith({ boardId: 7, page: 1 })
+  })
+
+  it('ignores late results, refreshes a repeated search and removes results on session expiry', async () => {
+    let resolve!: (page: PostPage) => void
+    vi.mocked(api.posts).mockReturnValueOnce(
+      new Promise((finish) => {
+        resolve = finish
+      }),
+    )
+    const router = await open('/?keyword=旧')
+    await input().setValue('新')
+    await search()
+    resolve(result(9, '过期结果'))
+    await flushPromises()
+    expect(wrapper.get('h3').text()).toBe('一起组队')
+    vi.mocked(api.posts).mockRejectedValueOnce(new ApiError(401, 'UNAUTHENTICATED', '请先登录'))
+    await search()
+    expect(router.currentRoute.value.path).toBe('/login')
+    expect(useSessionStore().user).toBeNull()
+    expect(wrapper.find('article').exists()).toBe(false)
+  })
+})

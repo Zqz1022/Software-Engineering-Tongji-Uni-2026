@@ -11,7 +11,7 @@ record PostQuery(long page, int size, Long boardId, Campus campus, String keywor
         String campus = PageQuery.single(params, "campus");
         String keyword = PageQuery.single(params, "keyword");
         if (keyword != null) {
-            keyword = keyword.replaceAll("^[\\s\\p{Z}\\uFEFF]+|[\\s\\p{Z}\\uFEFF]+$", "");
+            keyword = ForumText.trim(keyword);
             int length = keyword.codePointCount(0, keyword.length());
             if (length < 1 || length > 100) throw invalid();
         }

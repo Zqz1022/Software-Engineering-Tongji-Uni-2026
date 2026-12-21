@@ -2,6 +2,7 @@
 import type { Post, PostPage } from '../../api/client'
 import AppIcon from '../../components/AppIcon.vue'
 import ForumByline from './ForumByline.vue'
+import { plazaQuery } from './postSearch'
 
 defineProps<{ post: PostPage['items'][number] | Post; campus?: string; board?: string }>()
 </script>
@@ -26,7 +27,7 @@ defineProps<{ post: PostPage['items'][number] | Post; campus?: string; board?: s
           :to="{
             name: 'post-detail',
             params: { postId: post.id },
-            query: { boardId: post.boardId, page: $route.query.page },
+            query: plazaQuery($route.query, post.boardId),
           }"
         >
           {{ post.title }}
@@ -34,6 +35,7 @@ defineProps<{ post: PostPage['items'][number] | Post; campus?: string; board?: s
       </h3>
       <p>{{ post.excerpt }}</p>
       <span class="comments">
+        <span v-if="board" class="board"><AppIcon name="plaza" />{{ board }}</span>
         <AppIcon name="comment" />{{ post.commentCount }} 条评论
         <span v-if="!post.commentsEnabled"> · 已关闭评论</span>
       </span>
@@ -66,6 +68,9 @@ a:hover {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
+}
+.comments .board {
+  margin-right: 0.65rem;
 }
 .campus {
   color: #277161;

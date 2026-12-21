@@ -42,6 +42,7 @@
 - [US-05 查看帖子详情](docs/development/us05-detail.md)记录公开评论分页、作者私聊、权限边界和验收步骤。
 - [US-06 发表评论](docs/development/us06-comment.md)记录评论提交、分页定位、并发校验和验收步骤。
 - [US-08 删除本人内容](docs/development/us08-delete.md)说明如何确认删除帖子或评论，以及如何验证作者权限和删除后的可见性。
+- [US-09 搜索与校区筛选](docs/development/us09-search.md)说明如何在广场搜索标题或正文、组合板块和校区条件，以及验证可见性和分页。
 - [项目框架与协作开发约定](docs/development/project-bootstrap-and-collaboration.md)：记录 Vue 3／Spring Boot／MySQL 技术栈、工程目录、业务模块、Issue 与 PR 流程、CI、框架验收标准和三个增量安排。
 - [用户故事分工与验收安排](docs/development/user-story-assignment.md)：28 条故事的四人分配、逐条验收要点、跨组接口和手动建立 Issue 的步骤。
 - [US-07 编辑本人帖子](docs/development/us07-edit.md)说明作者如何从详情页修改帖子、移动板块，以及如何核对权限与失败回滚。
@@ -89,6 +90,8 @@ pnpm dev
 不安装全局 pnpm 时，也可在 frontend 中分别用 `npx --yes --registry=https://registry.npmjs.org/ pnpm@10.32.1 install --frozen-lockfile` 和 `npx --yes --registry=https://registry.npmjs.org/ pnpm@10.32.1 dev` 启动，Node 版本要求相同。
 
 访问 <http://127.0.0.1:5173>，选择开发用户一至四中的一个进入应用。顶部可以切换“广场／聊天／VIP”，右上角头像菜单提供“编辑账号”和“退出登录”。编辑账号可上传头像并保存昵称及校区。广场可切换四个板块，查看公开帖子摘要、作者和评论数。刷新页面保持所选板块、页码与会话，退出后受保护页面要求重新登录。四个账号均为普通开发身份，不对应具体组员，也不赋予 VIP 或管理权限。
+
+在广场输入关键词或选择校区，指定“全部板块”或某个板块后点击“搜索”。从帖子详情返回时保留搜索条件与页码。点击“清除”恢复板块浏览。
 
 在广场点击“发帖”，确认板块、选择校区并填写标题和正文。发布后可以刷新查看全文，也可以返回对应板块重新打开帖子。详情页可分页阅读公开评论、查看作者主页，权限允许时可发表评论或私聊楼主。评论发表后自动定位到新评论，刷新后仍可核对作者和时间。开发登录及示例帖子仅用于 dev/test。部署配置关闭开发登录。
 

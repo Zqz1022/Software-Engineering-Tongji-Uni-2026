@@ -10,6 +10,7 @@ import PostComposer from './PostComposer.vue'
 import PostArticle from './PostArticle.vue'
 import PostComments from './PostComments.vue'
 import DeleteContentButton from './DeleteContentButton.vue'
+import { plazaQuery } from './postSearch'
 
 const route = useRoute()
 const router = useRouter()
@@ -34,7 +35,7 @@ const canComment = computed(
 )
 
 function postDeleted() {
-  const query = { boardId: post.value?.boardId, page: route.query.page }
+  const query = plazaQuery(route.query, post.value?.boardId)
   post.value = undefined
   ElMessage.success('帖子已删除')
   void router.replace({ name: 'home', query })
@@ -102,7 +103,7 @@ watch(
       <RouterLink
         :to="{
           name: 'home',
-          query: { boardId: post?.boardId ?? route.query.boardId, page: route.query.page },
+          query: plazaQuery(route.query, post?.boardId),
         }"
         >返回广场</RouterLink
       >

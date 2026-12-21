@@ -1,24 +1,40 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api, ApiError, type Board, type PostPage } from '../../api/client'
+import { api, ApiError, type Board, type CampusItem, type PostPage } from '../../api/client'
 import AppIcon from '../../components/AppIcon.vue'
 import { useSessionStore } from '../auth/session'
 import PostArticle from './PostArticle.vue'
+import PostSearch from './PostSearch.vue'
+import { hasFilters, readFilters } from './postSearch'
 
 const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 const boards = ref<Board[]>([])
-const campuses = ref(new Map<string, string>())
+const campuses = ref<CampusItem[]>([])
 const posts = ref<PostPage>()
 const loading = ref(false)
 const error = ref('')
-const board = computed(() =>
-  route.query.boardId === undefined
-    ? boards.value[0]
-    : boards.value.find((item) => String(item.id) === route.query.boardId),
-)
+const searching = computed(() => hasFilters(route.query))
+const allBoards = computed(() => searching.value && route.query.boardId === undefined)
+const board = computed(() => {
+  if (allBoards.value) return undefined
+  if (route.query.boardId === undefined) return boards.value[0]
+  return boards.value.find((item) => String(item.id) === route.query.boardId)
+})
+const filters = computed(() => readFilters(route.query, campuses.value))
+const applied = computed(() => (typeof filters.value === 'string' ? undefined : filters.value))
+const listQuery = computed(() => ({
+  ...(board.value && { boardId: board.value.id }),
+  ...applied.value,
+}))
+const filterSummary = computed(() => {
+  if (!applied.value) return ''
+  const { keyword, campus } = applied.value
+  const name = campuses.value.find((item) => item.code === campus)?.name
+  return [keyword && '“' + keyword + '”', name && name + '校区'].filter(Boolean).join(' · ')
+})
 const pages = computed(() => (posts.value ? Math.ceil(posts.value.total / posts.value.size) : 0))
 const boardIcons = new Map<string, InstanceType<typeof AppIcon>['$props']['name']>([
   ['team-up', 'group'],
@@ -38,11 +54,15 @@ async function load(refresh = false) {
       const [available, locations] = await Promise.all([api.boards(), api.campuses()])
       if (current !== request) return
       boards.value = available.items
-      campuses.value = new Map(locations.items.map((item) => [item.code, item.name]))
+      campuses.value = locations.items
     }
     if (!boards.value.length) return
-    if (!board.value) {
+    if (!board.value && !allBoards.value) {
       error.value = '板块不存在或已停用，请选择其他板块。'
+      return
+    }
+    if (typeof filters.value === 'string') {
+      error.value = filters.value
       return
     }
     const page = route.query.page === undefined ? 1 : Number(route.query.page)
@@ -50,7 +70,7 @@ async function load(refresh = false) {
       error.value = '页码无效，请重新选择板块。'
       return
     }
-    const result = await api.posts({ boardId: board.value.id, page })
+    const result = await api.posts({ ...listQuery.value, page })
     if (current === request) posts.value = result
   } catch (cause) {
     if (current !== request) return
@@ -90,7 +110,7 @@ onBeforeUnmount(() => request++)
         <RouterLink
           v-for="item in boards"
           :key="item.id"
-          :to="{ name: 'home', query: { boardId: item.id } }"
+          :to="{ name: 'home', query: { boardId: item.id, ...applied } }"
           :aria-current="item.id === board?.id ? 'page' : 'false'"
         >
           <AppIcon :name="boardIcons.get(item.code) ?? 'plaza'" />
@@ -99,19 +119,20 @@ onBeforeUnmount(() => request++)
       </nav>
     </div>
     <div class="feed" :aria-busy="loading">
-      <header v-if="board" class="page-heading">
+      <header v-if="board || (allBoards && boards.length)" class="page-heading">
         <div>
-          <h2>{{ board.name }}</h2>
-          <p>{{ board.description }}</p>
+          <h2>{{ board?.name ?? '全部板块' }}</h2>
+          <p>{{ board?.description ?? '在所有开放板块中查找帖子' }}</p>
         </div>
         <RouterLink
           v-if="posts && session.user?.status === 'ACTIVE'"
           class="compose"
-          :to="{ name: 'post-new', query: { boardId: board.id, page: route.query.page } }"
+          :to="{ name: 'post-new', query: { ...listQuery, page: route.query.page } }"
         >
           <AppIcon name="write" />发帖
         </RouterLink>
       </header>
+      <PostSearch v-if="boards.length" :boards="boards" :campuses="campuses" @refresh="load()" />
       <div class="sheet">
         <p v-if="loading" role="status" class="notice">正在加载…</p>
         <div v-else-if="error" role="alert" class="notice">
@@ -119,33 +140,38 @@ onBeforeUnmount(() => request++)
           <button v-if="session.user" type="button" @click="load(true)">重试</button>
           <RouterLink v-else to="/login">重新登录</RouterLink>
         </div>
-        <p v-else-if="!board" role="status" class="notice">暂无可浏览的板块。</p>
+        <p v-else-if="!boards.length" role="status" class="notice">暂无可浏览的板块。</p>
         <template v-else-if="posts">
-          <p v-if="!posts.total" class="notice" role="status">本板块暂无帖子。</p>
+          <p v-if="!posts.total && searching" class="notice" role="status">
+            没有找到符合条件的帖子。请更换关键词或调整筛选条件。
+          </p>
+          <p v-else-if="!posts.total" class="notice" role="status">本板块暂无帖子。</p>
           <div v-else-if="!posts.items.length" class="notice" role="status">
             这一页暂无帖子。
-            <RouterLink :to="{ name: 'home', query: { boardId: board.id } }">回到第一页</RouterLink>
+            <RouterLink :to="{ name: 'home', query: listQuery }">回到第一页</RouterLink>
           </div>
           <template v-else>
             <div class="summary">
-              最新发布 <span>共 {{ posts.total }} 篇帖子</span>
+              <strong>{{ searching ? filterSummary : '最新发布' }}</strong>
+              <span role="status">共 {{ posts.total }} 篇帖子</span>
             </div>
             <PostArticle
               v-for="post in posts.items"
               :key="post.id"
               :post="post"
-              :campus="campuses.get(post.campus)"
+              :campus="campuses.find((item) => item.code === post.campus)?.name"
+              :board="allBoards ? boards.find((item) => item.id === post.boardId)?.name : undefined"
             />
             <nav v-if="pages > 1" class="pages" aria-label="帖子分页">
               <RouterLink
                 v-if="posts.page > 1"
-                :to="{ name: 'home', query: { boardId: board.id, page: posts.page - 1 } }"
+                :to="{ name: 'home', query: { ...listQuery, page: posts.page - 1 } }"
                 >上一页</RouterLink
               >
               <span>第 {{ posts.page }} / {{ pages }} 页</span>
               <RouterLink
                 v-if="posts.page < pages"
-                :to="{ name: 'home', query: { boardId: board.id, page: posts.page + 1 } }"
+                :to="{ name: 'home', query: { ...listQuery, page: posts.page + 1 } }"
                 >下一页</RouterLink
               >
             </nav>
@@ -237,6 +263,7 @@ h2 {
 }
 .summary span,
 .pages span {
+  flex-shrink: 0;
   font-size: 0.83rem;
   font-weight: 400;
   color: #607583;

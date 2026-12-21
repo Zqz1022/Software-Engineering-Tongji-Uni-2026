@@ -10,6 +10,7 @@ import {
   type PostInput,
 } from '../../api/client'
 import AppIcon from '../../components/AppIcon.vue'
+import { plazaQuery } from './postSearch'
 
 const props = defineProps<{ boards: Board[]; campuses: CampusItem[]; post?: Post }>()
 const emit = defineEmits<{ sessionError: [error: ApiError] }>()
@@ -73,8 +74,9 @@ async function submit() {
         name: 'post-detail',
         params: { postId: post.id },
         query: {
-          boardId: post.boardId,
-          page: original?.boardId === post.boardId ? route.query.page : undefined,
+          ...(original?.boardId === post.boardId
+            ? plazaQuery(route.query, post.boardId)
+            : { boardId: post.boardId }),
           commentPage: original ? route.query.commentPage : undefined,
         },
       })

@@ -77,6 +77,24 @@ async function fill() {
   await wrapper.get('textarea').setValue(saved.body)
 }
 
+describe('US-09 返回搜索结果', () => {
+  it('keeps cross-board search and list page through editing, excluding comment pagination', async () => {
+    const router = await open('/posts/42?keyword=组队&campus=JIADING&page=2&commentPage=3')
+    await wrapper.get('.edit').trigger('click')
+    await flushPromises()
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.updatePost).toHaveBeenCalledOnce()
+    await wrapper.get('header a').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({
+      keyword: '组队',
+      campus: 'JIADING',
+      page: '2',
+    })
+  })
+})
+
 describe('US-05 查看帖子详情', () => {
   const comment: CommentPage['items'][number] = {
     id: 17,
