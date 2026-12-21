@@ -127,7 +127,7 @@
 | 资料与头像 | PATCH /users/me/profile 提交 displayName、campus → PublicUser；PUT avatar 提交 file → 新头像地址 | JPEG/PNG ≤ 2 MiB，宽高各 ≤ 4096；头像与资料地址原子替换，旧版本地址失效 |
 | 私聊发送 | POST messages 提交 clientRequestId、body → 200 Message | sender 来自会话；保存与 outbox 同事务；同键同内容返回原消息，异内容 409 |
 | 推送与重连 | POST socket-tickets → ticket、expiresAt；GET events 升级 WSS | 按消息标识去重；断线用 afterSequence/throughSequence 获取连续历史，不用全局自增 ID 代替游标 |
-| 充值与发放 | POST /orders 提交 planId、channel、clientRequestId → 订单；checkout 返回渠道支付入口 | 本站核验支付通知或查单；一笔订单仅发放一次；成功支付与权益期限在本地同事务保存 |
+| 充值与发放 | `POST /membership/orders` 提交 planId、channel、clientRequestId → 订单；checkout 返回渠道支付入口 | 本站核验支付通知或查单；一笔订单仅发放一次；成功支付与权益期限在本地同事务保存 |
 | 举报处置 | POST /reports 创建举报；POST /moderation/reports/{reportId}/resolution 提交 action、reason | 普通版主限板块；私聊证据仅受派管理员读取；效果、处理结果与审计同事务 |
 
 ## 4. 内部与外部接口的设计落点
