@@ -7,6 +7,7 @@ import { useSessionStore } from '../auth/session'
 import ReportButton from './ReportButton.vue'
 
 const saved: Report = {
+  targetAuthorName: '小张<img src=x>',
   withdrawnAt: null,
   targetLabel: '相关内容',
   targetUrl: '/posts/1?commentPage=1#comment-1',

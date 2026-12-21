@@ -24,6 +24,7 @@ test('US-15 举报帖子与评论，刷新查看本人记录，手机页面和�
   try {
     await login(author, 1001)
     await login(reporter, 1004)
+    const authorName = (await (await author.request.get('/api/v1/auth/me')).json()).displayName
     const boards = (await (await author.request.get('/api/v1/boards')).json()).items
     const post = await write(author, '/posts', {
       title: '举报验收 ' + crypto.randomUUID(),
@@ -46,7 +47,9 @@ test('US-15 举报帖子与评论，刷新查看本人记录，手机页面和�
     await reporter.reload()
     await expect(reporter.locator('.report-detail')).toContainText(reason)
     await expect(reporter.locator('.report-detail img')).toHaveCount(0)
-    await expect(reporter.locator('.report-detail h2')).toHaveText('关于帖子的举报')
+    await expect(reporter.locator('.report-detail h2')).toHaveText(
+      '对' + authorName + '的帖子的举报',
+    )
     await expect(reporter.locator('.report-detail .target-link')).toHaveAttribute(
       'href',
       '/posts/' + post.id,
@@ -83,7 +86,18 @@ test('US-15 举报帖子与评论，刷新查看本人记录，手机页面和�
     await expect(reporter.getByRole('menuitem', { name: '我的举报' }).locator('svg')).toBeVisible()
     await reporter.getByRole('menuitem', { name: '我的举报' }).click()
     await expect(reporter.getByRole('heading', { name: '我的举报', exact: true })).toBeVisible()
-    await expect(reporter.locator('.reports')).toContainText(reason)
+    await expect(reporter.locator('.reports')).not.toContainText(reason)
+    await expect(reporter.locator('.reports .target-link')).toHaveCount(0)
+    await expect(reporter.locator('.report-main').first()).toContainText(
+      '对' + authorName + '的帖子的举报',
+    )
+    // Clicking the card padding also opens details, not the reported content.
+    await reporter
+      .locator('.report-card')
+      .first()
+      .click({ position: { x: 8, y: 8 } })
+    await expect(reporter).toHaveURL(new RegExp(path + '$'))
+    await reporter.getByRole('link', { name: '返回我的举报' }).click()
     await expect(reporter.getByRole('menu')).toBeHidden()
     await reporter.screenshot({
       path: info.outputPath('reports-desktop.png'),
@@ -105,7 +119,8 @@ test('US-15 举报帖子与评论，刷新查看本人记录，手机页面和�
   }
 })
 
-test('US-15 私聊仅可选择收到的消息，提交指定证据后可追踪', async ({ browser }, info) => {
+test('US-15 多条非连续私信按完整选择集展示，旧消息仍可定位', async ({ browser }, info) => {
+  test.setTimeout(60000)
   const a = await browser.newContext()
   const b = await browser.newContext()
   const sender = await a.newPage()
@@ -119,6 +134,16 @@ test('US-15 私聊仅可选择收到的消息，提交指定证据后可追踪',
       body,
       clientRequestId: crypto.randomUUID(),
     })
+    for (let i = 0; i < 55; i++)
+      await write(sender, '/chat/conversations/' + conversation.id + '/messages', {
+        body: '未选择上下文 ' + i,
+        clientRequestId: crypto.randomUUID(),
+      })
+    const lastBody = '第二条被举报私信 ' + crypto.randomUUID()
+    const last = await write(sender, '/chat/conversations/' + conversation.id + '/messages', {
+      body: lastBody,
+      clientRequestId: crypto.randomUUID(),
+    })
     const own = await write(receiver, '/chat/conversations/' + conversation.id + '/messages', {
       body: '本人消息',
       clientRequestId: crypto.randomUUID(),
@@ -127,10 +152,13 @@ test('US-15 私聊仅可选择收到的消息，提交指定证据后可追踪',
     await receiver.getByRole('button', { name: '举报消息', exact: true }).click()
     await expect(receiver.getByRole('button', { name: '举报所选消息' })).toBeDisabled()
     await expect(receiver.locator('[data-message-id="' + own.id + '"] input')).toHaveCount(0)
+    // Select in reverse chronology and span more than the newest history window.
+    await receiver.getByRole('checkbox', { name: '选择消息 ' + lastBody, exact: true }).check()
+    await receiver.getByRole('button', { name: '加载更早消息' }).click()
     await receiver.getByRole('checkbox', { name: '选择消息 ' + body, exact: true }).check()
     await receiver.getByRole('button', { name: '举报所选消息' }).click()
     const dialog = receiver.getByRole('dialog', { name: '提交举报' })
-    await expect(dialog).toContainText('已选择 1 条收到的消息')
+    await expect(dialog).toContainText('已选择 2 条收到的消息')
     await dialog.getByLabel('举报原因').fill('私信违规')
     await receiver.setViewportSize({ width: 390, height: 844 })
     await expect(receiver.locator('.el-overlay').last()).toHaveCSS('position', 'fixed')
@@ -149,13 +177,17 @@ test('US-15 私聊仅可选择收到的消息，提交指定证据后可追踪',
     await dialog.getByRole('button', { name: '提交举报', exact: true }).click()
     expect((await submitted).postDataJSON()).toEqual({
       targetType: 'MESSAGE',
-      targetId: received.id,
-      messageIds: [received.id],
+      targetId: last.id,
+      messageIds: [last.id, received.id],
       reason: '私信违规',
     })
     await expect(dialog.getByRole('status')).toContainText('举报已提交')
     await dialog.getByRole('link', { name: '查看举报记录' }).click()
-    await expect(receiver.locator('.report-detail .target-link')).toContainText(body)
+    await expect(receiver.locator('.report-detail .target-link')).toContainText(body + '等2条私信')
+    const senderName = (await (await sender.request.get('/api/v1/auth/me')).json()).displayName
+    await expect(receiver.locator('.report-detail h2')).toHaveText(
+      '对' + senderName + '的私信的举报',
+    )
     // Push the target outside the newest 50-message window; the link must still locate it.
     for (let i = 0; i < 55; i++)
       await write(sender, '/chat/conversations/' + conversation.id + '/messages', {
@@ -163,10 +195,16 @@ test('US-15 私聊仅可选择收到的消息，提交指定证据后可追踪',
         clientRequestId: crypto.randomUUID(),
       })
     await receiver.locator('.report-detail .target-link').click()
-    await expect(receiver.locator('.message-row.targeted')).toContainText(body)
-    await expect(receiver.locator('.message-row.targeted')).toBeInViewport()
+    await expect(receiver.locator('.message-row.targeted')).toHaveCount(2)
+    await expect(receiver.locator('.message-bubble')).toHaveText([body, lastBody])
+    await expect(receiver.locator('.message-row.targeted').first()).toBeInViewport()
+    await expect(receiver.locator('.focused-notice')).toContainText('本次举报的私信（2 条）')
     await receiver.reload()
-    await expect(receiver.locator('.message-row.targeted')).toContainText(body)
+    await expect(receiver.locator('.message-bubble')).toHaveText([body, lastBody])
+    await receiver.screenshot({
+      path: info.outputPath('reported-messages-mobile.png'),
+      animations: 'disabled',
+    })
     await receiver.getByRole('link', { name: '返回最新消息' }).click()
     await expect(receiver.locator('.message-row').last()).toContainText('后续消息 54')
   } finally {

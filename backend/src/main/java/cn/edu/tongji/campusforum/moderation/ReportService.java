@@ -4,8 +4,10 @@ import cn.edu.tongji.campusforum.chat.api.ChatEvidence;
 import cn.edu.tongji.campusforum.common.BusinessException;
 import cn.edu.tongji.campusforum.forum.api.ForumModeration;
 import cn.edu.tongji.campusforum.user.api.AccountPolicy;
+import cn.edu.tongji.campusforum.user.api.UserDirectory;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -21,15 +23,17 @@ public class ReportService {
     private final ReportMapper reports;
     private final ObjectMapper json;
     private final Clock clock;
+    private final UserDirectory users;
 
     public ReportService(AccountPolicy accounts, ForumModeration forum, ChatEvidence chat,
-            ReportMapper reports, ObjectMapper json, Clock clock) {
+            ReportMapper reports, ObjectMapper json, Clock clock, UserDirectory users) {
         this.accounts = accounts;
         this.forum = forum;
         this.chat = chat;
         this.reports = reports;
         this.json = json;
         this.clock = clock;
+        this.users = users;
     }
 
     @Transactional
@@ -62,11 +66,20 @@ public class ReportService {
 
     @Transactional(readOnly = true)
     public Report get(long actorId, long id) {
+        return describe(actorId, findOwn(actorId, id));
+    }
+
+    @Transactional(readOnly = true)
+    public ChatEvidence.MessageEvidence messages(long actorId, long id) {
+        return selectedMessages(actorId, findOwn(actorId, id));
+    }
+
+    private Report findOwn(long actorId, long id) {
         accounts.requireActive(actorId);
         ReportInput.requireId(id);
         Report report = reports.findOwn(actorId, id);
         if (report == null) throw new BusinessException(404, "NOT_FOUND", "举报记录不存在");
-        return describe(actorId, report);
+        return report;
     }
 
     @Transactional(readOnly = true)
@@ -108,23 +121,35 @@ public class ReportService {
     }
 
     private Report describe(long actorId, Report report) {
+        String authorName = users.get(report.targetAuthorId()).displayName();
         if ("MESSAGE".equals(report.targetType())) {
             // Reuse the recipient-only gateway; never reveal somebody else's conversation.
             try {
-                var evidence = chat.snapshotReceived(actorId, List.of(report.targetId()));
+                var evidence = selectedMessages(actorId, report);
                 var message = evidence.messages().getFirst();
                 String body = message.body();
                 String label = body.substring(0, body.offsetByCodePoints(0, Math.min(80, body.codePointCount(0, body.length()))));
-                return report.withTarget(label, "/chat/" + evidence.conversationId()
-                        + "?messageSequence=" + message.sequence() + "#message-" + message.id());
+                label += "等" + evidence.messages().size() + "条私信";
+                return report.withTarget(authorName, label, "/chat/" + evidence.conversationId()
+                        + "?reportId=" + report.id() + "#message-" + message.id());
             } catch (BusinessException failure) {
                 if (failure.status() != 404) throw failure;
-                return report.withTarget("原消息已不可查看", null);
+                return report.withTarget(authorName, "原消息已不可查看", null);
             }
         }
         var location = forum.locateForReport(actorId, new ForumModeration.ContentRef(
                 ForumModeration.ContentType.valueOf(report.targetType()), report.targetId()));
-        return report.withTarget(location.label(), location.url());
+        return report.withTarget(authorName, location.label(), location.url());
+    }
+
+    private ChatEvidence.MessageEvidence selectedMessages(long actorId, Report report) {
+        if (!"MESSAGE".equals(report.targetType())) throw missing();
+        var ids = reports.messageIds(report.id());
+        if (ids.isEmpty()) throw missing();
+        // Resolve the persisted selection, never a client-supplied set or the entire conversation.
+        var evidence = chat.snapshotReceived(actorId, ids);
+        return new ChatEvidence.MessageEvidence(evidence.conversationId(), evidence.senderId(),
+                evidence.messages().stream().sorted(Comparator.comparingLong(ChatEvidence.EvidenceMessage::sequence)).toList());
     }
 
     private static BusinessException missing() {

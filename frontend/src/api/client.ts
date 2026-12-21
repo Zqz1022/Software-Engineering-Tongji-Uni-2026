@@ -61,6 +61,8 @@ export const api = {
   deleteMyReport: (id: number) => write<void>('DELETE', '/reports/' + id),
   createReport: (input: ReportInput) => write<Report>('POST', '/reports', input),
   listMyReports: (page = 1) => request<ReportPage>('/reports?page=' + page),
+  getMyReportMessages: (id: number) =>
+    request<components['schemas']['ReportedMessages']>('/reports/' + id + '/messages'),
   getMyReport: (id: number) => request<Report>('/reports/' + id),
   options: () => request<components['schemas']['LoginOptions']>('/auth/options'),
   me: () => request<User>('/auth/me'),

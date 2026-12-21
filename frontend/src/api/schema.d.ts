@@ -811,6 +811,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/{reportId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查看本人私信举报的全部所选消息
+         * @description 只读取该举报已保存的消息选择集，按会话 sequence 升序返回 1—20 条，不附带未选上下文；每次验证本人所有权、未个人删除及接收者权限。他人、不存在、已个人删除或非私信举报统一 404。撤回后仍可查阅，账号受限返回 403。
+         */
+        get: operations["getMyReportMessages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/{reportId}/withdrawal": {
         parameters: {
             query?: never;
@@ -1562,10 +1582,28 @@ export interface components {
              * @description 撤回时间，未撤回为 null；与管理员处理时间分开保存。
              */
             withdrawnAt: string | null;
-            /** @description 当前可访问内容的标题或最多 80 码点摘要；不可访问时为提示文字，不展示全站编号。 */
+            /** @description 供详情展示的可访问内容标题或摘要；私信为按 sequence 排序的首条消息前 80 码点加“等N条私信”；不可访问时为提示文字。 */
             targetLabel: string;
-            /** @description 站内相对链接，帖子详情、评论所在页及锚点、消息所在会话及序号锚点；不可访问时为 null，目的页仍校验权限。 */
+            /** @description 站内相对链接，帖子详情、评论所在页及锚点、消息所在会话及 reportId 查询参数（读取完整选择集）与首条锚点；不可访问时为 null，目的页仍校验权限。 */
             targetUrl: string | null;
+            /** @description 根据服务端保存的被举报作者身份读取其当前显示名；列表与详情标题使用“对{显示名}的{类型}的举报”，不展示全站编号。 */
+            targetAuthorName: string;
+        };
+        ReportedMessages: {
+            /** Format: int64 */
+            conversationId: number;
+            /** Format: int64 */
+            senderId: number;
+            /** @description 按 sequence 升序，严格为此次举报的选择集，不扩展上下文。 */
+            messages: {
+                /** Format: int64 */
+                id: number;
+                /** Format: int64 */
+                sequence: number;
+                body: string;
+                /** Format: date-time */
+                createdAt: string;
+            }[];
         };
         ReportPage: {
             items: components["schemas"]["Report"][];
@@ -3352,6 +3390,33 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getMyReportMessages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reportId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本次举报所选的全部消息，消息正文不可修改 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportedMessages"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
     };

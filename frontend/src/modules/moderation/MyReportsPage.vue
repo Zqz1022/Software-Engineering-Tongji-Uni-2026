@@ -23,9 +23,7 @@ const pages = computed(() =>
 const statuses = { OPEN: '待处理', RESOLVED: '已处理', REJECTED: '已驳回', WITHDRAWN: '已撤回' }
 const targets = { POST: '帖子', COMMENT: '评论', MESSAGE: '私信' }
 const title = (item: Report) =>
-  ({ POST: '关于帖子的举报', COMMENT: '关于评论的举报', MESSAGE: '关于私信的举报' })[
-    item.targetType
-  ]
+  '对' + item.targetAuthorName + '的' + targets[item.targetType] + '的举报'
 function withdrawn(updated: Report) {
   if (report.value?.id === updated.id) report.value = updated
   if (records.value)
@@ -163,20 +161,15 @@ watch(
         {{ records.total ? '这一页暂无举报。' : '你还没有提交举报。' }}
       </p>
       <ol v-else>
-        <li v-for="item in records.items" :key="item.id">
-          <RouterLink :to="'/reports/' + item.id" class="report-heading">
-            <strong>{{ title(item) }}</strong><span class="status">{{
-              statuses[item.status]
-            }}</span>
+        <li v-for="item in records.items" :key="item.id" class="report-card">
+          <RouterLink :to="'/reports/' + item.id" class="report-main">
+            <div class="report-heading">
+              <strong>{{ title(item) }}</strong><span class="status">{{
+                statuses[item.status]
+              }}</span>
+            </div>
+            <time :datetime="item.createdAt">{{ time(item.createdAt) }}</time>
           </RouterLink>
-          <p class="preview">
-            <RouterLink v-if="item.targetUrl" :to="item.targetUrl" class="target-link"
-              >{{ item.targetLabel }}<span>查看{{ targets[item.targetType] }}</span></RouterLink
-            >
-            <span v-else>{{ item.targetLabel }}</span>
-          </p>
-          <p class="preview">{{ item.reason }}</p>
-          <time :datetime="item.createdAt">{{ time(item.createdAt) }}</time>
           <ReportActions
             :report="item"
             @withdrawn="withdrawn"
@@ -262,10 +255,39 @@ a {
   color: #27566e;
   border-radius: 6px;
 }
-.preview {
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
+.report-card {
+  position: relative;
+}
+.report-main {
+  display: block;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.report-main::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+}
+.report-main:focus-visible::after {
+  outline: 3px solid var(--el-color-primary);
+}
+.report-main time {
+  display: block;
+  margin-top: 1rem;
+  font-size: 0.85rem;
+}
+.report-card .report-actions {
+  position: relative;
+  z-index: 1;
+  width: fit-content;
+}
+.report-heading strong {
+  flex: 1;
+  min-width: 0;
+}
+.status {
+  flex-shrink: 0;
 }
 dl {
   display: grid;

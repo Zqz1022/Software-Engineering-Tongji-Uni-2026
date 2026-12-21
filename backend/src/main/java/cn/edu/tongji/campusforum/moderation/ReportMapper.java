@@ -7,7 +7,7 @@ import org.apache.ibatis.annotations.*;
 @Mapper
 interface ReportMapper {
     String FIELDS = "id, target_type, target_id, reason, status, created_at, resolved_at, outcome, resolution_reason, "
-            + "withdrawn_at, NULL AS target_label, NULL AS target_url";
+            + "withdrawn_at, NULL AS target_label, NULL AS target_url, target_author_id, NULL AS target_author_name";
 
     @Insert("""
             INSERT INTO moderation_report (reporter_id,target_type,target_id,target_author_id,board_id,reason,created_at)
@@ -25,6 +25,9 @@ interface ReportMapper {
 
     @Select("SELECT " + FIELDS + " FROM moderation_report WHERE id=#{id} AND reporter_id=#{actorId} AND reporter_deleted_at IS NULL")
     Report findOwn(@Param("actorId") long actorId, @Param("id") long id);
+
+    @Select("SELECT source_message_id FROM moderation_evidence WHERE report_id=#{id} AND source_message_id IS NOT NULL ORDER BY id")
+    List<Long> messageIds(long id);
 
     @Select("SELECT COUNT(*) FROM moderation_report WHERE reporter_id=#{actorId} AND reporter_deleted_at IS NULL")
     long countOwn(long actorId);

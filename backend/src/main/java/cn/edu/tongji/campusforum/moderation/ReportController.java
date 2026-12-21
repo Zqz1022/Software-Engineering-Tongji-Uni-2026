@@ -1,5 +1,6 @@
 package cn.edu.tongji.campusforum.moderation;
 
+import cn.edu.tongji.campusforum.chat.api.ChatEvidence;
 import java.security.Principal;
 import org.springframework.http.HttpStatus;
 import org.springframework.util.MultiValueMap;
@@ -25,6 +26,11 @@ public class ReportController {
     @GetMapping("/{reportId}")
     public Report get(Principal principal, @PathVariable long reportId) {
         return reports.get(Long.parseLong(principal.getName()), reportId);
+    }
+
+    @GetMapping("/{reportId}/messages")
+    public ChatEvidence.MessageEvidence messages(Principal principal, @PathVariable long reportId) {
+        return reports.messages(Long.parseLong(principal.getName()), reportId);
     }
     @PostMapping("/{reportId}/withdrawal")
     public Report withdraw(Principal principal, @PathVariable long reportId) {

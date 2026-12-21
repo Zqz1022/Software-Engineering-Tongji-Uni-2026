@@ -7,6 +7,7 @@ import { useSessionStore } from '../auth/session'
 import MyReportsPage from './MyReportsPage.vue'
 
 const report: Report = {
+  targetAuthorName: '小张<img src=x>',
   withdrawnAt: null,
   targetLabel: '相关内容',
   targetUrl: '/posts/1?commentPage=1#comment-1',
@@ -43,16 +44,19 @@ async function open(path: string) {
   return router
 }
 
-it('loads the requested page and keeps all report text escaped', async () => {
+it('links each overview card only to details, with author and type but no content', async () => {
   const list = vi
     .spyOn(api, 'listMyReports')
     .mockResolvedValue({ items: [report], page: 2, size: 20, total: 21 })
   await open('/reports?page=2')
   expect(list).toHaveBeenCalledWith(2)
-  expect(wrapper.text()).toContain('<img src=x> 违规')
+  expect(wrapper.text()).toContain('对小张<img src=x>的评论的举报')
+  expect(wrapper.text()).not.toContain(report.reason)
+  expect(wrapper.text()).not.toContain(report.targetLabel)
   expect(wrapper.find('img').exists()).toBe(false)
   expect(wrapper.text()).not.toContain('举报 #7')
-  expect(wrapper.get('.target-link').attributes('href')).toBe(report.targetUrl)
+  expect(wrapper.find('.target-link').exists()).toBe(false)
+  expect(wrapper.findAll('li a')).toHaveLength(1)
   expect(wrapper.get('a[href="/reports/7"]').text()).toContain('已驳回')
   expect(wrapper.get('nav').text()).toContain('第 2 / 2 页')
 })
@@ -61,6 +65,10 @@ it('displays resolution and removes stale details when access is denied on refre
   const get = vi.spyOn(api, 'getMyReport').mockResolvedValue(report)
   await open('/reports/7')
   expect(wrapper.text()).toContain('未违反规范')
+  expect(wrapper.get('h2').text()).toBe('对小张<img src=x>的评论的举报')
+  expect(wrapper.get('.target-link').attributes('href')).toBe(report.targetUrl)
+  expect(wrapper.text()).toContain(report.reason)
+  expect(wrapper.find('img').exists()).toBe(false)
   get.mockRejectedValue(new ApiError(404, 'NOT_FOUND', '举报记录不存在'))
   await wrapper.get('button').trigger('click')
   await flushPromises()
@@ -84,7 +92,7 @@ it('ignores a late response for a previously visited report', async () => {
   resolve(report)
   await flushPromises()
   expect(wrapper.text()).toContain('当前记录')
-  expect(wrapper.text()).not.toContain('<img src=x>')
+  expect(wrapper.text()).not.toContain(report.reason)
 })
 
 it('withdraws in place, then deletes the record with confirmation', async () => {

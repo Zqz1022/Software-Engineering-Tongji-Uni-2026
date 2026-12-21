@@ -14,9 +14,11 @@ const router = useRouter()
 const id = computed(() => Number(route.params.conversationId) || undefined)
 const selected = computed(() => chat.conversations.find((c) => c.id === id.value))
 const state = computed(() => (id.value ? chat.timelines.get(id.value) : undefined))
-const focusMode = computed(() => route.query.messageSequence !== undefined)
+const reportFocus = computed(() => route.query.reportId !== undefined)
+const focusMode = computed(() => reportFocus.value || route.query.messageSequence !== undefined)
 const focusSequence = computed(() => Number(route.query.messageSequence))
-const focusedMessages = ref<Message[]>([])
+type LocatedMessage = Omit<Message, 'clientRequestId'> & { clientRequestId?: string }
+const focusedMessages = ref<LocatedMessage[]>([])
 const messages = computed(() =>
   focusMode.value ? focusedMessages.value : (state.value?.displayed() ?? []),
 )
@@ -70,18 +72,32 @@ async function open() {
 }
 async function load() {
   const version = ++loadVersion
+  focusedMessages.value = []
+  loading.value = false
+  localError.value = ''
   if (!id.value) return
   const requested = id.value
   const sequence = focusSequence.value
   const focusing = focusMode.value
   const hash = route.hash
-  focusedMessages.value = []
+  const reportId = route.query.reportId
   loading.value = true
-  localError.value = ''
   try {
     await chat.load(requested)
     if (version !== loadVersion) return
-    if (focusing) {
+    if (reportId !== undefined) {
+      const report = Number(reportId)
+      if (Array.isArray(reportId) || !Number.isSafeInteger(report) || report < 1)
+        throw new Error('举报消息地址无效。')
+      const selection = await api.getMyReportMessages(report)
+      if (version !== loadVersion) return
+      if (selection.conversationId !== requested) throw new Error('举报消息不属于当前会话。')
+      focusedMessages.value = selection.messages.map((message) => ({
+        ...message,
+        conversationId: selection.conversationId,
+        senderId: selection.senderId,
+      }))
+    } else if (focusing) {
       if (!Number.isSafeInteger(sequence) || sequence < 1) throw new Error('消息定位地址无效。')
       const window = await api.messages(requested, {
         afterSequence: Math.max(0, sequence - 10),
@@ -105,7 +121,12 @@ async function showAndRead() {
   const visible = messages.value.at(-1)?.sequence
   if (visible == null) return
   if (focusMode.value) {
-    document.getElementById(route.hash.slice(1))?.scrollIntoView({ block: 'center' })
+    const first = reportFocus.value
+      ? 'message-' + focusedMessages.value[0]?.id
+      : route.hash.slice(1)
+    document.getElementById(first)?.scrollIntoView({ block: 'center' })
+    // A report may skip intervening messages; viewing it must not mark them as read.
+    if (reportFocus.value) return
   } else if (log.value) log.value.scrollTop = log.value.scrollHeight
   try {
     await chat.read(id.value, visible)
@@ -175,7 +196,7 @@ function time(value: string) {
   })
 }
 watch(
-  [id, () => route.query.messageSequence, () => route.hash],
+  [id, () => route.query.reportId, () => route.query.messageSequence, () => route.hash],
   () => {
     draft.value = ''
     reporting.value = false
@@ -263,7 +284,11 @@ onBeforeUnmount(() => {
           </button>
         </header>
         <div v-if="focusMode" class="focused-notice" role="status">
-          正在查看举报关联的消息
+          {{
+            reportFocus
+              ? '本次举报的私信（' + focusedMessages.length + ' 条）'
+              : '正在查看举报关联的消息'
+          }}
           <RouterLink :to="'/chat/' + id">返回最新消息</RouterLink>
         </div>
         <div class="report-selection">
@@ -298,14 +323,22 @@ onBeforeUnmount(() => {
           >
             加载更早消息
           </button>
-          <p v-if="!messages.length" class="empty-conversations">暂无消息，发送第一句问候。</p>
+          <p v-if="!messages.length" class="empty-conversations">
+            {{
+              loading
+                ? '正在读取消息…'
+                : focusMode
+                  ? '没有可展示的举报消息。'
+                  : '暂无消息，发送第一句问候。'
+            }}
+          </p>
           <article
             v-for="m in messages"
             :key="m.id"
             class="message-row"
             :class="{
               mine: m.senderId === session.user?.id,
-              targeted: focusMode && m.sequence === focusSequence,
+              targeted: reportFocus || (focusMode && m.sequence === focusSequence),
             }"
             :id="'message-' + m.id"
             :data-message-id="m.id"

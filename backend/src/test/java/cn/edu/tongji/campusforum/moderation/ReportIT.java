@@ -52,6 +52,7 @@ class ReportIT {
                 .andExpect(jsonPath("$.status").value("OPEN"))
                 .andExpect(jsonPath("$.reporterId").doesNotExist())
                 .andExpect(jsonPath("$.assignedAdminId").doesNotExist())
+                .andExpect(jsonPath("$.targetAuthorId").doesNotExist())
                 .andExpect(jsonPath("$.messages").doesNotExist())
                 .andReturn().getResponse().getContentAsString());
     }
@@ -133,6 +134,61 @@ class ReportIT {
     }
 
     @Test
+    void selectedMessagesAreCompleteChronologicalAndOnlyReadableByTheirReporter() throws Exception {
+        long conversation = chat.open(1001, 1004).id();
+        long first = message(1001, conversation, "首条消息");
+        for (int i = 0; i < 55; i++) message(1001, conversation, "未选择的上下文" + i);
+        long last = message(1001, conversation, "末条消息");
+        var report = create(1004, messages(last, List.of(last, first)));
+        long id = report.get("id").asLong();
+        assertThat(report.get("targetLabel").asString()).isEqualTo("首条消息等2条私信");
+        assertThat(report.get("targetUrl").asString()).isEqualTo("/chat/" + conversation + "?reportId=" + id + "#message-" + first);
+        String name = jdbc.queryForObject("SELECT display_name FROM app_user WHERE id=1001", String.class);
+        assertThat(report.get("targetAuthorName").asString()).isEqualTo(name);
+        String path = "/api/v1/reports/" + id + "/messages";
+        chat.block(1004, 1001, true);
+        mvc.perform(get(path).with(user("1004"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.conversationId").value(conversation))
+                .andExpect(jsonPath("$.senderId").value(1001))
+                .andExpect(jsonPath("$.messages.length()").value(2))
+                .andExpect(jsonPath("$.messages[0].id").value(first))
+                .andExpect(jsonPath("$.messages[1].id").value(last))
+                .andExpect(jsonPath("$.messages[0].body").value("首条消息"))
+                .andExpect(jsonPath("$.messages[1].body").value("末条消息"));
+        for (String actor : List.of("1001", "1003")) {
+            mvc.perform(get(path).with(user(actor))).andExpect(status().isNotFound());
+        }
+        mvc.perform(get("/api/v1/reports/9007199254740991/messages").with(user("1004"))).andExpect(status().isNotFound());
+        long publicId = create(1004, publicInput("POST", 1)).get("id").asLong();
+        mvc.perform(get("/api/v1/reports/" + publicId + "/messages").with(user("1004"))).andExpect(status().isNotFound());
+        mvc.perform(post("/api/v1/reports/" + id + "/withdrawal").with(user("1004")).with(csrf())).andExpect(status().isOk());
+        mvc.perform(get(path).with(user("1004"))).andExpect(status().isOk());
+        mvc.perform(delete("/api/v1/reports/" + id).with(user("1004")).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get(path).with(user("1004"))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void titlesResolveTrustedAuthorsForPostsAndCommentsIncludingUnavailableContent() throws Exception {
+        var post = create(1004, publicInput("POST", 1));
+        var comment = create(1004, publicInput("COMMENT", 1));
+        for (var item : List.of(post, comment)) {
+            String table = "POST".equals(item.get("targetType").asString()) ? "forum_post" : "forum_comment";
+            String name = jdbc.queryForObject("SELECT u.display_name FROM app_user u JOIN " + table
+                    + " c ON c.author_id=u.id WHERE c.id=1", String.class);
+            assertThat(item.get("targetAuthorName").asString()).isEqualTo(name);
+        }
+        jdbc.update("UPDATE app_user SET display_name='新昵称' WHERE id=(SELECT author_id FROM forum_post WHERE id=1)");
+        jdbc.update("UPDATE forum_post SET visibility='HIDDEN' WHERE id=1");
+        sqlSession.clearCache();
+        mvc.perform(get("/api/v1/reports/" + post.get("id").asLong()).with(user("1004")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.targetAuthorName").value("新昵称"))
+                .andExpect(jsonPath("$.targetUrl").isEmpty());
+        mvc.perform(get("/api/v1/reports").with(user("1004")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[?(@.id == " + post.get("id").asLong() + ")].targetAuthorName")
+                        .value(org.hamcrest.Matchers.contains("新昵称")));
+    }
+
+    @Test
     void rejectsForgedPrivateEvidenceWithoutSavingAnything() throws Exception {
         long conversation = chat.open(1001, 1004).id();
         long received = message(1001, conversation, "收到");
@@ -171,12 +227,12 @@ class ReportIT {
         String input = json.writeValueAsString(publicInput("POST", 1));
         mvc.perform(post("/api/v1/reports").with(csrf()).contentType("application/json").content(input)).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/v1/reports").with(user("1004")).contentType("application/json").content(input)).andExpect(status().isForbidden());
-        for (String path : List.of("/api/v1/reports", "/api/v1/reports/" + id)) {
+        for (String path : List.of("/api/v1/reports", "/api/v1/reports/" + id, "/api/v1/reports/" + id + "/messages")) {
             mvc.perform(get(path)).andExpect(status().isUnauthorized());
         }
         jdbc.update("UPDATE app_user SET status='RESTRICTED' WHERE id=1004");
         mvc.perform(submit(1004, publicInput("POST", 1))).andExpect(status().isForbidden());
-        for (String path : List.of("/api/v1/reports", "/api/v1/reports/" + id)) {
+        for (String path : List.of("/api/v1/reports", "/api/v1/reports/" + id, "/api/v1/reports/" + id + "/messages")) {
             mvc.perform(get(path).with(user("1004"))).andExpect(status().isForbidden());
         }
     }
@@ -287,10 +343,9 @@ class ReportIT {
                 .andExpect(jsonPath("$.targetUrl").value("/posts/1?commentPage=1#comment-1"));
         long conversation = chat.open(1001, 1004).id();
         long messageId = message(1001, conversation, "目标消息");
-        long sequence = jdbc.queryForObject("SELECT sequence FROM chat_message WHERE id=?", Long.class, messageId);
         var report = create(1004, messages(messageId, List.of(messageId)));
-        assertThat(report.get("targetLabel").asString()).isEqualTo("目标消息");
-        assertThat(report.get("targetUrl").asString()).isEqualTo("/chat/" + conversation + "?messageSequence=" + sequence + "#message-" + messageId);
+        assertThat(report.get("targetLabel").asString()).isEqualTo("目标消息等1条私信");
+        assertThat(report.get("targetUrl").asString()).isEqualTo("/chat/" + conversation + "?reportId=" + report.get("id").asLong() + "#message-" + messageId);
         mvc.perform(get("/api/v1/reports/" + report.get("id").asLong()).with(user("1003"))).andExpect(status().isNotFound());
     }
 
