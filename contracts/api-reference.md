@@ -50,13 +50,13 @@
 
 ## 用户资料
 
-| 接口                          | 用途（operationId）                                      | 请求                                     | 正常响应         | 其他状态                |
-| ----------------------------- | -------------------------------------------------------- | ---------------------------------------- | ---------------- | ----------------------- |
-| `GET /users/me/profile`       | **已实现**。读取本人资料与展示权益（`getMyProfile`）     | —                                        | `200 PublicUser` | 400、401、403、500      |
-| `PATCH /users/me/profile`     | **已实现**。一次更新本人昵称与校区（`updateMyProfile`）  | `displayName`、`campus`                  | `200 PublicUser` | 400、401、403、500      |
-| `GET /users/{userId}/profile` | **已实现**。查看指定用户的公开主页（`getPublicProfile`） | —                                        | `200 PublicUser` | 400、401、403、404、500 |
+| 接口                          | 用途（operationId）                                      | 请求                                     | 正常响应             | 其他状态                |
+| ----------------------------- | -------------------------------------------------------- | ---------------------------------------- | -------------------- | ----------------------- |
+| `GET /users/me/profile`       | **已实现**。读取本人资料与展示权益（`getMyProfile`）     | —                                        | `200 PublicUser`     | 400、401、403、500      |
+| `PATCH /users/me/profile`     | **已实现**。一次更新本人昵称与校区（`updateMyProfile`）  | `displayName`、`campus`                  | `200 PublicUser`     | 400、401、403、500      |
+| `GET /users/{userId}/profile` | **已实现**。查看指定用户的公开主页（`getPublicProfile`） | —                                        | `200 PublicUser`     | 400、401、403、404、500 |
 | `PUT /users/me/avatar`        | **已实现**。保存本人头像（`updateMyAvatar`）             | multipart/form-data，仅一个 `file`；CSRF | `200 AvatarResponse` | 400、401、403、413、500 |
-| `GET /users/{userId}/avatar`  | **已实现**。读取指定版本头像（`getUserAvatar`）          | 必填查询 `v`（小写 UUID），有效会话      | `200 image/png`  | 400、401、403、404、500 |
+| `GET /users/{userId}/avatar`  | **已实现**。读取指定版本头像（`getUserAvatar`）          | 必填查询 `v`（小写 UUID），有效会话      | `200 image/png`      | 400、401、403、404、500 |
 
 - `PublicUser` 含 `id`、`displayName`、`avatarUrl`、`campus` 和 `membership`（`MembershipView`）。头像或校区未设置时，对应字段可为 `null`。受限账号仍可保留公开作者身份，私聊资格由私聊模块判断。
 - 昵称去除首尾空白后须有 2–40 个码点，校区通过统一的 `GET /campuses` 取值。首次登录可以没有校区，编辑资料时必须同时提交昵称和校区。头像与昵称／校区分别保存，上传头像无需先填写校区。首次登录可使用可信渠道头像；后续 QQ／微信授权不覆盖本站已保存的头像、昵称和校区。
