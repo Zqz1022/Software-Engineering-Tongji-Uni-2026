@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError, type CommentPage } from '../../api/client'
+import ReportButton from '../moderation/ReportButton.vue'
 import CommentComposer from './CommentComposer.vue'
 import DeleteContentButton from './DeleteContentButton.vue'
 import ForumByline from './ForumByline.vue'
@@ -142,6 +143,12 @@ watch(
           <div class="meta">
             <ForumByline :author="item.author" :created-at="item.createdAt" />
             <span v-if="item.author.id === authorId" class="original">楼主</span>
+            <ReportButton
+              v-if="item.canReport"
+              target-type="COMMENT"
+              :target-id="item.id"
+              label="举报评论"
+            />
             <DeleteContentButton
               kind="comment"
               :id="item.id"

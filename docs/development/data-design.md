@@ -1,6 +1,6 @@
 # 业务数据与一致性设计
 
-版本 1.4，2026-12-16。对应 [SRS 1.0](../requirements/software-requirements-specification.md)、[US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md)与 [OpenAPI](../../contracts/openapi.yaml)，由[概要设计草稿 HLD-0.4](../design/outline-design-specification.md)引用。本文定义目标关系数据库设计，逐字段类型、键、索引及 CHECK 见[SQL 设计快照](../../models/design/database-schema.sql)；V1/V2 已提供 Spring Session、app_user、forum_board。US-02 的 V3 新增 avatar_url、campus、updated_at 及会员展示读取用的 membership_entitlement、membership_decoration；V4 新增 user_avatar 保存规范化头像；V5 新增六张私聊表，V6 新增帖子及评论表，具体清单见第 9.3 节；其余字段和表按对应功能逐步实施。迁移与 QQ 分支的协调见 [US-02 实现说明](us02-profile.md)。
+版本 1.4，2026-12-16。对应 [SRS 1.0](../requirements/software-requirements-specification.md)、[US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md)与 [OpenAPI](../../contracts/openapi.yaml)，由[概要设计草稿 HLD-0.4](../design/outline-design-specification.md)引用。本文定义目标关系数据库设计，逐字段类型、键、索引及 CHECK 见[SQL 设计快照](../../models/design/database-schema.sql)；V1/V2 已提供 Spring Session、app_user、forum_board。US-02 的 V3 新增 avatar_url、campus、updated_at 及会员展示读取用的 membership_entitlement、membership_decoration；V4 新增 user_avatar 保存规范化头像；V5 新增六张私聊表，V6 新增帖子及评论表；V7 新增 moderation_report 和 moderation_evidence，具体清单见第 9.3 节；其余字段和表按对应功能逐步实施。迁移与 QQ 分支的协调见 [US-02 实现说明](us02-profile.md)。
 
 ## 1. 类型与迁移规则
 
@@ -141,7 +141,7 @@ V1 至 V6 标明创建迁移，DESIGN 表示目标表／字段；蓝色仅强调
 
 ### 9.3 实际迁移与目标关系
 
-当前 V1～V6 共创建 15 张表：V1～V4 创建 SPRING_SESSION、SPRING_SESSION_ATTRIBUTES、app_user、forum_board、membership_decoration、membership_entitlement、user_avatar；[V5 私聊迁移](../../backend/src/main/resources/db/migration/V5__reliable_chat.sql)新增 chat_conversation、chat_message、chat_read_position、chat_block、chat_socket_ticket、chat_outbox；[V6 论坛迁移](../../backend/src/main/resources/db/migration/V6__forum_posts.sql)新增 forum_post、forum_comment，帖子 body 为 MEDIUMTEXT，评论 body 为 TEXT。ER 图中其余 11 张表及 app_user.administrator 等目标字段由对应功能新增迁移，不能据图宣称已经建表。
+当前 V1～V7 共创建 17 张表：V1～V4 创建 SPRING_SESSION、SPRING_SESSION_ATTRIBUTES、app_user、forum_board、membership_decoration、membership_entitlement、user_avatar；[V5 私聊迁移](../../backend/src/main/resources/db/migration/V5__reliable_chat.sql)新增 chat_conversation、chat_message、chat_read_position、chat_block、chat_socket_ticket、chat_outbox；[V6 论坛迁移](../../backend/src/main/resources/db/migration/V6__forum_posts.sql)新增 forum_post、forum_comment，帖子 body 为 MEDIUMTEXT，评论 body 为 TEXT。[V7 举报迁移](../../backend/src/main/resources/db/migration/V7__moderation_reports.sql)新增 moderation_report、moderation_evidence。ER 图中其余 9 张表及 app_user.administrator 等目标字段由对应功能新增迁移，不能据图宣称已经建表。
 
 普通渠道账号在业务上恰有一个 external_identity；开发 fixture 无此映射，因此物理关系允许 0..1。管理员授权在分析层是独立职责，在目标表中由 app_user.administrator 表达；会话成员在分析层独立建模，持久层由会话两端与 chat_read_position 共同表达。分析对象到存储结构的转换不改变原用例权限。
 

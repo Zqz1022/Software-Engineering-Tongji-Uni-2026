@@ -18,6 +18,8 @@ US-03 广场使用 `GET /boards`、`GET /campuses` 和 `GET /posts`。[US-09 搜
 
 [US-07 编辑本人帖子](../docs/development/us07-edit.md) 使用 `PUT /posts/{postId}` 提交完整的 `PostInput`，成功返回更新后的 `Post`。跨板块移动的治理联调见该故事的验收说明。
 
+[US-15 提交举报](../docs/development/us15-reports.md) 已实现 POST /reports、GET /reports、GET /reports/{reportId}，接入帖子、评论和私聊选定消息，并提供本人举报记录页面。举报处理接口仍由 US-16／US-17 实现。
+
 在 frontend 目录执行：
 
 ```sh

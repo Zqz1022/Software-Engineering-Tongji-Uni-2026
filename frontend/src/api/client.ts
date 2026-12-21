@@ -9,6 +9,9 @@ export type Post = components['schemas']['Post']
 export type PublicUser = components['schemas']['PublicUser']
 export type ProfileUpdate = components['schemas']['ProfileUpdate']
 export type CampusItem = components['schemas']['CampusItem']
+export type Report = components['schemas']['Report']
+export type ReportInput = components['schemas']['ReportInput']
+export type ReportPage = components['schemas']['ReportPage']
 type Csrf = components['schemas']['Csrf']
 
 export class ApiError extends Error {
@@ -54,6 +57,9 @@ async function write<T>(
 }
 
 export const api = {
+  createReport: (input: ReportInput) => write<Report>('POST', '/reports', input),
+  listMyReports: (page = 1) => request<ReportPage>('/reports?page=' + page),
+  getMyReport: (id: number) => request<Report>('/reports/' + id),
   options: () => request<components['schemas']['LoginOptions']>('/auth/options'),
   me: () => request<User>('/auth/me'),
   devLogin: (userId: number) => write<User>('POST', '/dev/session', { userId }),

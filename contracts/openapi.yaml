@@ -1759,7 +1759,7 @@ paths:
         - Moderation
       summary: 提交公开内容或所收私聊消息举报
       description: POST/COMMENT 禁止 messageIds；MESSAGE 必填 messageIds，targetId 必须在其中，所有消息必须来自同一会话同一被举报发送者，且举报人是接收者。保存选定证据快照，最多 20 条，不附加上下文历史。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-15
       responses:
@@ -1794,7 +1794,7 @@ paths:
         - Moderation
       summary: 读取本人举报记录
       description: createdAt DESC,id DESC；不显示处理人的私人信息或其他举报人。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-15
       responses:
@@ -1839,7 +1839,7 @@ paths:
         - Moderation
       summary: 读取本人举报状态
       description: 读取本人举报状态
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-15
       responses:

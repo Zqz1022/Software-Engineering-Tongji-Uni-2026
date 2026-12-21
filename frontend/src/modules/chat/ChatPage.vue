@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '../../api/client'
 import UserAvatar from '../../components/UserAvatar.vue'
 import { useSessionStore } from '../auth/session'
+import ReportButton from '../moderation/ReportButton.vue'
 import { useChatStore } from './store'
 const chat = useChatStore()
 const session = useSessionStore()
@@ -20,6 +21,12 @@ const sorted = computed(() =>
     ),
   ),
 )
+const reporting = ref(false)
+const reportIds = ref<number[]>([])
+function toggleReporting() {
+  reporting.value = !reporting.value
+  reportIds.value = []
+}
 const draft = ref('')
 const target = ref('')
 const localError = ref('')
@@ -144,6 +151,8 @@ watch(
   id,
   () => {
     draft.value = ''
+    reporting.value = false
+    reportIds.value = []
     void load()
   },
   { immediate: true },
@@ -225,6 +234,22 @@ onBeforeUnmount(() => {
             {{ selected.blockedByMe ? '解除拉黑' : '拉黑' }}
           </button>
         </header>
+        <div class="report-selection">
+          <button type="button" @click="toggleReporting">
+            {{ reporting ? '取消选择' : '举报消息' }}
+          </button>
+          <template v-if="reporting">
+            <span>选择收到的消息（{{ reportIds.length }} / 20）</span>
+            <ReportButton
+              :key="id"
+              target-type="MESSAGE"
+              :target-id="reportIds[0] ?? 0"
+              :message-ids="reportIds"
+              :disabled="!reportIds.length"
+              label="举报所选消息"
+            />
+          </template>
+        </div>
         <div
           ref="log"
           class="message-log"
@@ -251,6 +276,15 @@ onBeforeUnmount(() => {
             :data-request-id="m.clientRequestId"
             :data-sequence="m.sequence"
           >
+            <label v-if="reporting && m.senderId !== session.user?.id" class="evidence-choice">
+              <input
+                v-model="reportIds"
+                type="checkbox"
+                :value="m.id"
+                :disabled="reportIds.length >= 20 && !reportIds.includes(m.id)"
+                :aria-label="'选择消息 ' + m.body"
+              />选择为举报证据
+            </label>
             <div class="message-bubble">{{ m.body }}</div>
             <time :datetime="m.createdAt">{{ time(m.createdAt) }}</time>
           </article>
@@ -300,6 +334,20 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.report-selection {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.6rem 1rem;
+  font-size: 0.8rem;
+  border-bottom: 1px solid #e2e8ec;
+}
+.evidence-choice {
+  font-size: 0.8rem;
+  margin-bottom: 0.4rem;
+  color: #607583;
+}
 .chat-heading {
   display: flex;
   align-items: center;

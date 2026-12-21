@@ -1,0 +1,29 @@
+package cn.edu.tongji.campusforum.moderation;
+
+import java.security.Principal;
+import org.springframework.http.HttpStatus;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/reports")
+public class ReportController {
+    private final ReportService reports;
+    public ReportController(ReportService reports) { this.reports = reports; }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public Report create(Principal principal, @RequestBody ReportInput input) {
+        return reports.create(Long.parseLong(principal.getName()), input);
+    }
+
+    @GetMapping
+    public Report.Page list(Principal principal, @RequestParam MultiValueMap<String, String> params) {
+        return reports.list(Long.parseLong(principal.getName()), ReportQuery.parse(params));
+    }
+
+    @GetMapping("/{reportId}")
+    public Report get(Principal principal, @PathVariable long reportId) {
+        return reports.get(Long.parseLong(principal.getName()), reportId);
+    }
+}

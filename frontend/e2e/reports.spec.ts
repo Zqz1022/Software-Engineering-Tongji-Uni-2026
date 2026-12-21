@@ -1,0 +1,140 @@
+import { expect, test, type Page } from '@playwright/test'
+
+async function login(page: Page, id: number) {
+  await page.goto('/login')
+  await page.getByLabel('选择联调账号').selectOption(String(id))
+  await page.getByRole('button', { name: '进入论坛' }).click()
+  await expect(page).toHaveURL(/\/$/)
+}
+async function write(page: Page, path: string, data: unknown) {
+  const csrf = await (await page.request.get('/api/v1/auth/csrf')).json()
+  const result = await page.request.post('/api/v1' + path, {
+    data,
+    headers: { [csrf.headerName]: csrf.token },
+  })
+  expect(result.ok()).toBe(true)
+  return result.json()
+}
+
+test('US-15 举报帖子与评论，刷新查看本人记录，手机页面和纯文本展示', async ({ browser }, info) => {
+  const authorContext = await browser.newContext()
+  const reporterContext = await browser.newContext()
+  const author = await authorContext.newPage()
+  const reporter = await reporterContext.newPage()
+  try {
+    await login(author, 1001)
+    await login(reporter, 1004)
+    const boards = (await (await author.request.get('/api/v1/boards')).json()).items
+    const post = await write(author, '/posts', {
+      title: '举报验收 ' + crypto.randomUUID(),
+      body: '验收内容',
+      boardId: boards[0].id,
+      campus: 'JIADING',
+    })
+    const comment = await write(author, '/posts/' + post.id + '/comments', { body: '评论验收内容' })
+    await reporter.goto('/posts/' + post.id)
+    await reporter.getByRole('button', { name: '举报帖子', exact: true }).click()
+    const dialog = reporter.getByRole('dialog', { name: '提交举报' })
+    await expect(dialog.getByRole('button', { name: '提交举报', exact: true })).toBeDisabled()
+    const reason = '<img src=x onerror=alert(1)> 举报原因 ' + crypto.randomUUID()
+    await dialog.getByLabel('举报原因').fill(reason)
+    await dialog.getByRole('button', { name: '提交举报', exact: true }).click()
+    await expect(dialog.getByRole('status')).toContainText('状态：待处理')
+    await dialog.getByRole('link', { name: '查看举报记录' }).click()
+    await expect(reporter.getByRole('heading', { name: '举报详情', exact: true })).toBeVisible()
+    const path = new URL(reporter.url()).pathname
+    await reporter.reload()
+    await expect(reporter.locator('.report-detail')).toContainText(reason)
+    await expect(reporter.locator('.report-detail img')).toHaveCount(0)
+    expect((await author.request.get('/api/v1' + path)).status()).toBe(404)
+    await reporter.goto('/posts/' + post.id)
+    await reporter
+      .locator('#comment-' + comment.id)
+      .getByRole('button', { name: '举报评论' })
+      .click()
+    await dialog.getByLabel('举报原因').fill('评论不当')
+    await dialog.getByRole('button', { name: '提交举报', exact: true }).click()
+    await expect(dialog.getByRole('status')).toContainText('举报已提交')
+    await dialog.getByRole('link', { name: '查看举报记录' }).click()
+    await expect(reporter.locator('.report-detail')).toContainText('评论 #' + comment.id)
+    await reporter.getByRole('button', { name: '账号菜单' }).click()
+    await reporter.getByRole('menuitem', { name: '我的举报' }).click()
+    await expect(reporter.getByRole('heading', { name: '我的举报', exact: true })).toBeVisible()
+    await expect(reporter.locator('.reports')).toContainText(reason)
+    await expect(reporter.getByRole('menu')).toBeHidden()
+    await reporter.screenshot({
+      path: info.outputPath('reports-desktop.png'),
+      fullPage: true,
+      animations: 'disabled',
+    })
+    await reporter.setViewportSize({ width: 375, height: 812 })
+    expect(await reporter.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    )
+    await reporter.screenshot({
+      path: info.outputPath('reports-mobile.png'),
+      fullPage: true,
+      animations: 'disabled',
+    })
+  } finally {
+    await authorContext.close()
+    await reporterContext.close()
+  }
+})
+
+test('US-15 私聊仅可选择收到的消息，提交指定证据后可追踪', async ({ browser }, info) => {
+  const a = await browser.newContext()
+  const b = await browser.newContext()
+  const sender = await a.newPage()
+  const receiver = await b.newPage()
+  try {
+    await login(sender, 1002)
+    await login(receiver, 1004)
+    const conversation = await write(sender, '/chat/conversations', { targetUserId: 1004 })
+    const body = '待举报消息 ' + crypto.randomUUID()
+    const received = await write(sender, '/chat/conversations/' + conversation.id + '/messages', {
+      body,
+      clientRequestId: crypto.randomUUID(),
+    })
+    const own = await write(receiver, '/chat/conversations/' + conversation.id + '/messages', {
+      body: '本人消息',
+      clientRequestId: crypto.randomUUID(),
+    })
+    await receiver.goto('/chat/' + conversation.id)
+    await receiver.getByRole('button', { name: '举报消息', exact: true }).click()
+    await expect(receiver.getByRole('button', { name: '举报所选消息' })).toBeDisabled()
+    await expect(receiver.locator('[data-message-id="' + own.id + '"] input')).toHaveCount(0)
+    await receiver.getByRole('checkbox', { name: '选择消息 ' + body, exact: true }).check()
+    await receiver.getByRole('button', { name: '举报所选消息' }).click()
+    const dialog = receiver.getByRole('dialog', { name: '提交举报' })
+    await expect(dialog).toContainText('已选择 1 条收到的消息')
+    await dialog.getByLabel('举报原因').fill('私信违规')
+    await receiver.setViewportSize({ width: 390, height: 844 })
+    await expect(receiver.locator('.el-overlay').last()).toHaveCSS('position', 'fixed')
+    await expect(receiver.locator('.el-overlay').last()).toHaveCSS('opacity', '1')
+    const bounds = await dialog.boundingBox()
+    expect(bounds!.x).toBeGreaterThanOrEqual(0)
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390)
+    await receiver.screenshot({
+      path: info.outputPath('message-report-mobile.png'),
+      fullPage: true,
+      animations: 'disabled',
+    })
+    const submitted = receiver.waitForRequest(
+      (request) => request.url().endsWith('/api/v1/reports') && request.method() === 'POST',
+    )
+    await dialog.getByRole('button', { name: '提交举报', exact: true }).click()
+    expect((await submitted).postDataJSON()).toEqual({
+      targetType: 'MESSAGE',
+      targetId: received.id,
+      messageIds: [received.id],
+      reason: '私信违规',
+    })
+    await expect(dialog.getByRole('status')).toContainText('举报已提交')
+    await dialog.getByRole('link', { name: '查看举报记录' }).click()
+    await expect(receiver.locator('.report-detail')).toContainText('私聊消息 #' + received.id)
+  } finally {
+    await a.close()
+    await b.close()
+  }
+})
