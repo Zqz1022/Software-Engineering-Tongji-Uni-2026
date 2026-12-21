@@ -6,6 +6,7 @@ import { api, ApiError, type Board, type CampusItem, type Post } from '../../api
 import AppIcon from '../../components/AppIcon.vue'
 import { useSessionStore } from '../auth/session'
 import StartChatButton from '../chat/StartChatButton.vue'
+import ReportButton from '../moderation/ReportButton.vue'
 import PostComposer from './PostComposer.vue'
 import PostArticle from './PostArticle.vue'
 import PostComments from './PostComments.vue'
@@ -149,6 +150,13 @@ watch(
           :disabled="
             !active || !post.permissions.canChatWithAuthor || post.author.id === session.user?.id
           "
+        />
+        <ReportButton
+          v-if="active && post.permissions.canReport"
+          :key="post.id"
+          target-type="POST"
+          :target-id="post.id"
+          label="举报帖子"
         />
         <DeleteContentButton
           kind="post"

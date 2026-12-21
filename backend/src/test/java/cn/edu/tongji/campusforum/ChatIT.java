@@ -46,6 +46,9 @@ class ChatIT {
         if (jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name='chat_outbox' AND constraint_name='ck_test_outbox_failure'", Long.class) > 0) {
             jdbc.execute("ALTER TABLE chat_outbox DROP CHECK ck_test_outbox_failure");
         }
+        // US-15 evidence references messages. Remove disposable report fixtures before chat fixtures.
+        jdbc.update("DELETE e FROM moderation_evidence e JOIN moderation_report r ON r.id=e.report_id WHERE r.target_type='MESSAGE'");
+        jdbc.update("DELETE FROM moderation_report WHERE target_type='MESSAGE'");
         jdbc.update("DELETE FROM chat_outbox"); jdbc.update("DELETE FROM chat_message");
         jdbc.update("DELETE FROM chat_read_position"); jdbc.update("DELETE FROM chat_conversation");
         jdbc.update("DELETE FROM chat_block"); jdbc.update("DELETE FROM chat_socket_ticket");

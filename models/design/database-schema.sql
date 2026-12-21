@@ -337,6 +337,8 @@ CREATE TABLE moderation_report (
     resolved_by BIGINT NULL,
     created_at DATETIME(3) NOT NULL,
     resolved_at DATETIME(3) NULL,
+    withdrawn_at DATETIME(3) NULL,
+    reporter_deleted_at DATETIME(3) NULL,
     FOREIGN KEY (reporter_id) REFERENCES app_user(id),
     FOREIGN KEY (target_author_id) REFERENCES app_user(id),
     FOREIGN KEY (board_id) REFERENCES forum_board(id),
@@ -346,7 +348,7 @@ CREATE TABLE moderation_report (
     INDEX ix_report_board (board_id, status),
     INDEX ix_report_assigned (assigned_admin_id, status),
     CHECK (target_type IN ('POST', 'COMMENT', 'MESSAGE')),
-    CHECK (status IN ('OPEN', 'RESOLVED', 'REJECTED')),
+    CHECK (status IN ('OPEN', 'RESOLVED', 'REJECTED', 'WITHDRAWN')),
     CHECK (outcome IS NULL OR outcome IN ('HIDE_CONTENT', 'RESTRICT_ACCOUNT', 'NO_ACTION', 'DISMISS'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

@@ -10,6 +10,16 @@ export const router = createRouter({
       component: () => import('../layouts/AppLayout.vue'),
       meta: { requiresAuth: true },
       children: [
+        {
+          path: 'reports',
+          name: 'my-reports',
+          component: () => import('../modules/moderation/MyReportsPage.vue'),
+        },
+        {
+          path: 'reports/:reportId',
+          name: 'my-report',
+          component: () => import('../modules/moderation/MyReportsPage.vue'),
+        },
         { path: '', name: 'home', component: () => import('../modules/forum/PlazaPage.vue') },
         {
           path: 'posts/new',

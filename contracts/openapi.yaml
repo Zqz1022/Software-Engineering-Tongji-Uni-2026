@@ -1758,8 +1758,8 @@ paths:
       tags:
         - Moderation
       summary: 提交公开内容或所收私聊消息举报
-      description: POST/COMMENT 禁止 messageIds；MESSAGE 必填 messageIds，targetId 必须在其中，所有消息必须来自同一会话同一被举报发送者，且举报人是接收者。保存选定证据快照，最多 20 条，不附加上下文历史。
-      x-implementation: planned
+      description: POST/COMMENT 禁止 messageIds；MESSAGE 必填 messageIds，targetId 必须在其中，所有消息必须来自同一会话同一被举报发送者，且举报人是接收者。保存选定证据快照，最多 20 条，不附加上下文历史。同一举报人对同类型同编号的帖子／评论已有 OPEN 举报，或本次任一私信与本人任一 OPEN 举报的已选消息重叠时，整次请求返回 409 REPORT_ALREADY_PENDING，不创建新举报或部分证据；修改原因、调整消息顺序或更换 targetId 均不能绕过。其他用户的举报不阻止本人提交。WITHDRAWN／RESOLVED／REJECTED 不阻止重新举报。
+      x-implementation: implemented
       x-user-stories:
         - US-15
       responses:
@@ -1779,6 +1779,8 @@ paths:
           "$ref": "#/components/responses/Forbidden"
         "404":
           "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
       parameters:
         - "$ref": "#/components/parameters/CsrfHeader"
       requestBody:
@@ -1793,8 +1795,8 @@ paths:
       tags:
         - Moderation
       summary: 读取本人举报记录
-      description: createdAt DESC,id DESC；不显示处理人的私人信息或其他举报人。
-      x-implementation: planned
+      description: createdAt DESC,id DESC；只返回本人未删除的记录，不显示处理人的私人信息或其他举报人。
+      x-implementation: implemented
       x-user-stories:
         - US-15
       responses:
@@ -1839,7 +1841,7 @@ paths:
         - Moderation
       summary: 读取本人举报状态
       description: 读取本人举报状态
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-15
       responses:
@@ -1869,6 +1871,114 @@ paths:
             minimum: 1
             maximum: 9007199254740991
       x-access: active-session-and-resource-authorization
+    delete:
+      operationId: deleteMyReport
+      tags: [Moderation]
+      summary: 从本人历史中删除已撤回或已结案的举报，保留后台证据；待处理返回 REPORT_STILL_OPEN；重复删除返回 204
+      x-implementation: implemented
+      x-user-stories: [US-15]
+      x-access: active-session-and-resource-authorization
+      parameters:
+        - "$ref": "#/components/parameters/CsrfHeader"
+        - name: reportId
+          in: path
+          required: true
+          schema:
+            {
+              type: integer,
+              format: int64,
+              minimum: 1,
+              maximum: 9007199254740991,
+            }
+      responses:
+        "204":
+          description: 成功
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+  "/reports/{reportId}/messages":
+    get:
+      operationId: getMyReportMessages
+      tags: [Moderation]
+      summary: 查看本人私信举报的全部所选消息
+      description: 只读取该举报已保存的消息选择集，按会话 sequence 升序返回 1—20 条，不附带未选上下文；每次验证本人所有权、未个人删除及接收者权限。他人、不存在、已个人删除或非私信举报统一 404。撤回后仍可查阅，账号受限返回 403。
+      x-implementation: implemented
+      x-user-stories: [US-15]
+      x-access: active-session-and-resource-authorization
+      parameters:
+        - name: reportId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+      responses:
+        "200":
+          description: 本次举报所选的全部消息，消息正文不可修改
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ReportedMessages"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+  "/reports/{reportId}/withdrawal":
+    post:
+      operationId: withdrawMyReport
+      tags: [Moderation]
+      summary: 撤回本人待处理举报；WITHDRAWN 重复撤回返回原结果；已处理或已驳回返回 REPORT_ALREADY_RESOLVED
+      x-implementation: implemented
+      x-user-stories: [US-15]
+      x-access: active-session-and-resource-authorization
+      parameters:
+        - "$ref": "#/components/parameters/CsrfHeader"
+        - name: reportId
+          in: path
+          required: true
+          schema:
+            {
+              type: integer,
+              format: int64,
+              minimum: 1,
+              maximum: 9007199254740991,
+            }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Report"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "500":
+          "$ref": "#/components/responses/InternalError"
   "/moderation/reports":
     get:
       operationId: listModerationReports
@@ -1923,6 +2033,7 @@ paths:
               - OPEN
               - RESOLVED
               - REJECTED
+              - WITHDRAWN
       x-access: scoped-moderator-or-administrator
   "/moderation/reports/{reportId}/evidence":
     get:
@@ -3874,6 +3985,10 @@ components:
         - resolvedAt
         - outcome
         - resolutionReason
+        - withdrawnAt
+        - targetLabel
+        - targetUrl
+        - targetAuthorName
       properties:
         id:
           type: integer
@@ -3901,6 +4016,7 @@ components:
             - OPEN
             - RESOLVED
             - REJECTED
+            - WITHDRAWN
         createdAt:
           type: string
           format: date-time
@@ -3922,6 +4038,68 @@ components:
           minLength: 1
           maxLength: 1000
           nullable: true
+        withdrawnAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 撤回时间，未撤回为 null；与管理员处理时间分开保存。
+        targetLabel:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: 供详情展示的可访问内容标题或摘要；私信为按 sequence 排序的首条消息前 80 码点加“等N条私信”；不可访问时为提示文字。
+        targetUrl:
+          type: string
+          maxLength: 200
+          nullable: true
+          description: 站内相对链接，帖子详情、评论所在页及锚点、消息所在会话及 reportId 查询参数（读取完整选择集）与首条锚点；不可访问时为 null，目的页仍校验权限。
+        targetAuthorName:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 根据服务端保存的被举报作者身份读取其当前显示名；列表与详情标题使用“对{显示名}的{类型}的举报”，不展示全站编号。
+    ReportedMessages:
+      type: object
+      additionalProperties: false
+      required: [conversationId, senderId, messages]
+      properties:
+        conversationId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        senderId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        messages:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: 按 sequence 升序，严格为此次举报的选择集，不扩展上下文。
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, sequence, body, createdAt]
+            properties:
+              id:
+                type: integer
+                format: int64
+                minimum: 1
+                maximum: 9007199254740991
+              sequence:
+                type: integer
+                format: int64
+                minimum: 1
+                maximum: 9007199254740991
+              body:
+                type: string
+                minLength: 1
+                maxLength: 2000
+              createdAt:
+                type: string
+                format: date-time
     ReportPage:
       type: object
       additionalProperties: false
@@ -3987,6 +4165,7 @@ components:
             - OPEN
             - RESOLVED
             - REJECTED
+            - WITHDRAWN
         createdAt:
           type: string
           format: date-time
@@ -4652,6 +4831,7 @@ components:
             - OPEN
             - RESOLVED
             - REJECTED
+            - WITHDRAWN
         createdAt:
           type: string
           format: date-time
