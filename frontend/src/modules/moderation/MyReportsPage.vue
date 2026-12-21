@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ReportActions from './ReportActions.vue'
 import { computed, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import { useSessionStore } from '../auth/session'
 import { api, ApiError, type Report, type ReportPage } from '../../api/client'
@@ -13,7 +14,6 @@ const report = ref<Report>()
 const loading = ref(false)
 const error = ref('')
 const retry = ref(0)
-const notice = ref('')
 let afterDeletion = false
 const detail = computed(() => Boolean(route.params.reportId))
 const page = computed(() => Number(route.query.page ?? 1))
@@ -30,10 +30,10 @@ function withdrawn(updated: Report) {
     records.value.items = records.value.items.map((item) =>
       item.id === updated.id ? updated : item,
     )
-  notice.value = '举报已撤回。'
+  ElMessage.success({ message: '举报已撤回。', duration: 3000 })
 }
 function deleted() {
-  notice.value = '举报记录已删除。'
+  ElMessage.success({ message: '举报记录已删除。', duration: 3000 })
   if (detail.value) void router.replace('/reports')
   else {
     afterDeletion = true
@@ -111,7 +111,6 @@ watch(
       <RouterLink v-if="detail" to="/reports">返回我的举报</RouterLink>
       <button v-else type="button" :disabled="loading" @click="retry++">刷新</button>
     </header>
-    <p v-if="notice" class="notice" role="status">{{ notice }}</p>
     <p v-if="loading" role="status">正在加载…</p>
     <p v-else-if="error" role="alert">{{ error }} <button @click="retry++">重试</button></p>
     <article v-else-if="report" class="report-detail">
@@ -190,9 +189,6 @@ watch(
 </template>
 
 <style scoped>
-.notice {
-  color: #277161;
-}
 .target-link {
   display: block;
   overflow-wrap: anywhere;
