@@ -1,6 +1,6 @@
 # 业务数据与一致性设计
 
-版本 1.4，2026-12-16。对应 [SRS 1.0](../requirements/software-requirements-specification.md)、[US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md)与 [OpenAPI](../../contracts/openapi.yaml)，由[概要设计草稿 HLD-0.4](../design/outline-design-specification.md)引用。本文定义目标关系数据库设计，逐字段类型、键、索引及 CHECK 见[SQL 设计快照](../../models/design/database-schema.sql)；V1/V2 已提供 Spring Session、app_user、forum_board。US-02 的 V3 新增 avatar_url、campus、updated_at 及会员展示读取用的 membership_entitlement、membership_decoration；V4 新增 user_avatar 保存规范化头像；V5 新增六张私聊表，V6 新增帖子及评论表，具体清单见第 9.3 节；其余字段和表按对应功能逐步实施。迁移与 QQ 分支的协调见 [US-02 实现说明](us02-profile.md)。
+版本 1.5，2026-12-21。对应 [SRS 1.0](../requirements/software-requirements-specification.md)、[US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md)与 [OpenAPI](../../contracts/openapi.yaml)，由[概要设计规约 HLD-1.0](../design/outline-design-specification.md)引用。本文定义目标关系数据库设计，逐字段类型、键、索引及 CHECK 见[SQL 设计快照](../../models/design/database-schema.sql)；V1/V2 已提供 Spring Session、app_user、forum_board。US-02 的 V3 新增 avatar_url、campus、updated_at 及会员展示读取用的 membership_entitlement、membership_decoration；V4 新增 user_avatar 保存规范化头像；V5 新增六张私聊表，V6 新增帖子及评论表，具体清单见第 9.3 节；其余字段和表按对应功能逐步实施。迁移与 QQ 分支的协调见 [US-02 实现说明](us02-profile.md)。
 
 ## 1. 类型与迁移规则
 

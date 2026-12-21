@@ -1,6 +1,8 @@
 # 开发接口契约
 
-[openapi.yaml](openapi.yaml) 是 HTTP 接口的唯一维护入口，当前版本为 `0.1.0-design`，对应 SRS 1.0。前端 `src/api/schema.d.ts` 由它生成，不手工维护。契约描述目标行为；`x-implementation: planned` 表示尚未实现，不能因为出现在类型文件中就直接调用或宣称验收完成。
+[openapi.yaml](openapi.yaml) 是 HTTP 接口的唯一维护入口，当前版本为 `1.0.0`，对应 SRS 1.0。前端 `src/api/schema.d.ts` 由它生成，不手工维护。契约描述目标行为；`x-implementation: planned` 表示尚未实现，不能因为出现在类型文件中就直接调用或宣称验收完成。
+
+本版随[第 6 课接口设计](../docs/design/interface-design.md)与[设计评审单](../docs/reviews/lesson06-design-review.md)确认；1.0.0 是接口设计版本，`/api/v1` 路径与现有 Schema 保持一致。后续变更记录见接口设计说明。
 
 ## 阅读入口与当前状态
 

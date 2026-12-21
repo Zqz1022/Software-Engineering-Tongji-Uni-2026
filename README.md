@@ -28,7 +28,7 @@
 - [用例与场景说明](docs/requirements/use-cases-and-scenarios.md)，包含完整用例目录，以及第三方登录、私聊消息、VIP 充值细化场景。
 - [需求模型索引与图源](models/requirements/README.md)，提供用例图及 3 张活动图的 PlantUML 源文件和 SVG 预览。
 - [需求分析规约 1.0](docs/requirements/requirements-analysis-specification.md)，汇编[分析模型](models/analysis/README.md)、[CRC 卡](models/analysis/crc-cards.md)与[追溯矩阵 v1](models/analysis/traceability.md)；签字入口为[分析规约评审单](docs/reviews/lesson05-analysis-review.md)。
-- [第 6 课课前概要设计草稿 0.2](docs/design/outline-design-specification.md)，包括[系统及分层架构图](models/design/architecture.svg)、[数据库 ER 图与表结构](models/design/README.md)、[接口文档](docs/design/interface-design.md)及 OpenAPI 契约。
+- [第 6 课课后概要设计规约 HLD-1.0](docs/design/outline-design-specification.md)，包括[应用分层架构主图](models/design/application-architecture.svg)、[系统边界补充图](models/design/architecture.svg)、[数据库 ER 图与表结构](models/design/README.md)、[接口设计与 API 契约 1.0.0](docs/design/interface-design.md)、[架构决策 ADR-001～005](docs/design/architecture-decisions.md)；评审与签字入口为[第 6 课设计评审单](docs/reviews/lesson06-design-review.md)。
 
 报告采用公开资料分析与校园场景分析方法，由 OpenAI Codex 辅助整理，资料来源和 AI 使用范围列于正文。
 

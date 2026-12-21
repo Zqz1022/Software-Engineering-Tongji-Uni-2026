@@ -1,6 +1,6 @@
-# 第 6 课课前：接口设计说明
+# 第 6 课课后：接口设计说明
 
-版本 0.3，2026-12-16；配套[概要设计草稿](outline-design-specification.md)。HTTP 接口的完整参数、必填字段、请求／响应 Schema、错误与权限以 [OpenAPI 3.0.3](../../contracts/openapi.yaml) 为维护入口。本文按该 YAML 汇编路径目录，便于课堂查看内外接口。
+版本 1.0，2026-12-21；配套[概要设计规约 HLD-1.0](outline-design-specification.md)。HTTP 契约版本为 **1.0.0**，使用 OpenAPI **3.0.3** 格式；完整参数、必填字段、请求／响应 Schema、错误与权限以 [OpenAPI](../../contracts/openapi.yaml) 为维护入口。本文汇编 HTTP、事件、模块间服务及外部渠道边界，随[设计评审单](../reviews/lesson06-design-review.md)共同确认。
 
 ## 1. 接口边界与公共协议
 
@@ -15,7 +15,7 @@
 
 ## 2. HTTP 与握手接口目录
 
-路径均相对于 /api/v1。当前 YAML 共 **67 个操作**（含 1 个 WebSocket 握手），其中 24 个标为 implemented、43 个为 planned。该标记仅说明接口实现状态；用户故事验收另按[故事—接口覆盖](../../contracts/story-coverage.md)及验收清单核对。
+路径均相对于 /api/v1。以 main 提交 `0543d55` 为实现核对基点，YAML 共 **67 个操作**（含 1 个 WebSocket 握手），其中 **31 个标为 implemented、36 个为 planned**。该标记仅说明接口实现状态；用户故事验收另按[故事—接口覆盖](../../contracts/story-coverage.md)及验收清单核对。契约定稿定义目标接口，不要求 planned 操作在本次文档 PR 中完成。
 
 ### 认证与会话
 
@@ -136,4 +136,26 @@ UserDirectory／AccountPolicy 统一提供身份与授权；MembershipReader 提
 
 QQ／微信登录的授权、token 交换及 subject 映射，支付宝／微信支付的下单、查单、关单及通知核验，分别见[外部集成约定](../development/external-integrations.md)。登录是浏览器回跳，支付通知是平台服务端回调，二者不共用认证方式。QQ／微信的第三方 token 不用作本站 SESSION；支付页面跳转成功不构成发放依据。
 
-变更接口时同步 YAML、生成类型、实现与验收；涉及需求含义的改动先走需求变更。设计和接口目录由 OpenAI Codex 辅助整理，人工核对以 YAML 和对应业务规则为依据。
+## 5. 契约定稿与变更规则
+
+本次评审覆盖以下维护入口；正文目录用于阅读，不另建一套独立字段定义。
+
+| 契约 | 唯一维护入口／确认范围 | 调用方与核对重点 |
+| --- | --- | --- |
+| HTTP 与 WebSocket 握手 | OpenAPI 1.0.0；67 项操作及 components | 前后端按同一 Schema 生成类型；核对参数、响应、错误、权限及 CSRF |
+| WebSocket 事件 | [chat-events.schema.json](../../contracts/chat-events.schema.json)与[协议说明](../../contracts/chat-events.md)；campus-chat.v1 | 私聊前后端核对事件字段、去重、序号缺口及断线补齐 |
+| 模块间服务 | [四人实施约定第 3 节](../development/implementation-contracts.md#3-公共对象及调用边界) | 提供方与调用方共同核对签名、数据归属及事务边界 |
+| 第三方渠道 | [外部集成约定](../development/external-integrations.md) | 登录与支付负责人核对应用／商户身份、验签、超时及可信结果；配置来自运行环境 |
+
+HTTP 契约版本与 URL `/api/v1` 分别维护；本次从 0.1.0-design 整理为 1.0.0，仅更新版本与说明，操作、Schema 和事件协议沿用核对基点。OpenAPI `info.version` 不表示软件 Release，也不表示 planned 操作可用。
+
+接口变更先通过 Issue 说明受影响 US、operationId 与调用者，再在 PR 中同步 YAML、生成类型、实现和验收说明。新增必填字段、收紧校验、修改枚举、权限或错误均需调用者参加评审；破坏兼容性的变更明确迁移方案，不能只提高版本号。涉及需求验收含义时另走需求变更。
+
+在 frontend 中执行 `pnpm api:generate`、`pnpm api:check` 和 `pnpm typecheck`，校验结构及类型一致性；实际接口响应、权限与业务效果由对应功能的接口测试验证。评审单与合并提交固定本版材料，后续变更在版本记录中留痕。
+
+| 版本 | 日期 | 内容 |
+| --- | --- | --- |
+| 0.3 | 2026-12-16 | 第 6 课课前接口目录，覆盖 67 项操作及四类接口边界 |
+| 1.0 | 2026-12-21 | 配套 HLD-1.0 与 HTTP 契约 1.0.0；同步 31／36 实现标记，补齐共同评审范围及变更规则 |
+
+接口说明由 OpenAI Codex 辅助整理，人工核对以 YAML、事件契约和对应业务规则为依据，签署记录见设计评审单。
