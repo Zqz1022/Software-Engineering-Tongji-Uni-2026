@@ -19,7 +19,7 @@
 
 | 负责人 | 页面与代码 | 交付顺序 | 主要依赖 |
 | --- | --- | --- | --- |
-| 张启政 | auth/user/moderation；/login、/account、/users/:userId、/moderation、/admin | 先账号资料与实时权限服务、QQ；微信复用身份映射及会话；再举报与治理，US-19 持续进行 | 治理调用 forum 的内容服务、chat 的证据服务、membership 的运营服务 |
+| 张启政 | auth/user/moderation/notifications；/login、/account、/users/:userId、/moderation、/notifications、/admin | 先账号资料与实时权限服务、QQ；微信复用身份映射及会话；再举报与治理，US-19 持续进行 | 治理调用 forum 的内容服务、chat 的证据服务、membership 的运营服务 |
 | 刘笑云 | forum；/、/posts/new、/posts/:postId、/posts/:postId/edit | 校区、帖子列表/创建/详情 → 评论/作者操作 → 搜索与治理接口接入 | UserDirectory、AccountPolicy、MembershipReader、ChatAccess；作者私聊和举报入口调用相应模块 |
 | 周禹佟 | chat；/chat、/chat/:conversationId | 唯一会话/历史 → HTTP 消息与去重 → 推送/重连 → 已读/拉黑 → 负载验收 | AccountPolicy、UserDirectory、MembershipReader；向 moderation 提供受控证据快照 |
 | 李灏文 | membership；/vip、/vip/orders/:orderId | 套餐/订单快照 → 渠道适配与一致发放 → 查询补偿 → 到期/装扮 → 管理接口 | AccountPolicy、UserDirectory；为 forum/user 提供统一展示权益 |
@@ -42,6 +42,7 @@
 | MembershipAdministration（membership，李灏文） | listPlans(actorId)、createPlan(actorId,PlanInput)、updatePlan(actorId,planId,PlanInput)、listOrders(actorId,OrderQuery) | moderation 的 admin HTTP 入口；参数/返回与 OpenAPI 对齐；只读订单不能手工发放 |
 | AccountAdministration（user，张启政） | setRestriction(actorId,targetId,restricted,reason)、replaceRoles(actorId,targetId,RoleUpdate) | moderation；执行最后管理员保护与账号状态更新 |
 | ReportScopeUpdater（moderation，张启政） | movePublicContentScope(postId,newBoardId): void；更新该帖及评论已有举报的 board_id | forum 编辑跨板块时在同一事务发布 PostMoved 领域事件，由 moderation 同步监听调用；不直接修改治理表 |
+| SystemNotifications（notifications，张启政） | reportUpheld(recipientId,auditId,type,targetId,label,reason): void；调用方先锁作者账号 | moderation；成立消息与处置同事务，source_audit_id 防止重复；仅作者可读 |
 | AuditWriter（moderation，张启政） | append(actorId,action,targetType,targetId,reason): Audit（含 id；targetId 为字符串） | 治理编排层在同一事务内调用；不写私聊正文或凭据 |
 
 US-15 已提供 ForumModeration.snapshotForReport 和 ReportScopeUpdater；公开证据新增 createdAt，保留被举报内容的创建时间；locateForReport 查询当前可访问对象的标题／摘要及定位地址。举报生命周期以[撤回与个人删除变更](../requirements/changes/CR-2026-12-21-us15-report-management.md)为准，治理不把个人删除当作删除证据。US-15 在举报人账号锁内拦截本人 OPEN 的重复对象及任意私信证据重叠，返回 REPORT_ALREADY_PENDING，整次失败不写入部分证据；结束状态不阻止新举报。US-16 已实现 ForumModeration.applyAction 与治理队列、公开证据、处置和审计；lockForModeration 先锁当前板块和内容，允许治理在锁举报前固定权限范围。详见 [版主治理实现](us16-moderation.md)，提交举报本身不直接处置内容。
@@ -79,3 +80,5 @@ PublicUser 由输出组装层组合 UserBasic 和 MembershipReader，auth/user �
 本文件和配套契约由 OpenAI Codex 辅助编写；功能实施与验收由相应 PR 留证。版本 1.2 关联第 6 课课前概要设计草稿，不改变公共服务签名。
 
 US-02 头像范围以 [2026-12-11 变更记录](../requirements/changes/CR-2026-12-11-us02-avatar.md)为准；应用中的头像统一使用 UserAvatar，不能把本站相对头像地址当作第三方登录身份。
+
+US-16 按[合并举报与通知变更](../requirements/changes/CR-2026-12-21-us16-report-groups.md)更新：公开队列按对象合并，WITHDRAWN 不向管理接口返回；批量处置要求精确 reportIds 集合，成立时同事务写入作者系统消息。

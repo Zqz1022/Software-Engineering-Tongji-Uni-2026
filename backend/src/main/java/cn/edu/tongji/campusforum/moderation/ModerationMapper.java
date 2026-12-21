@@ -7,45 +7,55 @@ import cn.edu.tongji.campusforum.moderation.ModerationModels.*;
 
 @Mapper
 interface ModerationMapper {
-    String QUEUE_FIELDS = "r.id,r.target_type,r.target_id,r.status,r.created_at,r.resolved_at,r.outcome,"
-            + "r.reporter_id,r.board_id,r.assigned_admin_id,u.display_name AS target_author_name";
-    String SCOPE = """
+    String GROUPED = """
+            SELECT r.target_type,r.target_id,r.board_id,u.display_name AS target_author_name,
+                CASE WHEN SUM(r.status='OPEN')>0 THEN 'OPEN'
+                     WHEN SUM(r.status='RESOLVED')>0 THEN 'RESOLVED' ELSE 'REJECTED' END AS status,
+                COUNT(*) AS report_count,SUM(r.status='OPEN') AS pending_count,
+                MIN(r.created_at) AS first_reported_at,MAX(r.created_at) AS last_reported_at
             FROM moderation_report r JOIN app_user u ON u.id=r.target_author_id
-            WHERE (#{administrator}=TRUE OR
-              (r.target_type IN ('POST','COMMENT') AND EXISTS
-                (SELECT 1 FROM user_board_role br WHERE br.user_id=#{actorId} AND br.board_id=r.board_id)))
-            <if test="q.status != null"> AND r.status=#{q.status} </if>
+            WHERE r.target_type IN ('POST','COMMENT') AND r.status != 'WITHDRAWN'
+              AND (#{administrator}=TRUE OR EXISTS
+                (SELECT 1 FROM user_board_role br WHERE br.user_id=#{actorId} AND br.board_id=r.board_id))
+            GROUP BY r.target_type,r.target_id,r.board_id,u.display_name
             """;
-    @Select("<script>SELECT COUNT(*) " + SCOPE + "</script>")
+    String FILTER = "<if test=\"q.status != null\"> WHERE grouped.status=#{q.status} </if>";
+    @Select("<script>SELECT COUNT(*) FROM (" + GROUPED + ") grouped " + FILTER + "</script>")
     long count(@Param("actorId") long actorId, @Param("administrator") boolean administrator, @Param("q") Query query);
-    @Select("<script>SELECT " + QUEUE_FIELDS + " " + SCOPE + """
-            ORDER BY r.created_at ASC,r.id ASC LIMIT #{q.pagination.size} OFFSET #{offset}
-            </script>
+    @Select("<script>SELECT * FROM (" + GROUPED + ") grouped " + FILTER + """
+            ORDER BY first_reported_at ASC,target_type ASC,target_id ASC
+            LIMIT #{q.pagination.size} OFFSET #{offset}</script>
             """)
-    List<QueueItem> list(@Param("actorId") long actorId, @Param("administrator") boolean administrator,
+    List<Target> list(@Param("actorId") long actorId, @Param("administrator") boolean administrator,
             @Param("q") Query query, @Param("offset") long offset);
 
-    // Discovery never reads free text; evidence is fetched only after scope authorization.
-    @Select("SELECT " + QUEUE_FIELDS + " FROM moderation_report r JOIN app_user u ON u.id=r.target_author_id WHERE r.id=#{id}")
-    QueueItem find(long id);
-    @Select("SELECT id FROM moderation_report WHERE id=#{id} FOR UPDATE")
-    Long lock(long id);
+    @Select("SELECT target_author_id FROM moderation_report WHERE target_type=#{type} AND target_id=#{id} AND status != 'WITHDRAWN' ORDER BY id LIMIT 1")
+    Long authorId(@Param("type") String type, @Param("id") long id);
+
+    // The parent content lock serializes new submissions and moves. Read current report state,
+    // not a repeatable-read snapshot taken before a concurrent withdrawal committed.
     @Select("""
-            SELECT r.id,r.target_type,r.target_id,r.reason,r.status,r.created_at,r.resolved_at,
-                r.outcome,r.resolution_reason,r.reporter_id,r.board_id,r.assigned_admin_id,r.withdrawn_at,
-                r.target_author_id,u.display_name AS target_author_name,NULL AS target_label,NULL AS target_url
-            FROM moderation_report r JOIN app_user u ON u.id=r.target_author_id WHERE r.id=#{id}
-            FOR UPDATE OF r
+            SELECT r.id,r.reason,r.status,r.created_at,r.outcome,r.resolution_reason,r.resolved_at,
+                r.target_author_id,r.board_id,u.display_name AS target_author_name,r.resolution_audit_id
+            FROM moderation_report r JOIN app_user u ON u.id=r.target_author_id
+            WHERE r.target_type=#{type} AND r.target_id=#{id} AND r.status != 'WITHDRAWN'
+            ORDER BY r.id FOR UPDATE OF r
             """)
     @Options(useCache=false, flushCache=Options.FlushCachePolicy.TRUE)
-    Detail detail(long id);
+    List<Row> lockTarget(@Param("type") String type, @Param("id") long id);
     @Select("SELECT snapshot FROM moderation_evidence WHERE report_id=#{id} AND source_message_id IS NULL ORDER BY id")
     List<String> publicSnapshots(long id);
     @Update("""
+            <script>
             UPDATE moderation_report SET status=#{status},outcome=#{action},resolution_reason=#{reason},
-                resolved_by=#{actorId},resolved_at=#{now}
-            WHERE id=#{id} AND status='OPEN'
+                resolved_by=#{actorId},resolved_at=#{now},resolution_audit_id=#{auditId}
+            WHERE status='OPEN' AND id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            </script>
             """)
-    int resolve(@Param("id") long id, @Param("actorId") long actorId, @Param("status") String status,
-            @Param("action") String action, @Param("reason") String reason, @Param("now") Instant now);
+    int resolve(@Param("ids") List<Long> ids, @Param("actorId") long actorId, @Param("status") String status,
+            @Param("action") String action, @Param("reason") String reason,
+            @Param("now") Instant now, @Param("auditId") long auditId);
+    @Select("SELECT id FROM moderation_report WHERE resolution_audit_id=#{auditId} ORDER BY id")
+    List<Long> resolvedBatch(long auditId);
 }

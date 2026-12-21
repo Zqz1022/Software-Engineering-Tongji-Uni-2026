@@ -856,8 +856,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 读取有权处理的举报队列
-         * @description 版主只看授权板块公开举报；管理员可看全站元数据；私聊正文只通过已分派给本人的 evidence 接口提供。队列按 createdAt ASC,id ASC。 队列不返回举报原因/处置理由自由文本，详情经 evidence 权限检查后提供。公开举报依据目标当前所属板块判定范围，板块移动后同步更新队列范围。
+         * 按被举报对象分页读取授权板块公开举报队列
+         * @description 按 targetType+targetId 合并，每个对象仅一条。所有统计、排序与原因读取排除 WITHDRAWN，个人删除不影响已结案治理记录。状态优先待处理，否则任一成立为 RESOLVED，其余为 REJECTED。管理员也只读此公开队列，私信治理由 US-17 独立实现。按 firstReportedAt、targetType、targetId 升序。
          */
         get: operations["listModerationReports"];
         put?: never;
@@ -877,7 +877,7 @@ export interface paths {
         };
         /**
          * 读取获授权的指定举报证据
-         * @description 版主限所属板块公开内容；管理员看公开内容，私聊必须 assignedAdminId=本人。返回保存的所选证据，messages 不得扩展为整段会话；公开举报 messages=[]，私聊 contentSnapshot=null。记录脱敏访问审计。
+         * @description US-17 规划接口：仅获分派管理员读取或处理指定私信举报。公开举报使用按对象聚合的接口。
          */
         get: operations["getReportEvidence"];
         put?: never;
@@ -919,7 +919,7 @@ export interface paths {
         put?: never;
         /**
          * 按权限处理举报并记录理由
-         * @description 仅 OPEN 可首次处理。公开举报允许 HIDE_CONTENT、NO_ACTION、DISMISS；私聊仅已分派管理员可 RESTRICT_ACCOUNT、NO_ACTION、DISMISS。RESTRICT_ACCOUNT 的目标由举报证据确定，不接受客户端 userId。重复相同处置返回原结果，不同处置 REPORT_ALREADY_RESOLVED。处置+状态+审计同事务。
+         * @description US-17 规划接口：仅获分派管理员读取或处理指定私信举报。公开举报使用按对象聚合的接口。
          */
         post: operations["resolveReport"];
         delete?: never;
@@ -1176,10 +1176,190 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/moderation/reports/{targetType}/{targetId}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取同一公开对象的有效举报原因与各自证据
+         * @description 只含未撤回举报；每条保留各自提交时的内容快照和处理结果，不返回举报人身份。所有举报均撤回时返回 404。读取记录脱敏访问审计。
+         */
+        get: operations["getReportedTarget"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/moderation/reports/{targetType}/{targetId}/resolution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 统一处理一个公开对象的全部待处理举报
+         * @description reportIds 必须是已核查的全部待处理举报集合；新增、撤回或其他处置导致集合变化返回 409 REPORT_SET_CHANGED。HIDE_CONTENT 为举报成立，隐藏内容并给内容作者发送一条系统消息；DISMISS 驳回，不发成立通知。同一批次完全相同的 action+reason+reportIds 重试幂等。内容、批量状态、审计、系统消息同事务，任何一步失败全部回滚。
+         */
+        post: operations["resolveReportedTarget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 分页读取本人的系统消息
+         * @description 按 createdAt DESC,id DESC；只返回本人消息，通知不包含举报人身份或举报原因。
+         */
+        get: operations["listSystemNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取本人未读系统消息数 */
+        get: operations["getSystemNotificationUnreadCount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 将本人系统消息标记已读
+         * @description 本人已读消息重复操作返回原 readAt；其他人的消息和不存在的消息均返回 404。
+         */
+        post: operations["readSystemNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ReportedTarget: {
+            /** @enum {string} */
+            targetType: "POST" | "COMMENT";
+            /** Format: int64 */
+            targetId: number;
+            /** Format: int64 */
+            boardId: number;
+            targetAuthorName: string;
+            /** @enum {string} */
+            status: "OPEN" | "RESOLVED" | "REJECTED";
+            /** Format: int64 */
+            reportCount: number;
+            /** Format: int64 */
+            pendingCount: number;
+            /** Format: date-time */
+            firstReportedAt: string;
+            /** Format: date-time */
+            lastReportedAt: string;
+        };
+        ReportTargetQueue: {
+            items: components["schemas"]["ReportedTarget"][];
+            /** Format: int64 */
+            page: number;
+            /** Format: int64 */
+            size: number;
+            /** Format: int64 */
+            total: number;
+        };
+        ReportTargetReason: {
+            /** Format: int64 */
+            id: number;
+            reason: string;
+            /** @enum {string} */
+            status: "OPEN" | "RESOLVED" | "REJECTED";
+            /** Format: date-time */
+            createdAt: string;
+            contentSnapshot: string;
+            /** @enum {string|null} */
+            outcome: "HIDE_CONTENT" | "DISMISS" | null;
+            resolutionReason: string | null;
+            /** Format: date-time */
+            resolvedAt: string | null;
+        };
+        ReportTargetEvidence: {
+            target: components["schemas"]["ReportedTarget"];
+            targetLabel: string;
+            targetUrl: string | null;
+            reports: components["schemas"]["ReportTargetReason"][];
+        };
+        ReportTargetResolution: {
+            /** @enum {string} */
+            action: "HIDE_CONTENT" | "DISMISS";
+            reason: string;
+            reportIds: number[];
+        };
+        SystemNotification: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            targetType: "POST" | "COMMENT";
+            /** Format: int64 */
+            targetId: number;
+            targetLabel: string;
+            title: string;
+            content: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            readAt: string | null;
+        };
+        SystemNotificationPage: {
+            items: components["schemas"]["SystemNotification"][];
+            /** Format: int64 */
+            page: number;
+            /** Format: int64 */
+            size: number;
+            /** Format: int64 */
+            total: number;
+        };
+        SystemNotificationUnread: {
+            /** Format: int64 */
+            unreadCount: number;
+        };
         LoginOptions: {
             devLoginEnabled: boolean;
         };
@@ -1659,7 +1839,7 @@ export interface components {
         };
         ReportResolution: {
             /** @enum {string} */
-            action: "HIDE_CONTENT" | "RESTRICT_ACCOUNT" | "NO_ACTION" | "DISMISS";
+            action: "HIDE_CONTENT" | "RESTRICT_ACCOUNT" | "DISMISS";
             reason: string;
         };
         ContentAction: {
@@ -3466,7 +3646,7 @@ export interface operations {
             query?: {
                 page?: number;
                 size?: number;
-                status?: "OPEN" | "RESOLVED" | "REJECTED" | "WITHDRAWN";
+                status?: "OPEN" | "RESOLVED" | "REJECTED";
             };
             header?: never;
             path?: never;
@@ -3480,7 +3660,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReportQueue"];
+                    "application/json": components["schemas"]["ReportTargetQueue"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -4029,6 +4209,151 @@ export interface operations {
                     "application/json": components["schemas"]["WechatNotificationFailure"];
                 };
             };
+        };
+    };
+    getReportedTarget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                targetType: "POST" | "COMMENT";
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportTargetEvidence"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    resolveReportedTarget: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 由 /auth/csrf 返回的 token；登录或注销后重新获取。 */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                targetType: "POST" | "COMMENT";
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportTargetResolution"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportTargetEvidence"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listSystemNotifications: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemNotificationPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getSystemNotificationUnreadCount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemNotificationUnread"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    readSystemNotification: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 由 /auth/csrf 返回的 token；登录或注销后重新获取。 */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemNotification"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
         };
     };
 }

@@ -11,12 +11,17 @@ export const router = createRouter({
       meta: { requiresAuth: true },
       children: [
         {
+          path: 'notifications',
+          name: 'notifications',
+          component: () => import('../modules/notifications/SystemMessagesPage.vue'),
+        },
+        {
           path: 'moderation',
           name: 'moderation',
           component: () => import('../modules/moderation/ModerationPage.vue'),
         },
         {
-          path: 'moderation/reports/:reportId',
+          path: 'moderation/reports/:targetType/:targetId',
           name: 'moderation-report',
           component: () => import('../modules/moderation/ModerationPage.vue'),
         },

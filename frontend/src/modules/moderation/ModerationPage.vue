@@ -8,7 +8,6 @@ import {
   type ReportQueue,
   type ReportEvidence,
   type ReportResolution,
-  type Report,
 } from '../../api/client'
 import { useSessionStore } from '../auth/session'
 
@@ -22,27 +21,30 @@ const saving = ref(false)
 const error = ref('')
 const retry = ref(0)
 const reason = ref('')
-const action = ref<Exclude<ReportResolution['action'], 'RESTRICT_ACCOUNT'> | ''>('')
-const detail = computed(() => route.params.reportId !== undefined)
-const report = computed(() => evidence.value?.report)
+const action = ref<ReportResolution['action'] | ''>('')
+const detail = computed(() => route.params.targetId !== undefined)
+const target = computed(() => evidence.value?.target)
 const page = computed(() => Number(route.query.page ?? 1))
 const filter = computed(() => String(route.query.status ?? 'OPEN'))
-const statuses = { OPEN: '待处理', RESOLVED: '已处理', REJECTED: '已驳回', WITHDRAWN: '已撤回' }
-const outcomes = {
-  HIDE_CONTENT: '隐藏内容',
-  NO_ACTION: '无需处置',
-  DISMISS: '驳回举报',
-  RESTRICT_ACCOUNT: '限制账号',
-}
-const kinds = { POST: '帖子', COMMENT: '评论', MESSAGE: '私信' }
+const statuses = { OPEN: '待处理', RESOLVED: '举报成立', REJECTED: '已驳回' }
+const outcomes = { HIDE_CONTENT: '举报成立，隐藏内容', DISMISS: '驳回举报' }
+const kinds = { POST: '帖子', COMMENT: '评论' }
 const title = (item: { targetAuthorName: string; targetType: keyof typeof kinds }) =>
   '对' + item.targetAuthorName + '的' + kinds[item.targetType] + '的举报'
 const pages = computed(() =>
   Math.max(1, Math.ceil((queue.value?.total ?? 0) / (queue.value?.size ?? 20))),
 )
+const pendingIds = computed(
+  () =>
+    evidence.value?.reports.filter((item) => item.status === 'OPEN').map((item) => item.id) ?? [],
+)
 const canSubmit = computed(
   () =>
-    !!action.value && !!reason.value.trim() && [...reason.value].length <= 1000 && !saving.value,
+    !!action.value &&
+    !!reason.value.trim() &&
+    [...reason.value].length <= 1000 &&
+    !!pendingIds.value.length &&
+    !saving.value,
 )
 const time = (value: string) => new Date(value).toLocaleString('zh-CN')
 
@@ -71,9 +73,11 @@ watch(
     loading.value = true
     try {
       if (detail.value) {
-        const id = Number(route.params.reportId)
-        if (!Number.isSafeInteger(id) || id < 1) throw new Error('举报地址无效。')
-        const result = await api.reportEvidence(id)
+        const id = Number(route.params.targetId)
+        const type = route.params.targetType
+        if (!Number.isSafeInteger(id) || id < 1 || (type !== 'POST' && type !== 'COMMENT'))
+          throw new Error('举报对象地址无效。')
+        const result = await api.reportEvidence(type, id)
         if (!stale) evidence.value = result
       } else {
         if (
@@ -86,7 +90,7 @@ watch(
           throw new Error('筛选条件或页码无效。')
         const result = await api.moderationReports(
           page.value,
-          filter.value === 'ALL' ? undefined : (filter.value as Report['status']),
+          filter.value === 'ALL' ? undefined : (filter.value as keyof typeof statuses),
         )
         if (!stale) queue.value = result
       }
@@ -103,23 +107,27 @@ watch(
 )
 
 async function resolve() {
-  if (!report.value || !canSubmit.value || !action.value) return
-  const id = report.value.id
+  if (!target.value || !canSubmit.value || !action.value) return
+  const { targetType, targetId } = target.value
   const path = route.fullPath
   saving.value = true
   error.value = ''
   try {
-    const result = await api.resolveReport(id, { action: action.value, reason: reason.value })
-    if (route.fullPath !== path || evidence.value?.report.id !== id) return
-    Object.assign(evidence.value.report, result)
+    const result = await api.resolveReport(targetType, targetId, {
+      action: action.value,
+      reason: reason.value,
+      reportIds: [...pendingIds.value],
+    })
+    if (route.fullPath !== path) return
+    evidence.value = result
     action.value = ''
     reason.value = ''
     ElMessage.success({ message: '处理结果已保存。', duration: 3000 })
   } catch (cause) {
     if (route.fullPath !== path) return
     denied(cause)
-    if (cause instanceof ApiError && cause.code === 'REPORT_ALREADY_RESOLVED') {
-      ElMessage.warning({ message: '举报状态已变化，已为你重新加载。', duration: 3000 })
+    if (cause instanceof ApiError && cause.code === 'REPORT_SET_CHANGED') {
+      ElMessage.warning({ message: '举报已新增、撤回或处理，请重新核查。', duration: 3000 })
       retry.value++
     } else {
       if (cause instanceof ApiError && [401, 403, 404].includes(cause.status))
@@ -143,73 +151,71 @@ function changeStatus(event: Event) {
     <header>
       <div>
         <h1>{{ detail ? '核查举报' : '举报管理' }}</h1>
-        <p>核查授权板块的公开内容，记录每一次处理的依据。</p>
+        <p>按被举报内容统一核查，同一内容的举报合并处理。</p>
       </div>
       <RouterLink v-if="detail" to="/moderation">返回举报队列</RouterLink>
       <button type="button" :disabled="loading || saving" @click="retry++">刷新</button>
     </header>
     <label v-if="!detail" class="filter"
-      >处理状态
-      <select :value="filter" :disabled="loading" @change="changeStatus">
+      >处理状态<select :value="filter" :disabled="loading" @change="changeStatus">
         <option v-for="(label, value) in statuses" :key="value" :value="value">{{ label }}</option>
         <option value="ALL">全部状态</option>
-      </select>
-    </label>
+      </select></label
+    >
     <p v-if="loading" role="status">正在加载…</p>
     <p v-if="error" role="alert">
       {{ error }} <button type="button" :disabled="saving" @click="retry++">重试</button>
     </p>
-    <article v-if="!loading && report && evidence" class="detail">
+    <article v-if="!loading && target && evidence" class="detail">
       <div class="heading">
-        <h2>{{ title(report) }}</h2>
-        <span class="badge">{{ statuses[report.status] }}</span>
+        <h2>{{ title(target) }}</h2>
+        <span class="badge">{{ statuses[target.status] }}</span>
       </div>
       <dl>
-        <dt>提交时间</dt>
-        <dd>{{ time(report.createdAt) }}</dd>
-        <dt>举报原因</dt>
-        <dd class="text">{{ report.reason }}</dd>
         <dt>举报对象</dt>
         <dd>
-          <RouterLink v-if="report.targetUrl" :to="report.targetUrl">{{
-            report.targetLabel
-          }}</RouterLink><span v-else>{{ report.targetLabel }}</span>
+          <RouterLink v-if="evidence.targetUrl" :to="evidence.targetUrl">{{
+            evidence.targetLabel
+          }}</RouterLink><span v-else>{{ evidence.targetLabel }}</span>
         </dd>
+        <dt>举报数量</dt>
+        <dd>{{ target.reportCount }} 条有效举报，其中 {{ target.pendingCount }} 条待处理</dd>
       </dl>
-      <section class="snapshot" aria-label="举报时的内容快照">
-        <h3>举报时的内容</h3>
-        <p class="text">{{ evidence.contentSnapshot }}</p>
-      </section>
-      <p class="hint">以上为提交举报时保存的内容，原内容后续编辑或删除不影响本次核查。</p>
-      <dl v-if="report.status !== 'OPEN'">
-        <template v-if="report.withdrawnAt"
-          ><dt>撤回时间</dt>
-          <dd>{{ time(report.withdrawnAt) }}</dd></template
-        >
-        <template v-if="report.outcome"
-          ><dt>处理结果</dt>
-          <dd>{{ outcomes[report.outcome] }}</dd></template
-        >
-        <template v-if="report.resolutionReason"
-          ><dt>处理说明</dt>
-          <dd class="text">{{ report.resolutionReason }}</dd></template
-        >
-        <template v-if="report.resolvedAt"
-          ><dt>处理时间</dt>
-          <dd>{{ time(report.resolvedAt) }}</dd></template
-        >
-      </dl>
-      <form v-else @submit.prevent="resolve">
-        <h3>处理决定</h3>
+      <details class="reasons">
+        <summary>举报原因（{{ evidence.reports.length }} 条）</summary>
+        <article v-for="item in evidence.reports" :key="item.id" class="reason">
+          <div class="heading">
+            <time :datetime="item.createdAt">{{ time(item.createdAt) }}</time><span class="badge">{{
+              statuses[item.status]
+            }}</span>
+          </div>
+          <p class="text">{{ item.reason }}</p>
+          <details class="snapshot">
+            <summary>举报时的内容</summary>
+            <p class="text">{{ item.contentSnapshot }}</p>
+          </details>
+          <dl v-if="item.outcome">
+            <dt>处理结果</dt>
+            <dd>{{ outcomes[item.outcome] }}</dd>
+            <dt>处理说明</dt>
+            <dd class="text">{{ item.resolutionReason }}</dd>
+            <template v-if="item.resolvedAt"
+              ><dt>处理时间</dt>
+              <dd>{{ time(item.resolvedAt) }}</dd></template
+            >
+          </dl>
+        </article>
+      </details>
+      <form v-if="pendingIds.length" @submit.prevent="resolve">
+        <h3>统一处理 {{ pendingIds.length }} 条待处理举报</h3>
         <label for="resolution-action">处理方式</label>
         <select id="resolution-action" v-model="action" :disabled="saving" required>
           <option value="" disabled>请选择处理方式</option>
-          <option value="HIDE_CONTENT">隐藏违规内容</option>
-          <option value="NO_ACTION">核查完成，无需处置</option>
+          <option value="HIDE_CONTENT">举报成立，隐藏内容</option>
           <option value="DISMISS">驳回举报</option>
         </select>
         <p v-if="action === 'HIDE_CONTENT'" class="hint">
-          隐藏后，普通用户将无法查看此内容；隐藏帖子也会阻止查看其评论。
+          隐藏此内容，并向内容作者发送一条系统消息说明处理原因。
         </p>
         <label for="resolution-reason">处理理由</label>
         <textarea
@@ -218,7 +224,7 @@ function changeStatus(event: Event) {
           :disabled="saving"
           rows="4"
           required
-          placeholder="说明核查依据与处理原因，举报人可查看此说明。"
+          placeholder="说明核查依据与处理原因。举报成立时，内容作者也会收到此说明。"
         />
         <span class="hint">{{ [...reason].length }} / 1000 字</span>
         <button class="primary" type="submit" :disabled="!canSubmit">
@@ -227,12 +233,11 @@ function changeStatus(event: Event) {
       </form>
     </article>
     <template v-else-if="!loading && queue">
-      <p v-if="!queue.items.length" role="status">当前筛选下没有举报。</p>
+      <p v-if="!queue.items.length" role="status">当前筛选下没有被举报内容。</p>
       <ol>
-        <li v-for="item in queue.items" :key="item.id">
+        <li v-for="item in queue.items" :key="item.targetType + ':' + item.targetId">
           <RouterLink
-            v-if="item.targetType !== 'MESSAGE'"
-            :to="'/moderation/reports/' + item.id"
+            :to="'/moderation/reports/' + item.targetType + '/' + item.targetId"
             class="queue-card"
           >
             <div class="heading">
@@ -240,12 +245,9 @@ function changeStatus(event: Event) {
                 statuses[item.status]
               }}</span>
             </div>
-            <time :datetime="item.createdAt">{{ time(item.createdAt) }}</time>
+            <p class="hint">{{ item.reportCount }} 条有效举报 · {{ item.pendingCount }} 条待处理</p>
+            <time :datetime="item.lastReportedAt">最近举报 {{ time(item.lastReportedAt) }}</time>
           </RouterLink>
-          <div v-else class="queue-card">
-            <strong>{{ title(item) }}</strong>
-            <p>私信举报由管理员专门处理。</p>
-          </div>
         </li>
       </ol>
       <nav v-if="queue.total || page > 1" aria-label="举报队列分页">
@@ -402,5 +404,23 @@ textarea {
 nav {
   justify-content: center;
   padding: 1rem;
+}
+.reasons {
+  margin-top: 1.5rem;
+}
+summary {
+  cursor: pointer;
+  padding: 0.75rem 0;
+  font-weight: 600;
+}
+.reason {
+  border-top: 1px solid #e1e9ee;
+  padding: 1rem 0;
+}
+.reason time {
+  margin: 0;
+}
+.reason > p {
+  margin: 1rem 0;
 }
 </style>

@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import cn.edu.tongji.campusforum.chat.ChatService;
+import cn.edu.tongji.campusforum.notifications.NotificationService;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -38,6 +39,7 @@ class ModerationIT {
     @Autowired ChatService chat;
     @Autowired org.mybatis.spring.SqlSessionTemplate sql;
     @MockitoSpyBean AuditMapper audits;
+    @MockitoSpyBean NotificationService notifications;
 
     MockHttpServletRequestBuilder write(String path, String actor, Object input) throws Exception {
         return post("/api/v1"+path).with(user(actor)).with(csrf()).contentType("application/json")
@@ -48,16 +50,19 @@ class ModerationIT {
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
     }
     MockHttpServletRequestBuilder resolve(long id, String actor, String action, String reason) throws Exception {
-        return write("/moderation/reports/"+id+"/resolution",actor,Map.of("action",action,"reason",reason));
+        return write(targetPath(id)+"/resolution",actor,Map.of("action",action,"reason",reason,"reportIds",List.of(id)));
     }
     MockHttpServletRequestBuilder evidence(long id, String actor) {
-        return get("/api/v1/moderation/reports/"+id+"/evidence").with(user(actor));
+        return get("/api/v1"+targetPath(id)+"/evidence").with(user(actor));
     }
     MockHttpServletRequestBuilder action(String type, long id, String action, String actor) throws Exception {
         return write("/moderation/content-actions",actor,Map.of("targetType",type,"targetId",id,"action",action,"reason","核实违反规范"));
     }
+    String targetPath(long id) {
+        return jdbc.queryForObject("SELECT CONCAT('/moderation/reports/',target_type,'/',target_id) FROM moderation_report WHERE id=?",String.class,id);
+    }
     String state(long id) { return jdbc.queryForObject("SELECT status FROM moderation_report WHERE id=?",String.class,id); }
-    int auditCount(long id) { return jdbc.queryForObject("SELECT COUNT(*) FROM audit_event WHERE target_type='REPORT' AND target_id=? AND action LIKE 'RESOLVE_REPORT_%'",Integer.class,Long.toString(id)); }
+    int auditCount(long id) { return jdbc.queryForObject("SELECT COUNT(*) FROM audit_event a JOIN moderation_report r ON r.resolution_audit_id=a.id WHERE r.id=?",Integer.class,id); }
 
     @Test
     void permissionsAreReadFromDatabaseAndVipDoesNotGrantThem() throws Exception {
@@ -77,14 +82,14 @@ class ModerationIT {
         long first=report("POST",1), second=report("COMMENT",1), outside=report("POST",4);
         mvc.perform(get("/api/v1/moderation/reports?size=1").with(user("1003")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2))
-                .andExpect(jsonPath("$.items[0].id").value(first))
+                .andExpect(jsonPath("$.items[0].targetType").value("POST"))
                 .andExpect(jsonPath("$.items[0].targetAuthorName").isString())
                 .andExpect(jsonPath("$.items[0].reason").doesNotExist())
                 .andExpect(jsonPath("$.items[0].resolutionReason").doesNotExist())
                 .andExpect(jsonPath("$.items[0].contentSnapshot").doesNotExist());
-        mvc.perform(get("/api/v1/moderation/reports?size=1&page=2").with(user("1003"))).andExpect(jsonPath("$.items[0].id").value(second));
+        mvc.perform(get("/api/v1/moderation/reports?size=1&page=2").with(user("1003"))).andExpect(jsonPath("$.items[0].targetType").value("COMMENT"));
         mvc.perform(get("/api/v1/moderation/reports?status=RESOLVED").with(user("1003"))).andExpect(jsonPath("$.total").value(0));
-        mvc.perform(get("/api/v1/moderation/reports").with(user("1002"))).andExpect(jsonPath("$.items[0].id").value(outside)).andExpect(jsonPath("$.total").value(1));
+        mvc.perform(get("/api/v1/moderation/reports").with(user("1002"))).andExpect(jsonPath("$.items[0].targetId").value(4)).andExpect(jsonPath("$.total").value(1));
         mvc.perform(get("/api/v1/moderation/reports?page=9007199254740991").with(user("1003"))).andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
         for (String query : List.of("status=BAD","status=OPEN&status=RESOLVED","page=0","size=101","page=1&page=2"))
             mvc.perform(get("/api/v1/moderation/reports?"+query).with(user("1003"))).andExpect(status().isBadRequest());
@@ -94,11 +99,11 @@ class ModerationIT {
     @ValueSource(strings={"POST","COMMENT"})
     void hideCommitsContentResolutionAndAuditAndIsIdempotent(String type) throws Exception {
         long id=report(type,1);
-        mvc.perform(evidence(id,"1003")).andExpect(status().isOk()).andExpect(jsonPath("$.messages").isEmpty())
-                .andExpect(jsonPath("$.contentSnapshot").isString()).andExpect(jsonPath("$.report.reason").value("请核查 <img src=x>"));
+        mvc.perform(evidence(id,"1003")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.reports[0].contentSnapshot").isString()).andExpect(jsonPath("$.reports[0].reason").value("请核查 <img src=x>"));
         String result=mvc.perform(resolve(id,"1003","HIDE_CONTENT","违反社区规范"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("RESOLVED"))
-                .andExpect(jsonPath("$.outcome").value("HIDE_CONTENT")).andExpect(jsonPath("$.targetUrl").isEmpty())
+                .andExpect(status().isOk()).andExpect(jsonPath("$.target.status").value("RESOLVED"))
+                .andExpect(jsonPath("$.reports[0].outcome").value("HIDE_CONTENT")).andExpect(jsonPath("$.targetUrl").isEmpty())
                 .andReturn().getResponse().getContentAsString();
         String table=type.equals("POST")?"forum_post":"forum_comment";
         assertThat(jdbc.queryForObject("SELECT visibility FROM "+table+" WHERE id=1",String.class)).isEqualTo("HIDDEN");
@@ -113,15 +118,15 @@ class ModerationIT {
             mvc.perform(get("/api/v1/posts/1").with(user("1004"))).andExpect(status().isNotFound());
             mvc.perform(get("/api/v1/posts/1/comments").with(user("1004"))).andExpect(status().isNotFound());
         } else mvc.perform(get("/api/v1/posts/1/comments").with(user("1004"))).andExpect(jsonPath("$.total").value(1));
-        mvc.perform(evidence(id,"1003")).andExpect(status().isOk()).andExpect(jsonPath("$.contentSnapshot").isString());
+        mvc.perform(evidence(id,"1003")).andExpect(status().isOk()).andExpect(jsonPath("$.reports[0].contentSnapshot").isString());
     }
 
     @ParameterizedTest
-    @ValueSource(strings={"NO_ACTION","DISMISS"})
+    @ValueSource(strings={"DISMISS"})
     void nonHideDecisionsPreserveContentAndCanBeDeletedOnlyFromReporterHistory(String outcome) throws Exception {
         long id=report("POST",1);
         mvc.perform(resolve(id,"1003",outcome,"核查说明")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value(outcome.equals("DISMISS")?"REJECTED":"RESOLVED"));
+                .andExpect(jsonPath("$.target.status").value("REJECTED"));
         assertThat(jdbc.queryForObject("SELECT visibility FROM forum_post WHERE id=1",String.class)).isEqualTo("VISIBLE");
         mvc.perform(delete("/api/v1/reports/"+id).with(user("1004")).with(csrf())).andExpect(status().isNoContent());
         mvc.perform(evidence(id,"1003")).andExpect(status().isOk());
@@ -152,21 +157,20 @@ class ModerationIT {
                         "messageIds",List.of(message),"reason","含私密正文的原因")))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
         mvc.perform(get("/api/v1/moderation/reports").with(user("1003"))).andExpect(jsonPath("$.total").value(0));
-        mvc.perform(evidence(id,"1003")).andExpect(status().isForbidden());
-        mvc.perform(resolve(id,"1003","NO_ACTION","私信越权")).andExpect(status().isForbidden());
+        mvc.perform(evidence(id,"1003")).andExpect(status().isBadRequest());
+        mvc.perform(resolve(id,"1003","DISMISS","私信越权")).andExpect(status().isBadRequest());
         jdbc.update("UPDATE app_user SET administrator=TRUE WHERE id=1001"); sql.clearCache();
-        mvc.perform(get("/api/v1/moderation/reports").with(user("1001")))
-                .andExpect(jsonPath("$.items[0].id").value(id)).andExpect(jsonPath("$.items[0].reason").doesNotExist());
-        mvc.perform(evidence(id,"1001")).andExpect(status().isForbidden());
-        mvc.perform(resolve(id,"1001","NO_ACTION","尚未分派")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/moderation/reports").with(user("1001"))).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(evidence(id,"1001")).andExpect(status().isBadRequest());
+        mvc.perform(resolve(id,"1001","DISMISS","尚未分派")).andExpect(status().isBadRequest());
     }
 
     @Test
     void evidenceIsImmutableAndDeletedContentIsNotResurrected() throws Exception {
         long id=report("POST",1);
-        String original=json.readTree(mvc.perform(evidence(id,"1003")).andReturn().getResponse().getContentAsString()).get("contentSnapshot").asString();
+        String original=json.readTree(mvc.perform(evidence(id,"1003")).andReturn().getResponse().getContentAsString()).get("reports").get(0).get("contentSnapshot").asString();
         jdbc.update("UPDATE forum_post SET body='编辑后的正文',visibility='DELETED' WHERE id=1"); sql.clearCache();
-        mvc.perform(evidence(id,"1003")).andExpect(jsonPath("$.contentSnapshot").value(original)).andExpect(jsonPath("$.report.targetUrl").isEmpty());
+        mvc.perform(evidence(id,"1003")).andExpect(jsonPath("$.reports[0].contentSnapshot").value(original)).andExpect(jsonPath("$.targetUrl").isEmpty());
         mvc.perform(resolve(id,"1003","HIDE_CONTENT","记录违规，原文已删")).andExpect(status().isOk());
         assertThat(jdbc.queryForObject("SELECT visibility FROM forum_post WHERE id=1",String.class)).isEqualTo("DELETED");
     }
@@ -179,25 +183,26 @@ class ModerationIT {
                 .andExpect(status().isOk());
         for(long report:List.of(id,comment)) {
             mvc.perform(evidence(report,"1003")).andExpect(status().isForbidden());
-            mvc.perform(evidence(report,"1002")).andExpect(status().isOk()).andExpect(jsonPath("$.report.boardId").value(2));
+            mvc.perform(evidence(report,"1002")).andExpect(status().isOk()).andExpect(jsonPath("$.target.boardId").value(2));
         }
         jdbc.update("UPDATE app_user SET administrator=TRUE WHERE id=1001"); sql.clearCache();
-        mvc.perform(resolve(id,"1001","NO_ACTION","管理员核查")).andExpect(status().isOk());
+        mvc.perform(resolve(id,"1001","DISMISS","管理员核查")).andExpect(status().isOk());
     }
 
     @Test
     void csrfAuthenticationAndStrictInputValidation() throws Exception {
         long id=report("POST",1);
         mvc.perform(get("/api/v1/moderation/reports")).andExpect(status().isUnauthorized());
-        mvc.perform(post("/api/v1/moderation/reports/"+id+"/resolution").with(user("1003"))
+        mvc.perform(post("/api/v1"+targetPath(id)+"/resolution").with(user("1003"))
                 .contentType("application/json").content("{\"action\":\"DISMISS\",\"reason\":\"ok\"}")).andExpect(status().isForbidden());
         for(String reason:List.of(""," \t\n","　","a".repeat(1001)))
             mvc.perform(resolve(id,"1003","DISMISS",reason)).andExpect(status().isBadRequest());
+        mvc.perform(resolve(id,"1003","NO_ACTION","已移除操作")).andExpect(status().isBadRequest());
         mvc.perform(resolve(id,"1003","RESTRICT_ACCOUNT","不支持公开限制账号")).andExpect(status().isBadRequest());
         mvc.perform(action("COMMENT",1,"CLOSE_COMMENTS","1003")).andExpect(status().isBadRequest());
-        mvc.perform(evidence(0,"1003")).andExpect(status().isBadRequest());
-        mvc.perform(evidence(9007199254740991L,"1003")).andExpect(status().isNotFound());
-        mvc.perform(resolve(id,"1003","NO_ACTION","😀".repeat(1000))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/moderation/reports/POST/0/evidence").with(user("1003"))).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/moderation/reports/POST/9007199254740991/evidence").with(user("1003"))).andExpect(status().isNotFound());
+        mvc.perform(resolve(id,"1003","DISMISS","😀".repeat(1000))).andExpect(status().isOk());
     }
 
     @Test
@@ -254,9 +259,106 @@ class ModerationIT {
             jdbc.update("UPDATE forum_post SET visibility='VISIBLE' WHERE id=1"); cleanup(id);
         }
     }
+    long reportAs(String actor,String type,long target,String reason) throws Exception {
+        return json.readTree(mvc.perform(write("/reports",actor,Map.of("targetType",type,"targetId",target,"reason",reason)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
+    }
+    @ParameterizedTest
+    @ValueSource(strings={"POST","COMMENT"})
+    void groupsDifferentReportersAndNotifiesTheAuthorExactlyOnce(String type) throws Exception {
+        long first=report(type,1), second=reportAs("1001",type,1,"第二个举报人的理由");
+        mvc.perform(get("/api/v1/moderation/reports").with(user("1003")))
+                .andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].reportCount").value(2));
+        mvc.perform(evidence(first,"1003")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.reports.length()").value(2)).andExpect(jsonPath("$.reports[1].reason").value("第二个举报人的理由"))
+                .andExpect(jsonPath("$.reports[0].reporterId").doesNotExist());
+        var input=Map.of("action","HIDE_CONTENT","reason","违规处理说明","reportIds",List.of(first,second));
+        for(int repeat=0;repeat<2;repeat++)
+            mvc.perform(write(targetPath(first)+"/resolution","1003",input)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.target.pendingCount").value(0)).andExpect(jsonPath("$.target.status").value("RESOLVED"));
+        assertThat(state(first)).isEqualTo("RESOLVED"); assertThat(state(second)).isEqualTo("RESOLVED");
+        assertThat(jdbc.queryForObject("SELECT COUNT(DISTINCT resolution_audit_id) FROM moderation_report WHERE id IN (?,?)",Integer.class,first,second)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM system_notification",Integer.class)).isEqualTo(1);
+        long owner=type.equals("POST")?1002:1001;
+        mvc.perform(get("/api/v1/notifications").with(user(Long.toString(owner))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].content").value("你的"+(type.equals("POST")?"帖子":"评论")+"经核查违反社区规范，已作隐藏处理。处理理由：违规处理说明"))
+                .andExpect(jsonPath("$.items[0].reporterId").doesNotExist());
+        mvc.perform(get("/api/v1/notifications").with(user("1004"))).andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    void withdrawnReasonsAreInvisibleAndAllWithdrawnTargetsDisappear() throws Exception {
+        long first=report("POST",1), second=reportAs("1001","POST",1,"撤回后绝不返回的理由");
+        mvc.perform(post("/api/v1/reports/"+second+"/withdrawal").with(user("1001")).with(csrf())).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/moderation/reports").with(user("1003")))
+                .andExpect(jsonPath("$.items[0].reportCount").value(1));
+        mvc.perform(evidence(first,"1003")).andExpect(jsonPath("$.reports.length()").value(1))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("撤回后绝不返回的理由"))));
+        mvc.perform(write(targetPath(first)+"/resolution","1003",Map.of("action","DISMISS","reason","旧选择集","reportIds",List.of(first,second))))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REPORT_SET_CHANGED"));
+        mvc.perform(post("/api/v1/reports/"+first+"/withdrawal").with(user("1004")).with(csrf())).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/moderation/reports").with(user("1003"))).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(evidence(first,"1003")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/moderation/reports?status=WITHDRAWN").with(user("1003"))).andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM moderation_evidence WHERE report_id IN (?,?)",Integer.class,first,second)).isEqualTo(2);
+    }
+
+    @Test
+    void additionsAndPartialBatchesRequireRefreshAndDismissalDoesNotNotify() throws Exception {
+        long first=report("POST",1), second=reportAs("1001","POST",1,"新增原因");
+        mvc.perform(resolve(first,"1003","HIDE_CONTENT","过期选择集")).andExpect(status().isConflict());
+        mvc.perform(write(targetPath(first)+"/resolution","1003",Map.of("action","DISMISS","reason","无违规","reportIds",List.of(first,second))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.target.status").value("REJECTED"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM system_notification",Integer.class)).isZero();
+        long next=report("POST",1);
+        mvc.perform(get("/api/v1/moderation/reports").with(user("1003")))
+                .andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].pendingCount").value(1));
+        // A partial replay of the previous two-report batch must not masquerade as success.
+        mvc.perform(resolve(first,"1003","DISMISS","无违规")).andExpect(status().isConflict());
+        assertThat(state(next)).isEqualTo("OPEN");
+    }
+
+    @Test
+    void notificationsArePrivateAndReadAcknowledgementsAreIdempotent() throws Exception {
+        long report=report("POST",1);
+        mvc.perform(resolve(report,"1003","HIDE_CONTENT","核查依据")).andExpect(status().isOk());
+        long id=jdbc.queryForObject("SELECT id FROM system_notification WHERE recipient_id=1002",Long.class);
+        mvc.perform(get("/api/v1/notifications/unread-count").with(user("1002"))).andExpect(jsonPath("$.unreadCount").value(1));
+        mvc.perform(post("/api/v1/notifications/"+id+"/read").with(user("1004")).with(csrf())).andExpect(status().isNotFound());
+        mvc.perform(post("/api/v1/notifications/"+id+"/read").with(user("1002"))).andExpect(status().isForbidden());
+        String initial=mvc.perform(post("/api/v1/notifications/"+id+"/read").with(user("1002")).with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.readAt").isString()).andReturn().getResponse().getContentAsString();
+        String again=mvc.perform(post("/api/v1/notifications/"+id+"/read").with(user("1002")).with(csrf()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(initial)).isEqualTo(json.readTree(again));
+        mvc.perform(get("/api/v1/notifications/unread-count").with(user("1002"))).andExpect(jsonPath("$.unreadCount").value(0));
+        mvc.perform(get("/api/v1/notifications")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/notifications?page=1&page=2").with(user("1002"))).andExpect(status().isBadRequest());
+        jdbc.update("UPDATE app_user SET status='RESTRICTED' WHERE id=1002"); sql.clearCache();
+        mvc.perform(get("/api/v1/notifications").with(user("1002"))).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @Transactional(propagation=Propagation.NOT_SUPPORTED)
+    void notificationFailureRollsBackAllReportsContentAndAudit() throws Exception {
+        long first=report("POST",1), second=reportAs("1001","POST",1,"另一个理由");
+        NotificationService notificationSpy=org.springframework.test.util.AopTestUtils.getUltimateTargetObject(notifications);
+        doThrow(new IllegalStateException("notification failure")).when(notificationSpy).reportUpheld(anyLong(),anyLong(),anyString(),anyLong(),anyString(),anyString());
+        try {
+            mvc.perform(write(targetPath(first)+"/resolution","1003",Map.of("action","HIDE_CONTENT","reason","原子性验证","reportIds",List.of(first,second))))
+                    .andExpect(status().isInternalServerError());
+            assertThat(state(first)).isEqualTo("OPEN"); assertThat(state(second)).isEqualTo("OPEN");
+            assertThat(auditCount(first)).isZero();
+            assertThat(jdbc.queryForObject("SELECT visibility FROM forum_post WHERE id=1",String.class)).isEqualTo("VISIBLE");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM system_notification",Integer.class)).isZero();
+        } finally { reset(notificationSpy); cleanup(first); cleanup(second); }
+    }
+
     void cleanup(long id) {
-        jdbc.update("DELETE FROM audit_event WHERE target_type='REPORT' AND target_id=?",Long.toString(id));
+        Long audit=jdbc.queryForObject("SELECT resolution_audit_id FROM moderation_report WHERE id=?",Long.class,id);
+        if (audit!=null) jdbc.update("DELETE FROM system_notification WHERE source_audit_id=?",audit);
         jdbc.update("DELETE FROM moderation_evidence WHERE report_id=?",id);
         jdbc.update("DELETE FROM moderation_report WHERE id=?",id);
+        if (audit!=null) jdbc.update("DELETE FROM audit_event WHERE id=?",audit);
     }
 }

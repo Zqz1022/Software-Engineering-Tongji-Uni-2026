@@ -182,20 +182,30 @@
 
 ### 举报队列、证据与处置
 
-版主只处理获授权板块的公开内容。管理员可查看全站举报队列，只有被分派该私聊举报的管理员能读取选定的私聊证据并处置。
+公开举报按对象合并，版主只处理授权板块，管理员可处理全站公开内容。用户撤回的举报从所有管理响应中排除，不计入数量；本人删除已结案记录仍保留治理历史。
 
-| 接口                                             | 用途（operationId）                             | 请求                                                                | 正常响应              | 其他状态                     |
-| ------------------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------- | --------------------- | ---------------------------- |
-| `GET /moderation/reports`                        | 读取获授权的举报队列（`listModerationReports`） | 查询分页、`status`（`OPEN`、`RESOLVED`、`REJECTED`、`WITHDRAWN`）   | `200 ReportQueue`     | 400、401、403、500           |
-| `GET /moderation/reports/{reportId}/evidence`    | 读取指定举报的获授权证据（`getReportEvidence`） | —                                                                   | `200 ReportEvidence`  | 400、401、403、404、500      |
-| `PUT /moderation/reports/{reportId}/assignment`  | 管理员分派或撤销私聊举报（`assignReport`）      | `adminUserId`（`null` 撤销）、`reason`                              | `200 ReportQueueItem` | 400、401、403、404、409、500 |
-| `POST /moderation/reports/{reportId}/resolution` | 处理举报并保存处置理由（`resolveReport`）       | `action`、`reason`                                                  | `200 Report`          | 400、401、403、404、409、500 |
-| `POST /moderation/content-actions`               | 按板块授权直接处置公开内容（`moderateContent`） | `targetType`（`POST` 或 `COMMENT`）、`targetId`、`action`、`reason` | `201 Audit`           | 400、401、403、404、409、500 |
+| 接口                                                        | 用途（operationId）                           | 请求                                           | 正常响应             |
+| ----------------------------------------------------------- | --------------------------------------------- | ---------------------------------------------- | -------------------- |
+| GET /moderation/reports                                     | 合并对象队列（listModerationReports）         | page、size、status（OPEN／RESOLVED／REJECTED） | ReportTargetQueue    |
+| GET /moderation/reports/{targetType}/{targetId}/evidence    | 展开对象的有效原因与证据（getReportedTarget） | POST／COMMENT、对象 ID                         | ReportTargetEvidence |
+| POST /moderation/reports/{targetType}/{targetId}/resolution | 统一处理待处理举报（resolveReportedTarget）   | action、reason、reportIds                      | ReportTargetEvidence |
+| POST /moderation/content-actions                            | 直接管理公开内容（moderateContent）           | targetType、targetId、action、reason           | 201 Audit            |
 
-- 队列按创建时间及 ID 升序，公开举报按内容当前所属板块确定范围。`ReportQueue.items` 返回 `ReportQueueItem`，含 `id`、`targetType`、`targetId`、`status`、`createdAt`、`resolvedAt`、`outcome`、`reporterId`、`boardId`、`assignedAdminId`。`boardId` 和 `assignedAdminId` 可为空。
-- `ReportEvidence` 含 `report`（`ReportDetail`，比队列项多 `reason`、`resolutionReason`）、`messages` 和 `contentSnapshot`。公开举报返回内容快照及空消息数组。私聊举报返回选定消息的快照，`contentSnapshot` 为 `null`。证据读取记录脱敏审计。
-- 只有 `OPEN` 的私聊举报可分派，目标须为正常管理员。首次处置仅适用于 `OPEN` 举报。公开举报可用 `HIDE_CONTENT`、`NO_ACTION`、`DISMISS`。私聊举报可用 `RESTRICT_ACCOUNT`、`NO_ACTION`、`DISMISS`，限制对象由证据确定。重复相同处置返回原结果，改用其他处置返回 `409 REPORT_ALREADY_RESOLVED`。处置、举报状态和审计在同一事务保存。
-- 直接处置的 `HIDE` 适用于帖子和评论，`CLOSE_COMMENTS`、`OPEN_COMMENTS` 适用于未删除的帖子。`Audit` 含 `id`、`actorId`、`action`、`targetType`、`targetId`（字符串）、`reason`、`createdAt`、`result`（`SUCCEEDED`）。
+队列每个 targetType＋targetId 仅一条，total 为对象数，按 firstReportedAt、targetType、targetId 升序。状态优先 OPEN，否则曾有成立为 RESOLVED，其余为 REJECTED。详情 reports 数组包含各条有效原因、时间、原始快照及处置结果，不包含举报者身份。全部撤回时详情返回 404。
+
+处置只接受 HIDE_CONTENT／DISMISS，reportIds 必须精确等于当前待处理集合，否则 `409 REPORT_SET_CHANGED`。相同批次的 action＋reason＋完整 reportIds 重试幂等。成立时统一隐藏、结案，并给作者发送一条系统消息；驳回不发送成立通知。内容、批量状态、审计、通知同事务回滚。直接 HIDE／CLOSE_COMMENTS／OPEN_COMMENTS 不代替举报结案。
+
+US-17 的按编号接口 `GET /moderation/reports/{reportId}/evidence`、`PUT /moderation/reports/{reportId}/assignment`、`POST /moderation/reports/{reportId}/resolution` 仍为 planned，预留给管理员分派的私信治理；当前无运行实现，不向版主提供私信内容。
+
+### 系统消息
+
+| 接口                            | 用途                    | 响应                     |
+| ------------------------------- | ----------------------- | ------------------------ |
+| GET /notifications              | 本人消息倒序分页        | SystemNotificationPage   |
+| GET /notifications/unread-count | 本人未读数              | SystemNotificationUnread |
+| POST /notifications/{id}/read   | 幂等标记已读，要求 CSRF | SystemNotification       |
+
+消息包含被处理内容标识及处理理由，不含举报者身份或原因；其他人的消息与不存在均返回 404。未登录 401、受限 403；无客户端创建系统消息的接口。数据库提交成立结果时自动持久化通知，页面按 30 秒轮询更新未读数。
 
 ### 管理员后台
 
@@ -231,4 +241,4 @@
 
 ## US-16 实施范围
 
-实时授权、板块举报队列和公开内容操作已实现；证据／处置共用端点当前仅实现公开举报，私信证据和账号限制依 US-17 实施，当前统一拒绝。队列新增 targetAuthorName；管理详情新增同名字段、targetLabel、targetUrl 与 withdrawnAt，原文隐藏／删除后链接为 null，保存的 contentSnapshot 不变。实现、开发版主账号及验收步骤见 [US-16](../docs/development/us16-moderation.md)。
+公开举报按对象合并的队列、证据与处置，以及本人系统消息均已实现。联调账号、事务规则和验收步骤见 [US-16](../docs/development/us16-moderation.md)。需求增量见 [举报合并与作者通知](../docs/requirements/changes/CR-2026-12-21-us16-report-groups.md)。

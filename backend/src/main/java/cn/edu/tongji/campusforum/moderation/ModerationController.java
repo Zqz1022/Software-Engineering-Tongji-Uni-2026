@@ -2,6 +2,7 @@ package cn.edu.tongji.campusforum.moderation;
 
 import cn.edu.tongji.campusforum.moderation.ModerationModels.*;
 import java.security.Principal;
+import cn.edu.tongji.campusforum.forum.api.ForumModeration.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.*;
@@ -15,13 +16,13 @@ public class ModerationController {
     public Queue list(Principal principal, @RequestParam MultiValueMap<String,String> params) {
         return moderation.list(Long.parseLong(principal.getName()), Query.parse(params));
     }
-    @GetMapping("/reports/{reportId}/evidence")
-    public Evidence evidence(Principal principal, @PathVariable long reportId) {
-        return moderation.evidence(Long.parseLong(principal.getName()), reportId);
+    @GetMapping("/reports/{targetType}/{targetId}/evidence")
+    public Evidence evidence(Principal principal, @PathVariable ContentType targetType, @PathVariable long targetId) {
+        return moderation.evidence(Long.parseLong(principal.getName()), new ContentRef(targetType,targetId));
     }
-    @PostMapping("/reports/{reportId}/resolution")
-    public Report resolve(Principal principal, @PathVariable long reportId, @RequestBody Resolution input) {
-        return moderation.resolve(Long.parseLong(principal.getName()), reportId, input);
+    @PostMapping("/reports/{targetType}/{targetId}/resolution")
+    public Evidence resolve(Principal principal, @PathVariable ContentType targetType, @PathVariable long targetId, @RequestBody Resolution input) {
+        return moderation.resolve(Long.parseLong(principal.getName()), new ContentRef(targetType,targetId), input);
     }
     @PostMapping("/content-actions")
     @ResponseStatus(HttpStatus.CREATED)

@@ -15,6 +15,7 @@ tags:
   - name: Chat
   - name: Membership
   - name: Moderation
+  - name: Notifications
   - name: Development
 paths:
   "/auth/options":
@@ -1981,72 +1982,65 @@ paths:
         "500":
           "$ref": "#/components/responses/InternalError"
   "/moderation/reports":
-    get:
-      operationId: listModerationReports
-      tags:
-        - Moderation
-      summary: 读取有权处理的举报队列
-      description: 版主只看授权板块公开举报；管理员可看全站元数据；私聊正文只通过已分派给本人的 evidence 接口提供。队列按 createdAt ASC,id ASC。 队列不返回举报原因/处置理由自由文本，详情经 evidence 权限检查后提供。公开举报依据目标当前所属板块判定范围，板块移动后同步更新队列范围。
-      x-implementation: implemented
-      x-user-stories:
-        - US-16
-        - US-17
-      responses:
+    "get":
+      "operationId": "listModerationReports"
+      "tags":
+        - "Moderation"
+      "summary": "按被举报对象分页读取授权板块公开举报队列"
+      "x-implementation": "implemented"
+      "x-user-stories":
+        - "US-16"
+      "responses":
         "200":
-          description: 成功
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/ReportQueue"
+          "description": "成功"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/ReportTargetQueue"
         "400":
           "$ref": "#/components/responses/BadRequest"
-        "500":
-          "$ref": "#/components/responses/InternalError"
         "401":
           "$ref": "#/components/responses/Unauthenticated"
         "403":
           "$ref": "#/components/responses/Forbidden"
-      parameters:
-        - name: page
-          in: query
-          required: false
-          schema:
-            type: integer
-            format: int64
-            minimum: 1
-            maximum: 9007199254740991
-            default: 1
-        - name: size
-          in: query
-          required: false
-          schema:
-            type: integer
-            format: int64
-            minimum: 1
-            maximum: 100
-            default: 20
-        - name: status
-          in: query
-          required: false
-          schema:
-            type: string
-            enum:
-              - OPEN
-              - RESOLVED
-              - REJECTED
-              - WITHDRAWN
-      x-access: scoped-moderator-or-administrator
+        "500":
+          "$ref": "#/components/responses/InternalError"
+      "description": "按 targetType+targetId 合并，每个对象仅一条。所有统计、排序与原因读取排除 WITHDRAWN，个人删除不影响已结案治理记录。状态优先待处理，否则任一成立为 RESOLVED，其余为 REJECTED。管理员也只读此公开队列，私信治理由 US-17 独立实现。按 firstReportedAt、targetType、targetId 升序。"
+      "parameters":
+        - "name": "page"
+          "in": "query"
+          "schema":
+            "type": "integer"
+            "format": "int64"
+            "minimum": 1
+            "maximum": 9007199254740991
+            "default": 1
+        - "name": "size"
+          "in": "query"
+          "schema":
+            "type": "integer"
+            "format": "int64"
+            "minimum": 1
+            "maximum": 100
+            "default": 20
+        - "name": "status"
+          "in": "query"
+          "schema":
+            "type": "string"
+            "enum":
+              - "OPEN"
+              - "RESOLVED"
+              - "REJECTED"
+      "x-access": "scoped-moderator-or-administrator"
   "/moderation/reports/{reportId}/evidence":
     get:
       operationId: getReportEvidence
       tags:
         - Moderation
       summary: 读取获授权的指定举报证据
-      description: 版主限所属板块公开内容；管理员看公开内容，私聊必须 assignedAdminId=本人。返回保存的所选证据，messages 不得扩展为整段会话；公开举报 messages=[]，私聊 contentSnapshot=null。记录脱敏访问审计。
-      x-implementation-notes: US-16 已实现公开举报；MESSAGE 证据读取与处置统一拒绝，待 US-17 实现管理员分派与账号限制后开放。
-      x-implementation: partial
+      description: US-17 规划接口：仅获分派管理员读取或处理指定私信举报。公开举报使用按对象聚合的接口。
+      x-implementation: planned
       x-user-stories:
-        - US-16
         - US-17
       responses:
         "200":
@@ -2127,11 +2121,9 @@ paths:
       tags:
         - Moderation
       summary: 按权限处理举报并记录理由
-      description: 仅 OPEN 可首次处理。公开举报允许 HIDE_CONTENT、NO_ACTION、DISMISS；私聊仅已分派管理员可 RESTRICT_ACCOUNT、NO_ACTION、DISMISS。RESTRICT_ACCOUNT 的目标由举报证据确定，不接受客户端 userId。重复相同处置返回原结果，不同处置 REPORT_ALREADY_RESOLVED。处置+状态+审计同事务。
-      x-implementation-notes: US-16 已实现公开举报；MESSAGE 证据读取与处置统一拒绝，待 US-17 实现管理员分派与账号限制后开放。
-      x-implementation: partial
+      description: US-17 规划接口：仅获分派管理员读取或处理指定私信举报。公开举报使用按对象聚合的接口。
+      x-implementation: planned
       x-user-stories:
-        - US-16
         - US-17
       responses:
         "200":
@@ -2779,6 +2771,211 @@ paths:
               schema:
                 "$ref": "#/components/schemas/WechatNotificationFailure"
       x-access: platform-signature
+  "/moderation/reports/{targetType}/{targetId}/evidence":
+    "get":
+      "operationId": "getReportedTarget"
+      "tags":
+        - "Moderation"
+      "summary": "读取同一公开对象的有效举报原因与各自证据"
+      "x-implementation": "implemented"
+      "x-user-stories":
+        - "US-16"
+      "responses":
+        "200":
+          "description": "成功"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/ReportTargetEvidence"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+      "parameters":
+        - "name": "targetType"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "enum":
+              - "POST"
+              - "COMMENT"
+        - "name": "targetId"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "integer"
+            "format": "int64"
+            "minimum": 1
+            "maximum": 9007199254740991
+      "description": "只含未撤回举报；每条保留各自提交时的内容快照和处理结果，不返回举报人身份。所有举报均撤回时返回 404。读取记录脱敏访问审计。"
+      "x-access": "scoped-moderator-or-administrator"
+  "/moderation/reports/{targetType}/{targetId}/resolution":
+    "post":
+      "operationId": "resolveReportedTarget"
+      "tags":
+        - "Moderation"
+      "summary": "统一处理一个公开对象的全部待处理举报"
+      "x-implementation": "implemented"
+      "x-user-stories":
+        - "US-16"
+      "responses":
+        "200":
+          "description": "成功"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/ReportTargetEvidence"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+      "parameters":
+        - "name": "targetType"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "enum":
+              - "POST"
+              - "COMMENT"
+        - "name": "targetId"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "integer"
+            "format": "int64"
+            "minimum": 1
+            "maximum": 9007199254740991
+        - "$ref": "#/components/parameters/CsrfHeader"
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/ReportTargetResolution"
+      "description": "reportIds 必须是已核查的全部待处理举报集合；新增、撤回或其他处置导致集合变化返回 409 REPORT_SET_CHANGED。HIDE_CONTENT 为举报成立，隐藏内容并给内容作者发送一条系统消息；DISMISS 驳回，不发成立通知。同一批次完全相同的 action+reason+reportIds 重试幂等。内容、批量状态、审计、系统消息同事务，任何一步失败全部回滚。"
+      "x-access": "scoped-moderator-or-administrator"
+  "/notifications":
+    "get":
+      "operationId": "listSystemNotifications"
+      "tags":
+        - "Notifications"
+      "summary": "分页读取本人的系统消息"
+      "x-implementation": "implemented"
+      "x-user-stories":
+        - "US-16"
+      "responses":
+        "200":
+          "description": "成功"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/SystemNotificationPage"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+      "parameters":
+        - "name": "page"
+          "in": "query"
+          "schema":
+            "type": "integer"
+            "format": "int64"
+            "minimum": 1
+            "maximum": 9007199254740991
+            "default": 1
+        - "name": "size"
+          "in": "query"
+          "schema":
+            "type": "integer"
+            "format": "int64"
+            "minimum": 1
+            "maximum": 100
+            "default": 20
+      "description": "按 createdAt DESC,id DESC；只返回本人消息，通知不包含举报人身份或举报原因。"
+      "x-access": "active-session-owner"
+  "/notifications/unread-count":
+    "get":
+      "operationId": "getSystemNotificationUnreadCount"
+      "tags":
+        - "Notifications"
+      "summary": "读取本人未读系统消息数"
+      "x-implementation": "implemented"
+      "x-user-stories":
+        - "US-16"
+      "responses":
+        "200":
+          "description": "成功"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/SystemNotificationUnread"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+      "x-access": "active-session-owner"
+  "/notifications/{id}/read":
+    "post":
+      "operationId": "readSystemNotification"
+      "tags":
+        - "Notifications"
+      "summary": "将本人系统消息标记已读"
+      "x-implementation": "implemented"
+      "x-user-stories":
+        - "US-16"
+      "responses":
+        "200":
+          "description": "成功"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/SystemNotification"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "integer"
+            "format": "int64"
+            "minimum": 1
+            "maximum": 9007199254740991
+        - "$ref": "#/components/parameters/CsrfHeader"
+      "description": "本人已读消息重复操作返回原 readAt；其他人的消息和不存在的消息均返回 404。"
+      "x-access": "active-session-owner"
 components:
   securitySchemes:
     sessionCookie:
@@ -2848,6 +3045,275 @@ components:
           schema:
             "$ref": "#/components/schemas/ApiError"
   schemas:
+    "ReportedTarget":
+      "type": "object"
+      "additionalProperties": false
+      "required":
+        - "targetType"
+        - "targetId"
+        - "boardId"
+        - "targetAuthorName"
+        - "status"
+        - "reportCount"
+        - "pendingCount"
+        - "firstReportedAt"
+        - "lastReportedAt"
+      "properties":
+        "targetType":
+          "type": "string"
+          "enum":
+            - "POST"
+            - "COMMENT"
+        "targetId":
+          "type": "integer"
+          "format": "int64"
+          "minimum": 1
+          "maximum": 9007199254740991
+        "boardId":
+          "type": "integer"
+          "format": "int64"
+          "minimum": 1
+          "maximum": 9007199254740991
+        "targetAuthorName":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 40
+        "status":
+          "type": "string"
+          "enum":
+            - "OPEN"
+            - "RESOLVED"
+            - "REJECTED"
+        "reportCount":
+          "type": "integer"
+          "format": "int64"
+          "minimum": 0
+          "maximum": 9007199254740991
+        "pendingCount":
+          "type": "integer"
+          "format": "int64"
+          "minimum": 0
+          "maximum": 9007199254740991
+        "firstReportedAt":
+          "type": "string"
+          "format": "date-time"
+        "lastReportedAt":
+          "type": "string"
+          "format": "date-time"
+    "ReportTargetQueue":
+      "type": "object"
+      "additionalProperties": false
+      "required":
+        - "items"
+        - "page"
+        - "size"
+        - "total"
+      "properties":
+        "items":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/ReportedTarget"
+        "page":
+          "type": "integer"
+          "format": "int64"
+          "minimum": 1
+          "maximum": 9007199254740991
+        "size":
+          "type": "integer"
+          "format": "int64"
+          "minimum": 1
+          "maximum": 100
+        "total":
+          "type": "integer"
+          "format": "int64"
+          "minimum": 0
+          "maximum": 9007199254740991
+    "ReportTargetReason":
+      "type": "object"
+      "additionalProperties": false
+      "required":
+        - "id"
+        - "reason"
+        - "status"
+        - "createdAt"
+        - "contentSnapshot"
+        - "outcome"
+        - "resolutionReason"
+        - "resolvedAt"
+      "properties":
+        "id":
+          "type": "integer"
+          "format": "int64"
+          "minimum": 1
+          "maximum": 9007199254740991
+        "reason":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 1000
+        "status":
+          "type": "string"
+          "enum":
+            - "OPEN"
+            - "RESOLVED"
+            - "REJECTED"
+        "createdAt":
+          "type": "string"
+          "format": "date-time"
+        "contentSnapshot":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 22000
+        "outcome":
+          "type": "string"
+          "enum":
+            - "HIDE_CONTENT"
+            - "DISMISS"
+            - null
+          "nullable": true
+        "resolutionReason":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 1000
+          "nullable": true
+        "resolvedAt":
+          "type": "string"
+          "format": "date-time"
+          "nullable": true
+    "ReportTargetEvidence":
+      "type": "object"
+      "additionalProperties": false
+      "required":
+        - "target"
+        - "targetLabel"
+        - "targetUrl"
+        - "reports"
+      "properties":
+        "target":
+          "$ref": "#/components/schemas/ReportedTarget"
+        "targetLabel":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 120
+        "targetUrl":
+          "type": "string"
+          "maxLength": 200
+          "nullable": true
+        "reports":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/ReportTargetReason"
+          "minItems": 1
+    "ReportTargetResolution":
+      "type": "object"
+      "additionalProperties": false
+      "required":
+        - "action"
+        - "reason"
+        - "reportIds"
+      "properties":
+        "action":
+          "type": "string"
+          "enum":
+            - "HIDE_CONTENT"
+            - "DISMISS"
+        "reason":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 1000
+        "reportIds":
+          "type": "array"
+          "items":
+            "type": "integer"
+            "format": "int64"
+            "minimum": 1
+            "maximum": 9007199254740991
+          "minItems": 1
+          "uniqueItems": true
+    "SystemNotification":
+      "type": "object"
+      "additionalProperties": false
+      "required":
+        - "id"
+        - "targetType"
+        - "targetId"
+        - "targetLabel"
+        - "title"
+        - "content"
+        - "createdAt"
+        - "readAt"
+      "properties":
+        "id":
+          "type": "integer"
+          "format": "int64"
+          "minimum": 1
+          "maximum": 9007199254740991
+        "targetType":
+          "type": "string"
+          "enum":
+            - "POST"
+            - "COMMENT"
+        "targetId":
+          "type": "integer"
+          "format": "int64"
+          "minimum": 1
+          "maximum": 9007199254740991
+        "targetLabel":
+          "type": "string"
+          "maxLength": 120
+        "title":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 120
+        "content":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 2000
+        "createdAt":
+          "type": "string"
+          "format": "date-time"
+        "readAt":
+          "type": "string"
+          "format": "date-time"
+          "nullable": true
+    "SystemNotificationPage":
+      "type": "object"
+      "additionalProperties": false
+      "required":
+        - "items"
+        - "page"
+        - "size"
+        - "total"
+      "properties":
+        "items":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/SystemNotification"
+        "page":
+          "type": "integer"
+          "format": "int64"
+          "minimum": 1
+          "maximum": 9007199254740991
+        "size":
+          "type": "integer"
+          "format": "int64"
+          "minimum": 1
+          "maximum": 100
+        "total":
+          "type": "integer"
+          "format": "int64"
+          "minimum": 0
+          "maximum": 9007199254740991
+    "SystemNotificationUnread":
+      "type": "object"
+      "additionalProperties": false
+      "required":
+        - "unreadCount"
+      "properties":
+        "unreadCount":
+          "type": "integer"
+          "format": "int64"
+          "minimum": 0
+          "maximum": 9007199254740991
     LoginOptions:
       type: object
       additionalProperties: false
@@ -4285,7 +4751,6 @@ components:
           enum:
             - HIDE_CONTENT
             - RESTRICT_ACCOUNT
-            - NO_ACTION
             - DISMISS
         reason:
           type: string
