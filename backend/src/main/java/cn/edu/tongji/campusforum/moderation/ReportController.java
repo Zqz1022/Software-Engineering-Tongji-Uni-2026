@@ -26,4 +26,15 @@ public class ReportController {
     public Report get(Principal principal, @PathVariable long reportId) {
         return reports.get(Long.parseLong(principal.getName()), reportId);
     }
+    @PostMapping("/{reportId}/withdrawal")
+    public Report withdraw(Principal principal, @PathVariable long reportId) {
+        return reports.withdraw(Long.parseLong(principal.getName()), reportId);
+    }
+
+    @DeleteMapping("/{reportId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(Principal principal, @PathVariable long reportId) {
+        reports.delete(Long.parseLong(principal.getName()), reportId);
+    }
+
 }

@@ -7,6 +7,9 @@ import { useSessionStore } from '../auth/session'
 import MyReportsPage from './MyReportsPage.vue'
 
 const report: Report = {
+  withdrawnAt: null,
+  targetLabel: '相关内容',
+  targetUrl: '/posts/1?commentPage=1#comment-1',
   id: 7,
   targetType: 'COMMENT',
   targetId: 1,
@@ -48,6 +51,8 @@ it('loads the requested page and keeps all report text escaped', async () => {
   expect(list).toHaveBeenCalledWith(2)
   expect(wrapper.text()).toContain('<img src=x> 违规')
   expect(wrapper.find('img').exists()).toBe(false)
+  expect(wrapper.text()).not.toContain('举报 #7')
+  expect(wrapper.get('.target-link').attributes('href')).toBe(report.targetUrl)
   expect(wrapper.get('a[href="/reports/7"]').text()).toContain('已驳回')
   expect(wrapper.get('nav').text()).toContain('第 2 / 2 页')
 })
@@ -80,4 +85,58 @@ it('ignores a late response for a previously visited report', async () => {
   await flushPromises()
   expect(wrapper.text()).toContain('当前记录')
   expect(wrapper.text()).not.toContain('<img src=x>')
+})
+
+it('withdraws in place, then deletes the record with confirmation', async () => {
+  vi.spyOn(api, 'getMyReport').mockResolvedValue({ ...report, status: 'OPEN' })
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  const withdraw = vi
+    .spyOn(api, 'withdrawMyReport')
+    .mockResolvedValue({ ...report, status: 'WITHDRAWN', withdrawnAt: '2026-12-21T02:00:00Z' })
+  const remove = vi.spyOn(api, 'deleteMyReport').mockResolvedValue()
+  vi.spyOn(api, 'listMyReports').mockResolvedValue({ items: [], page: 1, size: 20, total: 0 })
+  const router = await open('/reports/7')
+  await wrapper.get('.report-actions button').trigger('click')
+  await flushPromises()
+  expect(withdraw).toHaveBeenCalledExactlyOnceWith(7)
+  expect(wrapper.text()).toContain('已撤回')
+  expect(wrapper.get('.report-actions button').text()).toBe('删除记录')
+  await wrapper.get('.report-actions button').trigger('click')
+  await flushPromises()
+  expect(remove).toHaveBeenCalledExactlyOnceWith(7)
+  expect(router.currentRoute.value.path).toBe('/reports')
+  expect(wrapper.text()).not.toContain('相关内容')
+})
+
+it('keeps a pending report on cancellation or when processing wins a withdrawal race', async () => {
+  vi.spyOn(api, 'getMyReport').mockResolvedValue({ ...report, status: 'OPEN' })
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  const withdraw = vi
+    .spyOn(api, 'withdrawMyReport')
+    .mockRejectedValue(new ApiError(409, 'REPORT_ALREADY_RESOLVED', '举报已处理，无法撤回'))
+  await open('/reports/7')
+  await wrapper.get('.report-actions button').trigger('click')
+  expect(withdraw).not.toHaveBeenCalled()
+  confirm.mockReturnValue(true)
+  await wrapper.get('.report-actions button').trigger('click')
+  await flushPromises()
+  expect(wrapper.get('[role="alert"]').text()).toContain('无法撤回')
+  expect(wrapper.find('.report-detail').exists()).toBe(true)
+  expect(wrapper.text()).not.toContain('举报已撤回。')
+})
+
+it('returns to the last existing page after deleting the only item on a final page', async () => {
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  vi.spyOn(api, 'deleteMyReport').mockResolvedValue()
+  const list = vi
+    .spyOn(api, 'listMyReports')
+    .mockResolvedValueOnce({ items: [report], page: 2, size: 20, total: 21 })
+    .mockResolvedValueOnce({ items: [], page: 2, size: 20, total: 20 })
+    .mockResolvedValueOnce({ items: [{ ...report, id: 8 }], page: 1, size: 20, total: 20 })
+  const router = await open('/reports?page=2')
+  await wrapper.get('.report-actions button').trigger('click')
+  await flushPromises()
+  expect(router.currentRoute.value.query.page).toBe('1')
+  expect(list).toHaveBeenLastCalledWith(1)
+  expect(wrapper.get('nav').text()).toContain('第 1 / 1 页')
 })

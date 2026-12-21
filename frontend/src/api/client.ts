@@ -57,6 +57,8 @@ async function write<T>(
 }
 
 export const api = {
+  withdrawMyReport: (id: number) => write<Report>('POST', '/reports/' + id + '/withdrawal'),
+  deleteMyReport: (id: number) => write<void>('DELETE', '/reports/' + id),
   createReport: (input: ReportInput) => write<Report>('POST', '/reports', input),
   listMyReports: (page = 1) => request<ReportPage>('/reports?page=' + page),
   getMyReport: (id: number) => request<Report>('/reports/' + id),

@@ -50,6 +50,19 @@ interface PostMapper {
     @Select("SELECT board_id FROM forum_post WHERE id = #{id}")
     Long findBoardId(long id);
 
+    @Select("""
+            SELECT c.post_id, LEFT(c.body,80) AS label,
+                (SELECT COUNT(*) FROM forum_comment preceding
+                 WHERE preceding.post_id=c.post_id AND preceding.visibility='VISIBLE'
+                   AND (preceding.created_at<c.created_at OR (preceding.created_at=c.created_at AND preceding.id<c.id))) AS position
+            FROM forum_comment c JOIN forum_post p ON p.id=c.post_id
+            JOIN forum_board b ON b.id=p.board_id
+            WHERE c.id=#{id} AND c.visibility='VISIBLE' AND p.visibility='VISIBLE' AND b.enabled=TRUE
+            """)
+    CommentLocation locateComment(long id);
+
+    record CommentLocation(long postId, String label, long position) {}
+
     @Select("SELECT post_id FROM forum_comment WHERE id = #{id}")
     Long findCommentPost(long id);
 

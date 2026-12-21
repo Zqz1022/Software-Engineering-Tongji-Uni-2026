@@ -1793,7 +1793,7 @@ paths:
       tags:
         - Moderation
       summary: 读取本人举报记录
-      description: createdAt DESC,id DESC；不显示处理人的私人信息或其他举报人。
+      description: createdAt DESC,id DESC；只返回本人未删除的记录，不显示处理人的私人信息或其他举报人。
       x-implementation: implemented
       x-user-stories:
         - US-15
@@ -1869,6 +1869,79 @@ paths:
             minimum: 1
             maximum: 9007199254740991
       x-access: active-session-and-resource-authorization
+    delete:
+      operationId: deleteMyReport
+      tags: [Moderation]
+      summary: 从本人历史中删除已撤回或已结案的举报，保留后台证据；待处理返回 REPORT_STILL_OPEN；重复删除返回 204
+      x-implementation: implemented
+      x-user-stories: [US-15]
+      x-access: active-session-and-resource-authorization
+      parameters:
+        - "$ref": "#/components/parameters/CsrfHeader"
+        - name: reportId
+          in: path
+          required: true
+          schema:
+            {
+              type: integer,
+              format: int64,
+              minimum: 1,
+              maximum: 9007199254740991,
+            }
+      responses:
+        "204":
+          description: 成功
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+  "/reports/{reportId}/withdrawal":
+    post:
+      operationId: withdrawMyReport
+      tags: [Moderation]
+      summary: 撤回本人待处理举报；WITHDRAWN 重复撤回返回原结果；已处理或已驳回返回 REPORT_ALREADY_RESOLVED
+      x-implementation: implemented
+      x-user-stories: [US-15]
+      x-access: active-session-and-resource-authorization
+      parameters:
+        - "$ref": "#/components/parameters/CsrfHeader"
+        - name: reportId
+          in: path
+          required: true
+          schema:
+            {
+              type: integer,
+              format: int64,
+              minimum: 1,
+              maximum: 9007199254740991,
+            }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Report"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "500":
+          "$ref": "#/components/responses/InternalError"
   "/moderation/reports":
     get:
       operationId: listModerationReports
@@ -1923,6 +1996,7 @@ paths:
               - OPEN
               - RESOLVED
               - REJECTED
+              - WITHDRAWN
       x-access: scoped-moderator-or-administrator
   "/moderation/reports/{reportId}/evidence":
     get:
@@ -3874,6 +3948,9 @@ components:
         - resolvedAt
         - outcome
         - resolutionReason
+        - withdrawnAt
+        - targetLabel
+        - targetUrl
       properties:
         id:
           type: integer
@@ -3901,6 +3978,7 @@ components:
             - OPEN
             - RESOLVED
             - REJECTED
+            - WITHDRAWN
         createdAt:
           type: string
           format: date-time
@@ -3922,6 +4000,21 @@ components:
           minLength: 1
           maxLength: 1000
           nullable: true
+        withdrawnAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 撤回时间，未撤回为 null；与管理员处理时间分开保存。
+        targetLabel:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: 当前可访问内容的标题或最多 80 码点摘要；不可访问时为提示文字，不展示全站编号。
+        targetUrl:
+          type: string
+          maxLength: 200
+          nullable: true
+          description: 站内相对链接，帖子详情、评论所在页及锚点、消息所在会话及序号锚点；不可访问时为 null，目的页仍校验权限。
     ReportPage:
       type: object
       additionalProperties: false
@@ -3987,6 +4080,7 @@ components:
             - OPEN
             - RESOLVED
             - REJECTED
+            - WITHDRAWN
         createdAt:
           type: string
           format: date-time
@@ -4652,6 +4746,7 @@ components:
             - OPEN
             - RESOLVED
             - REJECTED
+            - WITHDRAWN
         createdAt:
           type: string
           format: date-time

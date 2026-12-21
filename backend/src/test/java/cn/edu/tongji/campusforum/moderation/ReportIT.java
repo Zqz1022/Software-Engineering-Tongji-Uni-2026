@@ -34,6 +34,7 @@ class ReportIT {
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper json;
     @Autowired ChatService chat;
+    @Autowired org.mybatis.spring.SqlSessionTemplate sqlSession;
     @MockitoSpyBean ReportMapper reports;
 
     MockHttpServletRequestBuilder submit(long actor, Object input) throws Exception {
@@ -80,7 +81,10 @@ class ReportIT {
                 .isEqualTo(snapshot);
         var detail = mvc.perform(get("/api/v1/reports/{id}", id).with(user("1004")))
                 .andExpect(status().isOk()).andReturn().getResponse();
-        assertThat(json.readTree(detail.getContentAsString())).isEqualTo(post);
+        var after = json.readTree(detail.getContentAsString());
+        assertThat(after.get("reason")).isEqualTo(post.get("reason"));
+        assertThat(after.get("targetUrl").isNull()).isTrue();
+        assertThat(after.get("targetLabel").asString()).isEqualTo("原帖子已不可查看");
         assertThat(post.has("resolvedAt") && post.get("resolvedAt").isNull()).isTrue();
     }
 
@@ -209,6 +213,114 @@ class ReportIT {
             assertThat(jdbc.queryForObject("SELECT board_id FROM moderation_report WHERE id=?", Long.class, id)).isEqualTo(board);
         }
         assertThat(jdbc.queryForObject("SELECT snapshot FROM moderation_evidence WHERE report_id=?", String.class, postReport)).isEqualTo(snapshot);
+    }
+
+    @Test
+    void withdrawsOnlyOwnPendingReportsAndDeletionHidesHistoryButKeepsEvidence() throws Exception {
+        long id = create(1004, publicInput("POST", 1)).get("id").asLong();
+        String path = "/api/v1/reports/" + id;
+        mvc.perform(delete(path).with(user("1004")).with(csrf())).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("REPORT_STILL_OPEN"));
+        for (String actor : List.of("1001", "1003")) {
+            mvc.perform(post(path + "/withdrawal").with(user(actor)).with(csrf())).andExpect(status().isNotFound());
+            mvc.perform(delete(path).with(user(actor)).with(csrf())).andExpect(status().isNotFound());
+        }
+        var result = mvc.perform(post(path + "/withdrawal").with(user("1004")).with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("WITHDRAWN"))
+                .andExpect(jsonPath("$.withdrawnAt").isString()).andExpect(jsonPath("$.resolvedAt").isEmpty())
+                .andReturn().getResponse().getContentAsString();
+        var again = mvc.perform(post(path + "/withdrawal").with(user("1004")).with(csrf()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(again)).isEqualTo(json.readTree(result));
+        for (int repeat = 0; repeat < 2; repeat++) {
+            mvc.perform(delete(path).with(user("1004")).with(csrf())).andExpect(status().isNoContent());
+        }
+        mvc.perform(get(path).with(user("1004"))).andExpect(status().isNotFound());
+        mvc.perform(post(path + "/withdrawal").with(user("1004")).with(csrf())).andExpect(status().isNotFound());
+        var page = json.readTree(mvc.perform(get("/api/v1/reports").with(user("1004")))
+                .andReturn().getResponse().getContentAsString());
+        for (var item : page.get("items")) assertThat(item.get("id").asLong()).isNotEqualTo(id);
+        assertThat(jdbc.queryForObject("SELECT status FROM moderation_report WHERE id=?", String.class, id)).isEqualTo("WITHDRAWN");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM moderation_evidence WHERE report_id=?", Long.class, id)).isEqualTo(1);
+    }
+
+    @Test
+    void resolvedAndRejectedRecordsCanBeDeletedButNeverWithdrawn() throws Exception {
+        for (String state : List.of("RESOLVED", "REJECTED")) {
+            long id = create(1004, publicInput("COMMENT", 1)).get("id").asLong();
+            jdbc.update("UPDATE moderation_report SET status=?,resolved_at=UTC_TIMESTAMP(3),resolution_reason='核实完成' WHERE id=?", state, id);
+            String path = "/api/v1/reports/" + id;
+            mvc.perform(post(path + "/withdrawal").with(user("1004")).with(csrf())).andExpect(status().isConflict());
+            mvc.perform(delete(path).with(user("1004")).with(csrf())).andExpect(status().isNoContent());
+            assertThat(jdbc.queryForObject("SELECT status FROM moderation_report WHERE id=?", String.class, id)).isEqualTo(state);
+            assertThat(jdbc.queryForObject("SELECT resolution_reason FROM moderation_report WHERE id=?", String.class, id)).isEqualTo("核实完成");
+        }
+    }
+
+    @Test
+    void withdrawalAndDeletionRequireCsrfAndActiveSession() throws Exception {
+        long id = create(1004, publicInput("POST", 1)).get("id").asLong();
+        String path = "/api/v1/reports/" + id;
+        for (var request : List.of(post(path + "/withdrawal"), delete(path))) {
+            mvc.perform(request.with(csrf())).andExpect(status().isUnauthorized());
+        }
+        for (var request : List.of(post(path + "/withdrawal"), delete(path))) {
+            mvc.perform(request.with(user("1004"))).andExpect(status().isForbidden());
+        }
+        jdbc.update("UPDATE app_user SET status='RESTRICTED' WHERE id=1004");
+        for (var request : List.of(post(path + "/withdrawal"), delete(path))) {
+            mvc.perform(request.with(user("1004")).with(csrf())).andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
+    void targetLinksLocateCurrentCommentPageAndOnlyTheReceivedMessage() throws Exception {
+        for (int i=0; i<22; i++) jdbc.update("""
+                INSERT INTO forum_comment(post_id,author_id,body,created_at,updated_at)
+                VALUES(1,1001,'较早的评论','2000-01-01','2000-01-01')
+                """);
+        var comment = create(1004, publicInput("COMMENT", 1));
+        assertThat(comment.get("targetUrl").asString()).isEqualTo("/posts/1?commentPage=2#comment-1");
+        jdbc.update("UPDATE forum_comment SET visibility='HIDDEN' WHERE body='较早的评论' AND post_id=1");
+        sqlSession.clearCache(); // Emulate a new HTTP transaction after changing fixtures through JDBC.
+        mvc.perform(get("/api/v1/reports/" + comment.get("id").asLong()).with(user("1004")))
+                .andExpect(jsonPath("$.targetUrl").value("/posts/1?commentPage=1#comment-1"));
+        long conversation = chat.open(1001, 1004).id();
+        long messageId = message(1001, conversation, "目标消息");
+        long sequence = jdbc.queryForObject("SELECT sequence FROM chat_message WHERE id=?", Long.class, messageId);
+        var report = create(1004, messages(messageId, List.of(messageId)));
+        assertThat(report.get("targetLabel").asString()).isEqualTo("目标消息");
+        assertThat(report.get("targetUrl").asString()).isEqualTo("/chat/" + conversation + "?messageSequence=" + sequence + "#message-" + messageId);
+        mvc.perform(get("/api/v1/reports/" + report.get("id").asLong()).with(user("1003"))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void withdrawalAndResolutionCannotBothWinThePendingState() throws Exception {
+        long id = create(1004, publicInput("POST", 1)).get("id").asLong();
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var start = new java.util.concurrent.CountDownLatch(1);
+            var withdraw = pool.submit(() -> {
+                start.await();
+                return mvc.perform(post("/api/v1/reports/" + id + "/withdrawal").with(user("1004")).with(csrf()))
+                        .andReturn().getResponse().getStatus();
+            });
+            // Governance uses the same OPEN precondition under a report lock.
+            var resolve = pool.submit(() -> {
+                start.await();
+                return jdbc.update("UPDATE moderation_report SET status='RESOLVED',resolved_at=UTC_TIMESTAMP(3) WHERE id=? AND status='OPEN'", id);
+            });
+            start.countDown();
+            int http = withdraw.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            int resolved = resolve.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(http).isIn(200,409);
+            assertThat(resolved).isEqualTo(http == 200 ? 0 : 1);
+            assertThat(jdbc.queryForObject("SELECT status FROM moderation_report WHERE id=?", String.class, id))
+                    .isEqualTo(http == 200 ? "WITHDRAWN" : "RESOLVED");
+        } finally {
+            jdbc.update("DELETE FROM moderation_evidence WHERE report_id=?", id);
+            jdbc.update("DELETE FROM moderation_report WHERE id=?", id);
+        }
     }
 
     @Test

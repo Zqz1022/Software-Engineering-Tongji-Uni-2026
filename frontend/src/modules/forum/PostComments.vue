@@ -59,7 +59,7 @@ function refreshAfterRemoval(deleted: boolean) {
 }
 
 watch(
-  [page, retry],
+  [page, retry, () => route.hash],
   async ([current], _, onCleanup) => {
     let stale = false
     onCleanup(() => {
@@ -82,6 +82,11 @@ watch(
         }
       }
       comments.value = result
+      if (/^#comment-[0-9]+$/.test(route.hash)) {
+        await nextTick()
+        if (!stale)
+          document.getElementById(route.hash.slice(1))?.scrollIntoView({ block: 'center' })
+      }
       if (latest) {
         // The previous total can be stale if another reader has just commented.
         const id = latest.id
@@ -174,6 +179,12 @@ watch(
 </template>
 
 <style scoped>
+li:target {
+  background: #fff5dc;
+  outline: 2px solid #e2be79;
+  outline-offset: 0.5rem;
+  border-radius: 4px;
+}
 section {
   margin-top: 1.25rem;
   border: 1px solid #dfe7ec;

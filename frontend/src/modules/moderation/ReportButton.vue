@@ -98,14 +98,14 @@ watch(
     :show-close="!busy"
   >
     <div v-if="saved" role="status">
-      <p>举报已提交，编号 #{{ saved.id }}，状态：待处理。</p>
+      <p>举报已提交，我们会尽快核实处理。</p>
       <RouterLink :to="'/reports/' + saved.id" @click="open = false">查看举报记录</RouterLink>
     </div>
     <form v-else class="report-form" @submit.prevent="submit">
       <p v-if="targetType === 'MESSAGE'">
         已选择 {{ evidence.length }} 条收到的消息。仅将这些消息提交为证据，不附带整段会话。
       </p>
-      <p v-else>举报对象：{{ targetType === 'POST' ? '帖子' : '评论' }} #{{ targetId }}</p>
+      <p v-else>你正在举报这{{ targetType === 'POST' ? '篇帖子' : '条评论' }}。</p>
       <label
         >举报原因
         <textarea

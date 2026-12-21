@@ -39,13 +39,18 @@ test('US-15 举报帖子与评论，刷新查看本人记录，手机页面和�
     const reason = '<img src=x onerror=alert(1)> 举报原因 ' + crypto.randomUUID()
     await dialog.getByLabel('举报原因').fill(reason)
     await dialog.getByRole('button', { name: '提交举报', exact: true }).click()
-    await expect(dialog.getByRole('status')).toContainText('状态：待处理')
+    await expect(dialog.getByRole('status')).toContainText('我们会尽快核实处理')
     await dialog.getByRole('link', { name: '查看举报记录' }).click()
     await expect(reporter.getByRole('heading', { name: '举报详情', exact: true })).toBeVisible()
     const path = new URL(reporter.url()).pathname
     await reporter.reload()
     await expect(reporter.locator('.report-detail')).toContainText(reason)
     await expect(reporter.locator('.report-detail img')).toHaveCount(0)
+    await expect(reporter.locator('.report-detail h2')).toHaveText('关于帖子的举报')
+    await expect(reporter.locator('.report-detail .target-link')).toHaveAttribute(
+      'href',
+      '/posts/' + post.id,
+    )
     expect((await author.request.get('/api/v1' + path)).status()).toBe(404)
     await reporter.goto('/posts/' + post.id)
     await reporter
@@ -56,8 +61,26 @@ test('US-15 举报帖子与评论，刷新查看本人记录，手机页面和�
     await dialog.getByRole('button', { name: '提交举报', exact: true }).click()
     await expect(dialog.getByRole('status')).toContainText('举报已提交')
     await dialog.getByRole('link', { name: '查看举报记录' }).click()
-    await expect(reporter.locator('.report-detail')).toContainText('评论 #' + comment.id)
+    await expect(reporter.locator('.report-detail .target-link')).toContainText('评论验收内容')
+    const commentReportPath = new URL(reporter.url()).pathname
+    await reporter.locator('.report-detail .target-link').click()
+    await expect(reporter).toHaveURL(new RegExp('#comment-' + comment.id + '$'))
+    await expect(reporter.locator('#comment-' + comment.id)).toBeInViewport()
+    await reporter.goto(commentReportPath)
+    reporter.once('dialog', (dialog) => dialog.dismiss())
+    await reporter.getByRole('button', { name: '撤回举报', exact: true }).click()
+    await expect(reporter.locator('.report-detail .status')).toHaveText('待处理')
+    reporter.once('dialog', (dialog) => dialog.accept())
+    await reporter.getByRole('button', { name: '撤回举报', exact: true }).click()
+    await expect(reporter.locator('.report-detail .status')).toHaveText('已撤回')
+    await reporter.reload()
+    await expect(reporter.getByRole('button', { name: '删除记录', exact: true })).toBeVisible()
+    reporter.once('dialog', (dialog) => dialog.accept())
+    await reporter.getByRole('button', { name: '删除记录', exact: true }).click()
+    await expect(reporter).toHaveURL(/\/reports$/)
+    expect((await reporter.request.get('/api/v1' + commentReportPath)).status()).toBe(404)
     await reporter.getByRole('button', { name: '账号菜单' }).click()
+    await expect(reporter.getByRole('menuitem', { name: '我的举报' }).locator('svg')).toBeVisible()
     await reporter.getByRole('menuitem', { name: '我的举报' }).click()
     await expect(reporter.getByRole('heading', { name: '我的举报', exact: true })).toBeVisible()
     await expect(reporter.locator('.reports')).toContainText(reason)
@@ -132,7 +155,20 @@ test('US-15 私聊仅可选择收到的消息，提交指定证据后可追踪',
     })
     await expect(dialog.getByRole('status')).toContainText('举报已提交')
     await dialog.getByRole('link', { name: '查看举报记录' }).click()
-    await expect(receiver.locator('.report-detail')).toContainText('私聊消息 #' + received.id)
+    await expect(receiver.locator('.report-detail .target-link')).toContainText(body)
+    // Push the target outside the newest 50-message window; the link must still locate it.
+    for (let i = 0; i < 55; i++)
+      await write(sender, '/chat/conversations/' + conversation.id + '/messages', {
+        body: '后续消息 ' + i,
+        clientRequestId: crypto.randomUUID(),
+      })
+    await receiver.locator('.report-detail .target-link').click()
+    await expect(receiver.locator('.message-row.targeted')).toContainText(body)
+    await expect(receiver.locator('.message-row.targeted')).toBeInViewport()
+    await receiver.reload()
+    await expect(receiver.locator('.message-row.targeted')).toContainText(body)
+    await receiver.getByRole('link', { name: '返回最新消息' }).click()
+    await expect(receiver.locator('.message-row').last()).toContainText('后续消息 54')
   } finally {
     await a.close()
     await b.close()

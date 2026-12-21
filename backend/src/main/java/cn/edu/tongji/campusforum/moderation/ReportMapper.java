@@ -6,7 +6,8 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 interface ReportMapper {
-    String FIELDS = "id, target_type, target_id, reason, status, created_at, resolved_at, outcome, resolution_reason";
+    String FIELDS = "id, target_type, target_id, reason, status, created_at, resolved_at, outcome, resolution_reason, "
+            + "withdrawn_at, NULL AS target_label, NULL AS target_url";
 
     @Insert("""
             INSERT INTO moderation_report (reporter_id,target_type,target_id,target_author_id,board_id,reason,created_at)
@@ -22,15 +23,34 @@ interface ReportMapper {
     void insertEvidence(@Param("reportId") long reportId, @Param("messageId") Long messageId,
             @Param("snapshot") String snapshot, @Param("now") Instant now);
 
-    @Select("SELECT " + FIELDS + " FROM moderation_report WHERE id=#{id} AND reporter_id=#{actorId}")
+    @Select("SELECT " + FIELDS + " FROM moderation_report WHERE id=#{id} AND reporter_id=#{actorId} AND reporter_deleted_at IS NULL")
     Report findOwn(@Param("actorId") long actorId, @Param("id") long id);
 
-    @Select("SELECT COUNT(*) FROM moderation_report WHERE reporter_id=#{actorId}")
+    @Select("SELECT COUNT(*) FROM moderation_report WHERE reporter_id=#{actorId} AND reporter_deleted_at IS NULL")
     long countOwn(long actorId);
 
-    @Select("SELECT " + FIELDS + " FROM moderation_report WHERE reporter_id=#{actorId} "
+    @Select("SELECT " + FIELDS + " FROM moderation_report WHERE reporter_id=#{actorId} AND reporter_deleted_at IS NULL "
             + "ORDER BY created_at DESC,id DESC LIMIT #{size} OFFSET #{offset}")
     List<Report> listOwn(@Param("actorId") long actorId, @Param("size") int size, @Param("offset") long offset);
+
+    // Include deleted records for idempotent DELETE; authorization is still reporter-only.
+    @Select("SELECT " + FIELDS + " FROM moderation_report WHERE id=#{id} AND reporter_id=#{actorId} FOR UPDATE")
+    Report lockOwn(@Param("actorId") long actorId, @Param("id") long id);
+
+    @Select("SELECT reporter_deleted_at IS NOT NULL FROM moderation_report WHERE id=#{id} FOR UPDATE")
+    boolean deleted(long id);
+
+    @Update("""
+            UPDATE moderation_report SET status='WITHDRAWN', withdrawn_at=#{now}, assigned_admin_id=NULL
+            WHERE id=#{id} AND status='OPEN' AND reporter_deleted_at IS NULL
+            """)
+    int withdraw(@Param("id") long id, @Param("now") Instant now);
+
+    @Update("""
+            UPDATE moderation_report SET reporter_deleted_at=COALESCE(reporter_deleted_at, #{now})
+            WHERE id=#{id} AND status IN ('WITHDRAWN','RESOLVED','REJECTED')
+            """)
+    void deleteOwn(@Param("id") long id, @Param("now") Instant now);
 
     // Read comment ownership only to locate affected reports; never modify forum tables.
     @Update("""

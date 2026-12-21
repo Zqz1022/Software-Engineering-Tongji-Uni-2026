@@ -6,6 +6,7 @@ import UserAvatar from '../../components/UserAvatar.vue'
 import { useSessionStore } from '../auth/session'
 import ReportButton from '../moderation/ReportButton.vue'
 import { useChatStore } from './store'
+import type { Message } from './timeline'
 const chat = useChatStore()
 const session = useSessionStore()
 const route = useRoute()
@@ -13,7 +14,13 @@ const router = useRouter()
 const id = computed(() => Number(route.params.conversationId) || undefined)
 const selected = computed(() => chat.conversations.find((c) => c.id === id.value))
 const state = computed(() => (id.value ? chat.timelines.get(id.value) : undefined))
-const messages = computed(() => state.value?.displayed() ?? [])
+const focusMode = computed(() => route.query.messageSequence !== undefined)
+const focusSequence = computed(() => Number(route.query.messageSequence))
+const focusedMessages = ref<Message[]>([])
+const messages = computed(() =>
+  focusMode.value ? focusedMessages.value : (state.value?.displayed() ?? []),
+)
+let loadVersion = 0
 const sorted = computed(() =>
   [...chat.conversations].sort((a, b) =>
     (b.lastMessage?.createdAt ?? b.createdAt).localeCompare(
@@ -62,16 +69,34 @@ async function open() {
   }
 }
 async function load() {
+  const version = ++loadVersion
   if (!id.value) return
   const requested = id.value
+  const sequence = focusSequence.value
+  const focusing = focusMode.value
+  const hash = route.hash
+  focusedMessages.value = []
   loading.value = true
   localError.value = ''
   try {
     await chat.load(requested)
+    if (version !== loadVersion) return
+    if (focusing) {
+      if (!Number.isSafeInteger(sequence) || sequence < 1) throw new Error('消息定位地址无效。')
+      const window = await api.messages(requested, {
+        afterSequence: Math.max(0, sequence - 10),
+        throughSequence: sequence,
+        limit: 10,
+      })
+      if (version !== loadVersion) return
+      const target = window.items.find((message) => message.sequence === sequence)
+      if (!target || hash !== '#message-' + target.id) throw new Error('原消息已不可查看。')
+      focusedMessages.value = window.items
+    }
   } catch (error) {
-    failure(error)
+    if (version === loadVersion) failure(error)
   } finally {
-    loading.value = false
+    if (version === loadVersion) loading.value = false
   }
 }
 async function showAndRead() {
@@ -79,7 +104,9 @@ async function showAndRead() {
   if (!mounted || !id.value || document.visibilityState !== 'visible' || loading.value) return
   const visible = messages.value.at(-1)?.sequence
   if (visible == null) return
-  if (log.value) log.value.scrollTop = log.value.scrollHeight
+  if (focusMode.value) {
+    document.getElementById(route.hash.slice(1))?.scrollIntoView({ block: 'center' })
+  } else if (log.value) log.value.scrollTop = log.value.scrollHeight
   try {
     await chat.read(id.value, visible)
   } catch (error) {
@@ -148,7 +175,7 @@ function time(value: string) {
   })
 }
 watch(
-  id,
+  [id, () => route.query.messageSequence, () => route.hash],
   () => {
     draft.value = ''
     reporting.value = false
@@ -164,6 +191,7 @@ watch(
 onMounted(() => document.addEventListener('visibilitychange', showAndRead))
 onBeforeUnmount(() => {
   mounted = false
+  loadVersion++
   document.removeEventListener('visibilitychange', showAndRead)
 })
 </script>
@@ -234,6 +262,10 @@ onBeforeUnmount(() => {
             {{ selected.blockedByMe ? '解除拉黑' : '拉黑' }}
           </button>
         </header>
+        <div v-if="focusMode" class="focused-notice" role="status">
+          正在查看举报关联的消息
+          <RouterLink :to="'/chat/' + id">返回最新消息</RouterLink>
+        </div>
         <div class="report-selection">
           <button type="button" @click="toggleReporting">
             {{ reporting ? '取消选择' : '举报消息' }}
@@ -259,7 +291,7 @@ onBeforeUnmount(() => {
           :aria-busy="loading"
         >
           <button
-            v-if="state?.before != null"
+            v-if="!focusMode && state?.before != null"
             class="older-button"
             :disabled="loading"
             @click="older"
@@ -271,7 +303,11 @@ onBeforeUnmount(() => {
             v-for="m in messages"
             :key="m.id"
             class="message-row"
-            :class="{ mine: m.senderId === session.user?.id }"
+            :class="{
+              mine: m.senderId === session.user?.id,
+              targeted: focusMode && m.sequence === focusSequence,
+            }"
+            :id="'message-' + m.id"
             :data-message-id="m.id"
             :data-request-id="m.clientRequestId"
             :data-sequence="m.sequence"
@@ -290,7 +326,10 @@ onBeforeUnmount(() => {
           </article>
           <article
             v-for="item in pending.filter(
-              (p) => p.conversation === id && !messages.some((m) => m.clientRequestId === p.key),
+              (p) =>
+                !focusMode &&
+                p.conversation === id &&
+                !messages.some((m) => m.clientRequestId === p.key),
             )"
             :key="item.key"
             class="message-row mine pending"
@@ -334,6 +373,19 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.focused-notice {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  background: #fff5dc;
+  font-size: 0.85rem;
+}
+.focused-notice a {
+  margin-left: 0.5rem;
+}
+.message-row.targeted .message-bubble {
+  border-color: #bf861d;
+  background: #fff5dc;
+}
 .report-selection {
   display: flex;
   align-items: center;

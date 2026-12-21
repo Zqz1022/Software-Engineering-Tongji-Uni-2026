@@ -112,7 +112,9 @@ async function handleAccountCommand(command: string) {
               <el-dropdown-item command="account">
                 <AppIcon name="account" />编辑账号
               </el-dropdown-item>
-              <el-dropdown-item command="reports">我的举报</el-dropdown-item>
+              <el-dropdown-item command="reports"
+                ><AppIcon name="report" />我的举报</el-dropdown-item
+              >
               <el-dropdown-item command="logout" divided :disabled="loggingOut">
                 <AppIcon name="logout" />退出登录
               </el-dropdown-item>

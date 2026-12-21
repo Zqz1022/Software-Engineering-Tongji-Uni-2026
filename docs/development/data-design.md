@@ -86,11 +86,13 @@ outbox 由单应用工作器每 200ms 轮询，事务提交后推送；投递前
 
 | 表 | 字段与类型 | 约束与索引 |
 | --- | --- | --- |
-| moderation_report | id；reporter_id FK；target_type POST/COMMENT/MESSAGE；target_id；target_author_id FK；board_id FK 可空；reason VARCHAR(1000)；status OPEN/RESOLVED/REJECTED；assigned_admin_id FK 可空；outcome 可空；resolution_reason 可空；resolved_by FK 可空；created_at、resolved_at 可空 | target 多态归属由模块校验，不建错误的跨表 FK；索引(reporter_id,created_at)、(board_id,status)、(assigned_admin_id,status) |
+| moderation_report | id；reporter_id FK；target_type POST/COMMENT/MESSAGE；target_id；target_author_id FK；board_id FK 可空；reason VARCHAR(1000)；status OPEN/RESOLVED/REJECTED/WITHDRAWN；withdrawn_at 可空；reporter_deleted_at 可空；assigned_admin_id FK 可空；outcome 可空；resolution_reason 可空；resolved_by FK 可空；created_at、resolved_at 可空 | target 多态归属由模块校验，不建错误的跨表 FK；索引(reporter_id,created_at)、(board_id,status)、(assigned_admin_id,status) |
 | moderation_evidence | id；report_id FK；source_message_id FK 可空；snapshot JSON；created_at | 私聊一条所选消息一条证据，UNIQUE(report_id,source_message_id)；公开内容一份快照（服务保证）；证据包含必要作者、时间和正文，不扩展为全会话 |
 | audit_event | id；actor_id FK；action、target_type、target_id；reason VARCHAR(1000)；result 固定 SUCCEEDED；created_at | 追加写，索引(actor_id,created_at)、(target_type,target_id,created_at)；无公开修改/删除 API |
 
 公开举报按对应板块授权处理；私聊举报先由管理员分派给一个正常管理员，之后才开放所选证据。管理员队列只返回元数据，不返回可能包含私聊摘录的举报原因/处置理由；这些文本和所选消息一起经过 evidence 授权才提供。账号或授权变化后立即重新判定，不能以曾经分派为永久通行证。
+
+按[US-15 增量变更](../requirements/changes/CR-2026-12-21-us15-report-management.md)，V8 允许本人将 OPEN→WITHDRAWN，记录 withdrawn_at 并清空分派；撤回与管理处理使用同一举报行锁及 OPEN 条件，已撤回不可继续分派或处置。WITHDRAWN／RESOLVED／REJECTED 可设置 reporter_deleted_at，使本人列表和详情不可见，原举报与证据不物理删除；治理查询不能按个人删除标记排除审计资料。
 
 OPEN→RESOLVED（HIDE_CONTENT、RESTRICT_ACCOUNT、NO_ACTION）或 OPEN→REJECTED（DISMISS），都要理由。相同 action+reason 的重复处置返回原结果；不同处理尝试返回 REPORT_ALREADY_RESOLVED。公开对象可隐藏；私聊消息保持历史不删除，只可限制由证据确定的发送者。限制账号复用最后管理员保护，不能另开绕过接口。
 
@@ -141,7 +143,7 @@ V1 至 V6 标明创建迁移，DESIGN 表示目标表／字段；蓝色仅强调
 
 ### 9.3 实际迁移与目标关系
 
-当前 V1～V7 共创建 17 张表：V1～V4 创建 SPRING_SESSION、SPRING_SESSION_ATTRIBUTES、app_user、forum_board、membership_decoration、membership_entitlement、user_avatar；[V5 私聊迁移](../../backend/src/main/resources/db/migration/V5__reliable_chat.sql)新增 chat_conversation、chat_message、chat_read_position、chat_block、chat_socket_ticket、chat_outbox；[V6 论坛迁移](../../backend/src/main/resources/db/migration/V6__forum_posts.sql)新增 forum_post、forum_comment，帖子 body 为 MEDIUMTEXT，评论 body 为 TEXT。[V7 举报迁移](../../backend/src/main/resources/db/migration/V7__moderation_reports.sql)新增 moderation_report、moderation_evidence。ER 图中其余 9 张表及 app_user.administrator 等目标字段由对应功能新增迁移，不能据图宣称已经建表。
+当前 V1～V8 共创建 17 张表：V1～V4 创建 SPRING_SESSION、SPRING_SESSION_ATTRIBUTES、app_user、forum_board、membership_decoration、membership_entitlement、user_avatar；[V5 私聊迁移](../../backend/src/main/resources/db/migration/V5__reliable_chat.sql)新增 chat_conversation、chat_message、chat_read_position、chat_block、chat_socket_ticket、chat_outbox；[V6 论坛迁移](../../backend/src/main/resources/db/migration/V6__forum_posts.sql)新增 forum_post、forum_comment，帖子 body 为 MEDIUMTEXT，评论 body 为 TEXT。[V7 举报迁移](../../backend/src/main/resources/db/migration/V7__moderation_reports.sql)新增 moderation_report、moderation_evidence；[V8](../../backend/src/main/resources/db/migration/V8__report_withdrawal.sql)增加撤回与个人删除字段，不新增实体。ER 图中其余 9 张表及 app_user.administrator 等目标字段由对应功能新增迁移，不能据图宣称已经建表。
 
 普通渠道账号在业务上恰有一个 external_identity；开发 fixture 无此映射，因此物理关系允许 0..1。管理员授权在分析层是独立职责，在目标表中由 app_user.administrator 表达；会话成员在分析层独立建模，持久层由会话两端与 chat_read_position 共同表达。分析对象到存储结构的转换不改变原用例权限。
 

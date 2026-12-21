@@ -57,8 +57,7 @@ public class ReportService {
             reports.insert(row);
             reports.insertEvidence(row.id, null, json.writeValueAsString(evidence), now);
         }
-        return new Report(row.id, input.targetType().name(), input.targetId(), input.reason(),
-                "OPEN", now, null, null, null);
+        return describe(actorId, reports.findOwn(actorId, row.id));
     }
 
     @Transactional(readOnly = true)
@@ -67,7 +66,7 @@ public class ReportService {
         ReportInput.requireId(id);
         Report report = reports.findOwn(actorId, id);
         if (report == null) throw new BusinessException(404, "NOT_FOUND", "举报记录不存在");
-        return report;
+        return describe(actorId, report);
     }
 
     @Transactional(readOnly = true)
@@ -75,6 +74,61 @@ public class ReportService {
         accounts.requireActive(actorId);
         long total = reports.countOwn(actorId);
         return new Report.Page(query.offset() >= total ? List.of()
-                : reports.listOwn(actorId, query.size(), query.offset()), query.page(), query.size(), total);
+                : reports.listOwn(actorId, query.size(), query.offset()).stream().map(row -> describe(actorId, row)).toList(), query.page(), query.size(), total);
     }
+    @Transactional
+    public Report withdraw(long actorId, long id) {
+        var report = lockOwn(actorId, id);
+        if (reports.deleted(id)) throw missing();
+        if (!"WITHDRAWN".equals(report.status())) {
+            if (!"OPEN".equals(report.status())) {
+                throw new BusinessException(409, "REPORT_ALREADY_RESOLVED", "举报已处理，无法撤回，请刷新查看处理结果");
+            }
+            reports.withdraw(id, clock.instant().truncatedTo(ChronoUnit.MILLIS));
+        }
+        return describe(actorId, reports.findOwn(actorId, id));
+    }
+
+    @Transactional
+    public void delete(long actorId, long id) {
+        var report = lockOwn(actorId, id);
+        if ("OPEN".equals(report.status())) {
+            throw new BusinessException(409, "REPORT_STILL_OPEN", "举报正在等待处理，请先撤回再删除记录");
+        }
+        reports.deleteOwn(id, clock.instant().truncatedTo(ChronoUnit.MILLIS));
+    }
+
+    private Report lockOwn(long actorId, long id) {
+        accounts.lockUsers(Set.of(actorId));
+        accounts.requireActive(actorId);
+        ReportInput.requireId(id);
+        var report = reports.lockOwn(actorId, id);
+        if (report == null) throw missing();
+        return report;
+    }
+
+    private Report describe(long actorId, Report report) {
+        if ("MESSAGE".equals(report.targetType())) {
+            // Reuse the recipient-only gateway; never reveal somebody else's conversation.
+            try {
+                var evidence = chat.snapshotReceived(actorId, List.of(report.targetId()));
+                var message = evidence.messages().getFirst();
+                String body = message.body();
+                String label = body.substring(0, body.offsetByCodePoints(0, Math.min(80, body.codePointCount(0, body.length()))));
+                return report.withTarget(label, "/chat/" + evidence.conversationId()
+                        + "?messageSequence=" + message.sequence() + "#message-" + message.id());
+            } catch (BusinessException failure) {
+                if (failure.status() != 404) throw failure;
+                return report.withTarget("原消息已不可查看", null);
+            }
+        }
+        var location = forum.locateForReport(actorId, new ForumModeration.ContentRef(
+                ForumModeration.ContentType.valueOf(report.targetType()), report.targetId()));
+        return report.withTarget(location.label(), location.url());
+    }
+
+    private static BusinessException missing() {
+        return new BusinessException(404, "NOT_FOUND", "举报记录不存在");
+    }
+
 }

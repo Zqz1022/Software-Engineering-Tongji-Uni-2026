@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReportActions from './ReportActions.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSessionStore } from '../auth/session'
@@ -12,13 +13,35 @@ const report = ref<Report>()
 const loading = ref(false)
 const error = ref('')
 const retry = ref(0)
+const notice = ref('')
+let afterDeletion = false
 const detail = computed(() => Boolean(route.params.reportId))
 const page = computed(() => Number(route.query.page ?? 1))
 const pages = computed(() =>
   records.value ? Math.max(1, Math.ceil(records.value.total / records.value.size)) : 1,
 )
-const statuses = { OPEN: '待处理', RESOLVED: '已处理', REJECTED: '已驳回' }
-const targets = { POST: '帖子', COMMENT: '评论', MESSAGE: '私聊消息' }
+const statuses = { OPEN: '待处理', RESOLVED: '已处理', REJECTED: '已驳回', WITHDRAWN: '已撤回' }
+const targets = { POST: '帖子', COMMENT: '评论', MESSAGE: '私信' }
+const title = (item: Report) =>
+  ({ POST: '关于帖子的举报', COMMENT: '关于评论的举报', MESSAGE: '关于私信的举报' })[
+    item.targetType
+  ]
+function withdrawn(updated: Report) {
+  if (report.value?.id === updated.id) report.value = updated
+  if (records.value)
+    records.value.items = records.value.items.map((item) =>
+      item.id === updated.id ? updated : item,
+    )
+  notice.value = '举报已撤回。'
+}
+function deleted() {
+  notice.value = '举报记录已删除。'
+  if (detail.value) void router.replace('/reports')
+  else {
+    afterDeletion = true
+    retry.value++
+  }
+}
 const outcomes = {
   HIDE_CONTENT: '隐藏内容',
   RESTRICT_ACCOUNT: '限制账号',
@@ -40,14 +63,24 @@ watch(
     try {
       const id = Number(route.params.reportId)
       if (detail.value) {
-        if (!Number.isSafeInteger(id) || id < 1) throw new Error('举报编号无效。')
+        if (!Number.isSafeInteger(id) || id < 1) throw new Error('举报记录地址无效。')
         const result = await api.getMyReport(id)
         if (!stale) report.value = result
       } else {
         if (!Number.isSafeInteger(page.value) || page.value < 1 || Array.isArray(route.query.page))
           throw new Error('页码无效。')
         const result = await api.listMyReports(page.value)
-        if (!stale) records.value = result
+        if (!stale) {
+          if (afterDeletion) {
+            afterDeletion = false
+            const last = Math.max(1, Math.ceil(result.total / result.size))
+            if (page.value > last) {
+              void router.replace({ query: { page: last } })
+              return
+            }
+          }
+          records.value = result
+        }
       }
     } catch (cause) {
       if (
@@ -80,20 +113,30 @@ watch(
       <RouterLink v-if="detail" to="/reports">返回我的举报</RouterLink>
       <button v-else type="button" :disabled="loading" @click="retry++">刷新</button>
     </header>
+    <p v-if="notice" class="notice" role="status">{{ notice }}</p>
     <p v-if="loading" role="status">正在加载…</p>
     <p v-else-if="error" role="alert">{{ error }} <button @click="retry++">重试</button></p>
     <article v-else-if="report" class="report-detail">
       <div class="report-heading">
-        <h2>举报 #{{ report.id }}</h2>
+        <h2>{{ title(report) }}</h2>
         <span class="status">{{ statuses[report.status] }}</span>
       </div>
       <dl>
         <dt>举报对象</dt>
-        <dd>{{ targets[report.targetType] }} #{{ report.targetId }}</dd>
+        <dd>
+          <RouterLink v-if="report.targetUrl" :to="report.targetUrl" class="target-link"
+            >{{ report.targetLabel }}<span>查看{{ targets[report.targetType] }}</span></RouterLink
+          >
+          <span v-else>{{ report.targetLabel }}</span>
+        </dd>
         <dt>提交时间</dt>
         <dd>{{ time(report.createdAt) }}</dd>
         <dt>举报原因</dt>
         <dd class="text">{{ report.reason }}</dd>
+        <template v-if="report.withdrawnAt"
+          ><dt>撤回时间</dt>
+          <dd>{{ time(report.withdrawnAt) }}</dd></template
+        >
         <template v-if="report.resolvedAt"
           ><dt>处理时间</dt>
           <dd>{{ time(report.resolvedAt) }}</dd></template
@@ -108,6 +151,12 @@ watch(
         >
       </dl>
       <button type="button" @click="retry++">刷新状态</button>
+      <ReportActions
+        :report="report"
+        @withdrawn="withdrawn"
+        @deleted="deleted"
+        @refresh="retry++"
+      />
     </article>
     <template v-else-if="records">
       <p v-if="!records.items.length" role="status">
@@ -116,11 +165,24 @@ watch(
       <ol v-else>
         <li v-for="item in records.items" :key="item.id">
           <RouterLink :to="'/reports/' + item.id" class="report-heading">
-            <strong>举报 #{{ item.id }} · {{ targets[item.targetType] }}</strong
-            ><span class="status">{{ statuses[item.status] }}</span>
+            <strong>{{ title(item) }}</strong><span class="status">{{
+              statuses[item.status]
+            }}</span>
           </RouterLink>
+          <p class="preview">
+            <RouterLink v-if="item.targetUrl" :to="item.targetUrl" class="target-link"
+              >{{ item.targetLabel }}<span>查看{{ targets[item.targetType] }}</span></RouterLink
+            >
+            <span v-else>{{ item.targetLabel }}</span>
+          </p>
           <p class="preview">{{ item.reason }}</p>
           <time :datetime="item.createdAt">{{ time(item.createdAt) }}</time>
+          <ReportActions
+            :report="item"
+            @withdrawn="withdrawn"
+            @deleted="deleted"
+            @refresh="retry++"
+          />
         </li>
       </ol>
       <nav v-if="records.total || page > 1" aria-label="举报分页">
@@ -135,6 +197,19 @@ watch(
 </template>
 
 <style scoped>
+.notice {
+  color: #277161;
+}
+.target-link {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.target-link span {
+  display: block;
+  font-size: 0.82rem;
+  margin-top: 0.2rem;
+  color: #607583;
+}
 .reports {
   max-width: 820px;
   margin: auto;

@@ -43,6 +43,21 @@ public class ForumReportEvidence implements ForumModeration {
                 comment.body(), comment.createdAt());
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public ContentLocation locateForReport(long actorId, ContentRef content) {
+        accounts.requireActive(actorId);
+        if (content.targetType() == ContentType.POST) {
+            var post = posts.findVisible(content.targetId());
+            return post == null ? new ContentLocation("原帖子已不可查看", null)
+                    : new ContentLocation(post.title(), "/posts/" + post.id());
+        }
+        var comment = posts.locateComment(content.targetId());
+        return comment == null ? new ContentLocation("原评论已不可查看", null)
+                : new ContentLocation(comment.label(), "/posts/" + comment.postId()
+                        + "?commentPage=" + (comment.position() / 20 + 1) + "#comment-" + content.targetId());
+    }
+
     private static BusinessException missing() {
         return new BusinessException(404, "NOT_FOUND", "举报对象不存在或不可见");
     }

@@ -7,6 +7,9 @@ import { useSessionStore } from '../auth/session'
 import ReportButton from './ReportButton.vue'
 
 const saved: Report = {
+  withdrawnAt: null,
+  targetLabel: '相关内容',
+  targetUrl: '/posts/1?commentPage=1#comment-1',
   id: 12,
   targetType: 'POST',
   targetId: 1,
@@ -66,7 +69,7 @@ it('sends only the selected message IDs, freezes the selection and prevents dupl
   })
   finish(saved)
   await flushPromises()
-  expect(wrapper.text()).toContain('举报已提交，编号 #12，状态：待处理')
+  expect(wrapper.text()).toContain('举报已提交，我们会尽快核实处理')
   expect(wrapper.find('form').exists()).toBe(false)
 })
 

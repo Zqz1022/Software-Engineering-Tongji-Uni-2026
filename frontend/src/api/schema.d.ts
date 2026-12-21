@@ -775,7 +775,7 @@ export interface paths {
         };
         /**
          * 读取本人举报记录
-         * @description createdAt DESC,id DESC；不显示处理人的私人信息或其他举报人。
+         * @description createdAt DESC,id DESC；只返回本人未删除的记录，不显示处理人的私人信息或其他举报人。
          */
         get: operations["listMyReports"];
         put?: never;
@@ -804,6 +804,24 @@ export interface paths {
         get: operations["getMyReport"];
         put?: never;
         post?: never;
+        /** 从本人历史中删除已撤回或已结案的举报，保留后台证据；待处理返回 REPORT_STILL_OPEN；重复删除返回 204 */
+        delete: operations["deleteMyReport"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/{reportId}/withdrawal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 撤回本人待处理举报；WITHDRAWN 重复撤回返回原结果；已处理或已驳回返回 REPORT_ALREADY_RESOLVED */
+        post: operations["withdrawMyReport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1531,7 +1549,7 @@ export interface components {
             targetId: number;
             reason: string;
             /** @enum {string} */
-            status: "OPEN" | "RESOLVED" | "REJECTED";
+            status: "OPEN" | "RESOLVED" | "REJECTED" | "WITHDRAWN";
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -1539,6 +1557,15 @@ export interface components {
             /** @enum {string|null} */
             outcome: "HIDE_CONTENT" | "RESTRICT_ACCOUNT" | "NO_ACTION" | "DISMISS" | null;
             resolutionReason: string | null;
+            /**
+             * Format: date-time
+             * @description 撤回时间，未撤回为 null；与管理员处理时间分开保存。
+             */
+            withdrawnAt: string | null;
+            /** @description 当前可访问内容的标题或最多 80 码点摘要；不可访问时为提示文字，不展示全站编号。 */
+            targetLabel: string;
+            /** @description 站内相对链接，帖子详情、评论所在页及锚点、消息所在会话及序号锚点；不可访问时为 null，目的页仍校验权限。 */
+            targetUrl: string | null;
         };
         ReportPage: {
             items: components["schemas"]["Report"][];
@@ -1557,7 +1584,7 @@ export interface components {
             /** Format: int64 */
             targetId: number;
             /** @enum {string} */
-            status: "OPEN" | "RESOLVED" | "REJECTED";
+            status: "OPEN" | "RESOLVED" | "REJECTED" | "WITHDRAWN";
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -1772,7 +1799,7 @@ export interface components {
             targetId: number;
             reason: string;
             /** @enum {string} */
-            status: "OPEN" | "RESOLVED" | "REJECTED";
+            status: "OPEN" | "RESOLVED" | "REJECTED" | "WITHDRAWN";
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -3299,12 +3326,72 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    deleteMyReport: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 由 /auth/csrf 返回的 token；登录或注销后重新获取。 */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                reportId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    withdrawMyReport: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 由 /auth/csrf 返回的 token；登录或注销后重新获取。 */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                reportId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Report"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     listModerationReports: {
         parameters: {
             query?: {
                 page?: number;
                 size?: number;
-                status?: "OPEN" | "RESOLVED" | "REJECTED";
+                status?: "OPEN" | "RESOLVED" | "REJECTED" | "WITHDRAWN";
             };
             header?: never;
             path?: never;

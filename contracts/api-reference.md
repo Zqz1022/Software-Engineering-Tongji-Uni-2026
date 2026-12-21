@@ -161,16 +161,21 @@
 
 ### 提交和查询本人举报
 
-以下三个接口已实现（US-15），页面入口、证据与验证说明见[举报开发说明](../docs/development/us15-reports.md)。
+以下五个接口已实现（US-15），页面入口、证据与验证说明见[举报开发说明](../docs/development/us15-reports.md)。
 
-| 接口                      | 用途（operationId）                                       | 请求                                                          | 正常响应         | 其他状态                |
-| ------------------------- | --------------------------------------------------------- | ------------------------------------------------------------- | ---------------- | ----------------------- |
-| `POST /reports`           | 举报可见公开内容或本人收到的私聊消息（`createReport`）    | `targetType`、`targetId`、`reason`，私聊举报还需 `messageIds` | `201 Report`     | 400、401、403、404、500 |
-| `GET /reports`            | 查看本人举报列表，按创建时间及 ID 降序（`listMyReports`） | 查询分页                                                      | `200 ReportPage` | 400、401、403、500      |
-| `GET /reports/{reportId}` | 查看本人举报状态（`getMyReport`）                         | —                                                             | `200 Report`     | 400、401、403、404、500 |
+| 接口                                | 用途（operationId）                                       | 请求                                                          | 正常响应         | 其他状态                     |
+| ----------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------- | ---------------- | ---------------------------- |
+| `POST /reports`                     | 举报可见公开内容或本人收到的私聊消息（`createReport`）    | `targetType`、`targetId`、`reason`，私聊举报还需 `messageIds` | `201 Report`     | 400、401、403、404、500      |
+| `GET /reports`                      | 查看本人举报列表，按创建时间及 ID 降序（`listMyReports`） | 查询分页                                                      | `200 ReportPage` | 400、401、403、500           |
+| `GET /reports/{reportId}`           | 查看本人举报状态（`getMyReport`）                         | —                                                             | `200 Report`     | 400、401、403、404、500      |
+| POST /reports/{reportId}/withdrawal | 撤回本人待处理举报（withdrawMyReport）                    | CSRF；无正文                                                  | 200 Report       | 400、401、403、404、409、500 |
+| DELETE /reports/{reportId}          | 从本人历史删除已撤回或结案记录（deleteMyReport）          | CSRF；无正文                                                  | 204              | 400、401、403、404、409、500 |
 
 - `targetType` 可为 `POST`、`COMMENT`、`MESSAGE`。私聊证据从同一会话、同一被举报发送者发来的消息中选择 1–20 条，ID 互不重复且必须包含 `targetId`，举报人须为接收者。服务端保存所选证据快照。帖子和评论举报禁止提交 `messageIds`。
-- `Report` 含 `id`、`targetType`、`targetId`、`reason`、`status`、`createdAt`、`resolvedAt`、`outcome`、`resolutionReason`。`status` 为 `OPEN`、`RESOLVED` 或 `REJECTED`，处理时间、结果与处置理由可为空。`ReportPage.items` 返回举报数组。提交的举报和处置理由长度为 1–1000。
+- `Report` 含 `id`、`targetType`、`targetId`、`reason`、`status`、`createdAt`、`resolvedAt`、`outcome`、`resolutionReason`。`status` 为 `OPEN`、`RESOLVED`、`REJECTED` 或 `WITHDRAWN`，处理时间、结果与处置理由可为空。`ReportPage.items` 返回举报数组。提交的举报和处置理由长度为 1–1000。
+
+- Report 新增 withdrawnAt（未撤回为 null）、targetLabel（可访问内容的标题／摘要）、targetUrl（站内链接，不可访问时为 null）。界面隐藏内部编号，评论与私聊链接定位具体内容。
+- 仅本人 OPEN 可撤回，重复撤回返回原结果；已结案返回 REPORT_ALREADY_RESOLVED。OPEN 删除返回 REPORT_STILL_OPEN，其他结束状态删除仅隐藏本人记录，保留后台证据；重复删除本人记录仍返回 204。并发处置与撤回不能同时成功。
 
 ### 举报队列、证据与处置
 
