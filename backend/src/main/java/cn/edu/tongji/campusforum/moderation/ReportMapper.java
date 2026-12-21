@@ -29,6 +29,25 @@ interface ReportMapper {
     @Select("SELECT source_message_id FROM moderation_evidence WHERE report_id=#{id} AND source_message_id IS NOT NULL ORDER BY id")
     List<Long> messageIds(long id);
 
+    @Select("""
+            SELECT EXISTS(SELECT 1 FROM moderation_report
+                WHERE reporter_id=#{actorId} AND status='OPEN'
+                  AND target_type=#{type} AND target_id=#{targetId})
+            """)
+    boolean hasPendingContent(@Param("actorId") long actorId, @Param("type") String type,
+            @Param("targetId") long targetId);
+
+    @Select("""
+            <script>
+            SELECT EXISTS(SELECT 1 FROM moderation_report r
+                JOIN moderation_evidence e ON e.report_id=r.id
+                WHERE r.reporter_id=#{actorId} AND r.status='OPEN' AND r.target_type='MESSAGE'
+                  AND e.source_message_id IN
+                  <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>)
+            </script>
+            """)
+    boolean hasPendingMessages(@Param("actorId") long actorId, @Param("ids") List<Long> ids);
+
     @Select("SELECT COUNT(*) FROM moderation_report WHERE reporter_id=#{actorId} AND reporter_deleted_at IS NULL")
     long countOwn(long actorId);
 

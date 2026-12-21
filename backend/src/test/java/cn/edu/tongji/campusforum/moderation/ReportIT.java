@@ -62,6 +62,115 @@ class ReportIT {
     }
 
     @Test
+    void pendingPublicReportsBlockOnlyTheSameReporterAndContentType() throws Exception {
+        for (String type : List.of("POST", "COMMENT")) {
+            create(1004, publicInput(type, 1));
+            int before = count("moderation_report");
+            int evidence = count("moderation_evidence");
+            // Changing the reason is still a duplicate. Post 1 and comment 1 are distinct targets.
+            mvc.perform(submit(1004, Map.of("targetType", type, "targetId", 1, "reason", "不同理由")))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REPORT_ALREADY_PENDING"));
+            assertThat(count("moderation_report")).isEqualTo(before);
+            assertThat(count("moderation_evidence")).isEqualTo(evidence);
+            create(1003, publicInput(type, 1));
+        }
+    }
+
+    @Test
+    void anyPendingMessageOverlapRejectsTheWholeSelectionWithoutConsumingNewMessages() throws Exception {
+        long conversation = chat.open(1001, 1004).id();
+        long first = message(1001, conversation, "已举报主消息");
+        long shared = message(1001, conversation, "已举报的非主消息");
+        long fresh = message(1001, conversation, "未举报消息");
+        create(1004, messages(first, List.of(first, shared)));
+        int before = count("moderation_report");
+        int evidence = count("moderation_evidence");
+        for (var input : List.of(messages(fresh, List.of(fresh, shared)),
+                messages(shared, List.of(shared, first)), messages(first, List.of(first)))) {
+            mvc.perform(submit(1004, input)).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("REPORT_ALREADY_PENDING"));
+        }
+        assertThat(count("moderation_report")).isEqualTo(before);
+        assertThat(count("moderation_evidence")).isEqualTo(evidence);
+        create(1004, messages(fresh, List.of(fresh)));
+    }
+
+    @Test
+    void endedReportsAllowResubmissionWithoutDeletingTheOriginalEvidence() throws Exception {
+        long conversation = chat.open(1001, 1004).id();
+        long messageId = message(1001, conversation, "允许重新举报");
+        for (var input : List.of(publicInput("POST", 1), publicInput("COMMENT", 1),
+                messages(messageId, List.of(messageId)))) {
+            long id = create(1004, input).get("id").asLong();
+            for (String state : List.of("WITHDRAWN", "RESOLVED", "REJECTED")) {
+                if (state.equals("WITHDRAWN")) {
+                    mvc.perform(post("/api/v1/reports/" + id + "/withdrawal").with(user("1004")).with(csrf()))
+                            .andExpect(status().isOk());
+                } else {
+                    jdbc.update("UPDATE moderation_report SET status=?,resolved_at=UTC_TIMESTAMP(3) WHERE id=?", state, id);
+                    sqlSession.clearCache(); // Simulate a new request after an administrator's update.
+                }
+                long next = create(1004, input).get("id").asLong();
+                assertThat(next).isNotEqualTo(id);
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM moderation_evidence WHERE report_id=?", Integer.class, id))
+                        .isEqualTo(1);
+                id = next;
+            }
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"POST", "COMMENT", "MESSAGE"})
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void concurrentOverlappingSubmissionsCreateExactlyOneReport(String type) throws Exception {
+        var sent = new java.util.ArrayList<Long>();
+        var created = new java.util.concurrent.ConcurrentLinkedQueue<Long>();
+        var left = publicInput(type, 1);
+        var right = publicInput(type, 1);
+        if (type.equals("MESSAGE")) {
+            long conversation = chat.open(1001, 1004).id();
+            for (int i = 0; i < 3; i++) sent.add(message(1001, conversation, "并发证据" + i));
+            // Different primary IDs: the overlap is only in each request's additional evidence.
+            left = messages(sent.get(0), List.of(sent.get(0), sent.get(1)));
+            right = messages(sent.get(2), List.of(sent.get(2), sent.get(1)));
+        }
+        int before = count("moderation_report");
+        int evidenceBefore = count("moderation_evidence");
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var ready = new java.util.concurrent.CountDownLatch(2);
+            var start = new java.util.concurrent.CountDownLatch(1);
+            var tasks = new java.util.ArrayList<java.util.concurrent.Future<Integer>>();
+            for (var input : List.of(left, right)) {
+                tasks.add(pool.submit(() -> {
+                    ready.countDown();
+                    assertThat(start.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                    var response = mvc.perform(submit(1004, input)).andReturn().getResponse();
+                    var body = json.readTree(response.getContentAsString());
+                    if (response.getStatus() == 201) created.add(body.get("id").asLong());
+                    else assertThat(body.get("code").asString()).isEqualTo("REPORT_ALREADY_PENDING");
+                    return response.getStatus();
+                }));
+            }
+            assertThat(ready.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            assertThat(List.of(tasks.get(0).get(10, java.util.concurrent.TimeUnit.SECONDS),
+                    tasks.get(1).get(10, java.util.concurrent.TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(201, 409);
+            assertThat(count("moderation_report")).isEqualTo(before + 1);
+            assertThat(count("moderation_evidence")).isEqualTo(evidenceBefore + (type.equals("MESSAGE") ? 2 : 1));
+        } finally {
+            for (long id : created) {
+                jdbc.update("DELETE FROM moderation_evidence WHERE report_id=?", id);
+                jdbc.update("DELETE FROM moderation_report WHERE id=?", id);
+            }
+            for (long id : sent) {
+                jdbc.update("DELETE FROM chat_outbox WHERE message_id=?", id);
+                jdbc.update("DELETE FROM chat_message WHERE id=?", id);
+            }
+        }
+    }
+
+    @Test
     void savesPublicEvidenceFromTrustedContentAndPreservesItAfterEditAndDeletion() throws Exception {
         String body = jdbc.queryForObject("SELECT body FROM forum_post WHERE id=1", String.class);
         var post = create(1004, publicInput("POST", 1));
@@ -231,6 +340,7 @@ class ReportIT {
             mvc.perform(get(path)).andExpect(status().isUnauthorized());
         }
         jdbc.update("UPDATE app_user SET status='RESTRICTED' WHERE id=1004");
+        sqlSession.clearCache(); // Simulate a new HTTP request after changing account status through JDBC.
         mvc.perform(submit(1004, publicInput("POST", 1))).andExpect(status().isForbidden());
         for (String path : List.of("/api/v1/reports", "/api/v1/reports/" + id, "/api/v1/reports/" + id + "/messages")) {
             mvc.perform(get(path).with(user("1004"))).andExpect(status().isForbidden());
@@ -324,6 +434,7 @@ class ReportIT {
             mvc.perform(request.with(user("1004"))).andExpect(status().isForbidden());
         }
         jdbc.update("UPDATE app_user SET status='RESTRICTED' WHERE id=1004");
+        sqlSession.clearCache(); // Simulate a new HTTP request after changing account status through JDBC.
         for (var request : List.of(post(path + "/withdrawal"), delete(path))) {
             mvc.perform(request.with(user("1004")).with(csrf())).andExpect(status().isForbidden());
         }

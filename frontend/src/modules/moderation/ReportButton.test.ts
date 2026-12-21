@@ -119,3 +119,33 @@ it('blocks stale content and restricted sessions after a server rejection', asyn
   await flushPromises()
   expect(wrapper.get('.report-trigger').attributes('disabled')).toBeDefined()
 })
+
+it.each([
+  { ids: undefined, message: '你对这篇帖子的举报仍待处理，请勿重复提交。' },
+  { ids: [1, 4], message: '所选私信中有消息已在你的待处理举报中，请调整选择后再提交。' },
+])(
+  'explains pending duplicates and lets the user reopen after resolving them: $message',
+  async ({ ids, message }) => {
+    const create = vi
+      .spyOn(api, 'createReport')
+      .mockRejectedValueOnce(new ApiError(409, 'REPORT_ALREADY_PENDING', message))
+      .mockResolvedValueOnce(saved)
+    await open(ids)
+    await wrapper.get('textarea').setValue('违规')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe(message)
+    expect(wrapper.text()).toContain('查看我的举报')
+    expect(wrapper.text()).not.toContain('未能确认提交结果')
+    expect(wrapper.find('[role="status"]').exists()).toBe(false)
+    await wrapper.get('form').trigger('submit')
+    expect(create).toHaveBeenCalledTimes(1)
+    expect(useSessionStore().user?.status).toBe('ACTIVE')
+    await wrapper.get('.report-trigger').trigger('click')
+    await wrapper.get('textarea').setValue('重新选择或结案后举报')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(create).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).toContain('举报已提交')
+  },
+)

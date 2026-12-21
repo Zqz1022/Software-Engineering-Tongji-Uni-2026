@@ -781,7 +781,7 @@ export interface paths {
         put?: never;
         /**
          * 提交公开内容或所收私聊消息举报
-         * @description POST/COMMENT 禁止 messageIds；MESSAGE 必填 messageIds，targetId 必须在其中，所有消息必须来自同一会话同一被举报发送者，且举报人是接收者。保存选定证据快照，最多 20 条，不附加上下文历史。
+         * @description POST/COMMENT 禁止 messageIds；MESSAGE 必填 messageIds，targetId 必须在其中，所有消息必须来自同一会话同一被举报发送者，且举报人是接收者。保存选定证据快照，最多 20 条，不附加上下文历史。同一举报人对同类型同编号的帖子／评论已有 OPEN 举报，或本次任一私信与本人任一 OPEN 举报的已选消息重叠时，整次请求返回 409 REPORT_ALREADY_PENDING，不创建新举报或部分证据；修改原因、调整消息顺序或更换 targetId 均不能绕过。其他用户的举报不阻止本人提交。WITHDRAWN／RESOLVED／REJECTED 不阻止重新举报。
          */
         post: operations["createReport"];
         delete?: never;
@@ -3334,6 +3334,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
         };
     };

@@ -58,7 +58,7 @@ async function submit() {
     saved.value = await api.createReport(input)
     emit('submitted', saved.value)
   } catch (cause) {
-    if (cause instanceof ApiError && [400, 401, 403, 404].includes(cause.status)) {
+    if (cause instanceof ApiError && [400, 401, 403, 404, 409].includes(cause.status)) {
       error.value = cause.message
       blocked.value = cause.status !== 400
       if (cause.status === 401 || cause.code === 'ACCOUNT_RESTRICTED') {

@@ -38,6 +38,8 @@ public class ReportService {
 
     @Transactional
     public Report create(long actorId, ReportInput input) {
+        // Serialize this reporter's submissions before any snapshot read; hold through evidence commit.
+        // A concurrent request must see the preceding committed selection when checking overlap.
         accounts.lockUsers(Set.of(actorId));
         accounts.requireActive(actorId);
         input.validate();
@@ -45,6 +47,10 @@ public class ReportService {
         ReportMapper.NewReport row;
         if (input.targetType() == ReportInput.TargetType.MESSAGE) {
             var evidence = chat.snapshotReceived(actorId, input.messageIds());
+            if (reports.hasPendingMessages(actorId, input.messageIds())) {
+                throw new BusinessException(409, "REPORT_ALREADY_PENDING",
+                        "所选私信中有消息已在你的待处理举报中，请调整选择后再提交。");
+            }
             row = new ReportMapper.NewReport(actorId, input, evidence.senderId(), null, now);
             reports.insert(row);
             for (var message : evidence.messages()) {
@@ -57,6 +63,11 @@ public class ReportService {
             var ref = new ForumModeration.ContentRef(
                     ForumModeration.ContentType.valueOf(input.targetType().name()), input.targetId());
             var evidence = forum.snapshotForReport(actorId, ref);
+            if (reports.hasPendingContent(actorId, input.targetType().name(), input.targetId())) {
+                String target = input.targetType() == ReportInput.TargetType.POST ? "这篇帖子" : "这条评论";
+                throw new BusinessException(409, "REPORT_ALREADY_PENDING",
+                        "你对" + target + "的举报仍待处理，请勿重复提交。");
+            }
             row = new ReportMapper.NewReport(actorId, input, evidence.authorId(), evidence.boardId(), now);
             reports.insert(row);
             reports.insertEvidence(row.id, null, json.writeValueAsString(evidence), now);
