@@ -7,7 +7,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import jakarta.servlet.http.Cookie;
+import java.util.ArrayList;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -112,6 +117,40 @@ class BootstrapIT {
     void rejectsOldCsrfTokenAfterLogin() throws Exception {
         Csrf before = csrf(null);
         Cookie session = login(before, 1004);
+        mvc.perform(post("/api/v1/auth/logout").cookie(session)
+                .header("X-CSRF-TOKEN", before.token())).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void loginPersistsRotatedCsrfBeforeConcurrentBackgroundRequests() throws Exception {
+        Csrf before = csrf(null);
+        Cookie session = login(before, 1001);
+        // The login response must persist the replacement token before callers race
+        // to obtain it (for example, chat initialization and a post submission).
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM SPRING_SESSION_ATTRIBUTES a
+                JOIN SPRING_SESSION s ON s.PRIMARY_ID = a.SESSION_PRIMARY_ID
+                WHERE s.PRINCIPAL_NAME = '1001' AND a.ATTRIBUTE_NAME LIKE '%.CSRF_TOKEN'
+                """, Integer.class)).isEqualTo(1);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var start = new CountDownLatch(1);
+            var requests = new ArrayList<Future<Csrf>>();
+            for (int i = 0; i < 4; i++) {
+                requests.add(executor.submit(() -> {
+                    if (!start.await(5, TimeUnit.SECONDS)) throw new AssertionError("Requests did not start");
+                    return csrf(session);
+                }));
+            }
+            start.countDown();
+            for (var pending : requests) {
+                Csrf token = pending.get(10, TimeUnit.SECONDS);
+                // Invalid input reaches validation (400), not CSRF rejection (403),
+                // without creating fixture posts or changing the session.
+                mvc.perform(post("/api/v1/posts").cookie(session)
+                        .header("X-CSRF-TOKEN", token.token()).contentType("application/json")
+                        .content("{}")).andExpect(status().isBadRequest());
+            }
+        }
         mvc.perform(post("/api/v1/auth/logout").cookie(session)
                 .header("X-CSRF-TOKEN", before.token())).andExpect(status().isForbidden());
     }
