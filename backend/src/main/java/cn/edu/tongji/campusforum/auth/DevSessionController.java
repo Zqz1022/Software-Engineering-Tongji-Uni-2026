@@ -45,6 +45,9 @@ public class DevSessionController {
                 Long.toString(user.id()), null, List.of(new SimpleGrantedAuthority("ROLE_USER")));
         new ChangeSessionIdAuthenticationStrategy().onAuthentication(authentication, request, response);
         new CsrfAuthenticationStrategy(csrfTokens).onAuthentication(authentication, request, response);
+        // Commit the rotated token with login before chat and other parallel requests
+        // can each generate a different first token for the same JDBC session.
+        csrfTokens.loadDeferredToken(request, response).get();
         var context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(authentication);
         SecurityContextHolder.setContext(context);

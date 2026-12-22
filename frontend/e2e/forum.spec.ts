@@ -8,6 +8,36 @@ async function login(page: Page, userId = '1003') {
   await expect(page.getByRole('heading', { name: '广场', exact: true })).toBeVisible()
 }
 
+async function expectBoardFeed(page: Page, board: Board, navigate: () => Promise<unknown>) {
+  await expect(page.locator('.feed')).toHaveAttribute('aria-busy', 'false')
+  // Compare with the response rendered by this navigation, not a later API read:
+  // other browser tests can publish or moderate posts in the same board concurrently.
+  const loaded = page.waitForResponse((response) => {
+    const url = new URL(response.url())
+    return (
+      response.request().method() === 'GET' &&
+      url.pathname === '/api/v1/posts' &&
+      url.searchParams.get('boardId') === String(board.id) &&
+      url.searchParams.get('page') === '1' &&
+      !url.searchParams.has('keyword') &&
+      !url.searchParams.has('campus')
+    )
+  })
+  await navigate()
+  const response = await loaded
+  expect(response.ok()).toBe(true)
+  const { items, page: currentPage }: PostPage = await response.json()
+  expect(currentPage).toBe(1)
+  expect(items.length).toBeGreaterThan(0)
+  expect(items.every((post) => post.boardId === board.id)).toBe(true)
+  await expect(page.getByRole('heading', { name: board.name, exact: true })).toBeVisible()
+  await expect(page.locator('article h3')).toHaveText(items.map((post) => post.title))
+  const campuses = { SIPING: '四平路', JIADING: '嘉定', HUXI: '沪西', HUBEI: '沪北' }
+  const first = page.getByRole('article').first()
+  await expect(first.locator('.campus')).toHaveText(campuses[items[0]!.campus])
+  await expect(first.locator('.comments')).toContainText(items[0]!.commentCount + ' 条评论')
+}
+
 test('US-03 四个板块显示对应的帖子、校区和受保护的发帖与详情入口', async ({ page }, info) => {
   await login(page)
   const boards: Board[] = (await (await page.request.get('/api/v1/boards')).json()).items
@@ -15,25 +45,14 @@ test('US-03 四个板块显示对应的帖子、校区和受保护的发帖与�
   await expect(nav.getByRole('link')).toHaveText(['课程组队', '学习交流', '校园生活', '活动信息'])
   for (const board of boards) {
     const tab = nav.getByRole('link', { name: board.name })
-    await tab.click()
+    await expectBoardFeed(page, board, () => tab.click())
     await expect(tab).toHaveAttribute('aria-current', 'page')
     await expect(nav.locator('[aria-current=page]')).toHaveCount(1)
-    await expect(page.getByRole('heading', { name: board.name, exact: true })).toBeVisible()
-    const response = await page.request.get('/api/v1/posts?boardId=' + board.id)
-    expect(response.ok()).toBeTruthy()
-    const { items }: PostPage = await response.json()
-    expect(items.length).toBeGreaterThan(0)
-    expect(items.every((post) => post.boardId === board.id)).toBe(true)
-    await expect(page.locator('article h3')).toHaveText(items.map((post) => post.title))
     await expect(page.getByRole('link', { name: '发帖' })).toHaveAttribute(
       'href',
       '/posts/new?boardId=' + board.id,
     )
     if (board.code === 'team-up') {
-      const first = page.getByRole('article').first()
-      await expect(first).toContainText('软件工程课程设计')
-      await expect(first).toContainText('嘉定')
-      await expect(first).toContainText('2 条评论')
       await page.screenshot({ path: info.outputPath('forum-desktop.png'), fullPage: true })
     }
   }
@@ -61,17 +80,21 @@ test('US-03 四个板块显示对应的帖子、校区和受保护的发帖与�
 test('US-03 手机端可切换板块，从无效板块和空页恢复', async ({ page }, info) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await login(page)
+  const boards: Board[] = (await (await page.request.get('/api/v1/boards')).json()).items
+  const study = boards.find((board) => board.code === 'study')!
+  const team = boards.find((board) => board.code === 'team-up')!
   await page.goto('/?boardId=999999')
   await expect(page.getByRole('alert')).toContainText('板块不存在或已停用')
   await expect(page.getByRole('link', { name: '发帖' })).toHaveCount(0)
-  await page.getByRole('link', { name: '学习交流', exact: true }).click()
-  await expect(page.getByRole('article').first()).toContainText('高数期末复习')
+  await expectBoardFeed(page, study, () =>
+    page.getByRole('link', { name: study.name, exact: true }).click(),
+  )
   await page.goto(page.url() + '&page=999999')
   await expect(page.getByRole('article')).toHaveCount(0)
-  await page.getByRole('link', { name: '回到第一页' }).click()
-  await expect(page.getByRole('article').first()).toContainText('高数期末复习')
-  await page.getByRole('link', { name: '课程组队', exact: true }).click()
-  await expect(page.getByRole('article').first()).toContainText('软件工程课程设计')
+  await expectBoardFeed(page, study, () => page.getByRole('link', { name: '回到第一页' }).click())
+  await expectBoardFeed(page, team, () =>
+    page.getByRole('link', { name: team.name, exact: true }).click(),
+  )
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: info.outputPath('forum-mobile.png'), fullPage: true })
 })

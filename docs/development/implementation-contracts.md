@@ -19,12 +19,12 @@
 
 | 负责人 | 页面与代码 | 交付顺序 | 主要依赖 |
 | --- | --- | --- | --- |
-| 张启政 | auth/user/moderation；/login、/account、/users/:userId、/moderation、/admin | 先账号资料与实时权限服务、QQ；微信复用身份映射及会话；再举报与治理，US-19 持续进行 | 治理调用 forum 的内容服务、chat 的证据服务、membership 的运营服务 |
+| 张启政 | auth/user/moderation/notifications；/login、/account、/users/:userId、/moderation、/notifications、/admin | 先账号资料与实时权限服务、QQ；微信复用身份映射及会话；再举报与治理，US-19 持续进行 | 治理调用 forum 的内容服务、chat 的证据服务、membership 的运营服务 |
 | 刘笑云 | forum；/、/posts/new、/posts/:postId、/posts/:postId/edit | 校区、帖子列表/创建/详情 → 评论/作者操作 → 搜索与治理接口接入 | UserDirectory、AccountPolicy、MembershipReader、ChatAccess；作者私聊和举报入口调用相应模块 |
 | 周禹佟 | chat；/chat、/chat/:conversationId | 唯一会话/历史 → HTTP 消息与去重 → 推送/重连 → 已读/拉黑 → 负载验收 | AccountPolicy、UserDirectory、MembershipReader；向 moderation 提供受控证据快照 |
 | 李灏文 | membership；/vip、/vip/orders/:orderId | 套餐/订单快照 → 渠道适配与一致发放 → 查询补偿 → 到期/装扮 → 管理接口 | AccountPolicy、UserDirectory；为 forum/user 提供统一展示权益 |
 
-以上为路由设计；US-02 已实现 /account 的头像上传及昵称与校区编辑，其余功能按各自分支推进。沿用 AppLayout、session store 和公共 api/client，不复制导航或自行保存 token。登录页启用能力分别从 /auth/options（开发）与 /auth/providers（真实渠道）读取；后者实现前不可直接加入运行页面。US-02 当前实现及公共读取接口见 [资料编辑交接](us02-profile.md)。受保护路由含管理页面，但服务端始终再次授权。
+以上为路由设计；US-02 已实现 /account 的头像上传及昵称与校区编辑，其余功能按各自分支推进。用户页面沿用 AppLayout，版主和管理员工作台沿用 ManagementLayout；两者共用 AuthenticatedLayout、session store、AccountMenu 和公共 api/client，不复制会话或自行保存 token。入口、路由与权限行为见[管理工作台约定](management-workspace.md)。登录页启用能力分别从 /auth/options（开发）与 /auth/providers（真实渠道）读取；后者实现前不可直接加入运行页面。US-02 当前实现及公共读取接口见 [资料编辑交接](us02-profile.md)。受保护路由含管理页面，但服务端始终再次授权。
 
 ## 3. 公共对象及调用边界
 
@@ -35,16 +35,17 @@
 | AccountPolicy（user，张启政） | lockUsers(Set<Long> ids): Map<Long,UserBasic>（事务内按ID升序锁行）；requireActive(long userId): void；requireAdministrator(long actorId): void；requireBoardModerator(long actorId,long boardId): void（管理员也通过） | 全部模块；重新读库，不从前端或持久会话中的旧角色推断 |
 | UserDirectory（user，张启政） | get(long id): UserBasic；getBatch(Set<Long> ids): Map<Long,UserBasic>；UserBasic=(id,displayName,avatarUrl,campus,status) | forum/chat/membership；批量查询避免列表 N+1，不包含外部身份或会员 |
 | MembershipReader（membership，李灏文） | get(long userId,Instant now): MembershipView；getBatch(Set<Long> ids,Instant now): Map<Long,MembershipView> | user/forum/chat；DTO 字段与 OpenAPI MembershipView 相同；同一次列表共用 now |
-| ForumModeration（forum，刘笑云） | snapshotForReport(actorId,ContentRef): PublicEvidence；applyAction(actorId,ContentRef,action,reason): void；PublicEvidence=(targetType,targetId,authorId,boardId,text,createdAt)；locateForReport(actorId,ContentRef): ContentLocation(label,url) | moderation；内部再次验证可访问性/板块范围。ContentRef 仅 POST/COMMENT，评论 snapshot 含选中评论而非整帖评论 |
+| ForumModeration（forum，刘笑云） | snapshotForReport(actorId,ContentRef): PublicEvidence；applyAction(actorId,ContentRef,action,reason): void（HIDE／RESTORE／评论开关）；inspectContent(actorId,ContentRef): ManagedContent（授权范围内当前状态与正文）；PublicEvidence=(targetType,targetId,authorId,boardId,text,createdAt)；locateForReport(actorId,ContentRef): ContentLocation(label,url) | moderation；内部再次验证可访问性/板块范围。ContentRef 仅 POST/COMMENT，评论 snapshot 含选中评论而非整帖评论 |
 | ChatAccess（chat，周禹佟） | canOpen(actorId,targetId): boolean；只判定双方状态、自聊及双向拉黑，不创建会话 | forum/user 的私聊入口与 PostPermissions；实际打开/发送再次验证 |
 | ChatEvidence（chat，周禹佟） | snapshotReceived(actorId,List<Long> messageIds): MessageEvidence；MessageEvidence=(conversationId,senderId,messages) | moderation；1—20 条，同一发送者/会话，actor 是接收者；只返回所选消息 |
 | BoardAdministration（forum，刘笑云） | list(actorId)、create(actorId,BoardCreate)、update(actorId,boardId,BoardUpdate) | moderation 的 admin HTTP 入口；返回 BoardAdmin，内部核验管理员 |
 | MembershipAdministration（membership，李灏文） | listPlans(actorId)、createPlan(actorId,PlanInput)、updatePlan(actorId,planId,PlanInput)、listOrders(actorId,OrderQuery) | moderation 的 admin HTTP 入口；参数/返回与 OpenAPI 对齐；只读订单不能手工发放 |
 | AccountAdministration（user，张启政） | setRestriction(actorId,targetId,restricted,reason)、replaceRoles(actorId,targetId,RoleUpdate) | moderation；执行最后管理员保护与账号状态更新 |
 | ReportScopeUpdater（moderation，张启政） | movePublicContentScope(postId,newBoardId): void；更新该帖及评论已有举报的 board_id | forum 编辑跨板块时在同一事务发布 PostMoved 领域事件，由 moderation 同步监听调用；不直接修改治理表 |
-| AuditWriter（moderation，张启政） | append(actorId,action,targetType,targetId,reason): auditId | 治理编排层在同一事务内调用；不写私聊正文或凭据 |
+| SystemNotifications（notifications，张启政） | reportUpheld(recipientId,auditId,type,targetId,label,reason): void；调用方先锁作者账号 | moderation；成立消息与处置同事务，source_audit_id 防止重复；仅作者可读 |
+| AuditWriter（moderation，张启政） | append(actorId,action,targetType,targetId,reason): Audit（含 id；targetId 为字符串） | 治理编排层在同一事务内调用；不写私聊正文或凭据 |
 
-US-15 已提供 ForumModeration.snapshotForReport 和 ReportScopeUpdater；公开证据新增 createdAt，保留被举报内容的创建时间；locateForReport 查询当前可访问对象的标题／摘要及定位地址。举报生命周期以[撤回与个人删除变更](../requirements/changes/CR-2026-12-21-us15-report-management.md)为准，治理不把个人删除当作删除证据。US-15 在举报人账号锁内拦截本人 OPEN 的重复对象及任意私信证据重叠，返回 REPORT_ALREADY_PENDING，整次失败不写入部分证据；结束状态不阻止新举报。ForumModeration.applyAction 仍按 US-16／US-17 实施，不通过提交举报直接处置内容。
+US-15 已提供 ForumModeration.snapshotForReport 和 ReportScopeUpdater；公开证据新增 createdAt，保留被举报内容的创建时间；locateForReport 查询当前可访问对象的标题／摘要及定位地址。举报生命周期以[撤回与个人删除变更](../requirements/changes/CR-2026-12-21-us15-report-management.md)为准，治理不把个人删除当作删除证据。US-15 在举报人账号锁内拦截本人 OPEN 的重复对象及任意私信证据重叠，返回 REPORT_ALREADY_PENDING，整次失败不写入部分证据；结束状态不阻止新举报。US-16 已实现 ForumModeration.applyAction 与治理队列、公开证据、处置和审计；lockForModeration 先锁当前板块和内容，允许治理在锁举报前固定权限范围。详见 [版主治理实现](us16-moderation.md)，提交举报本身不直接处置内容。
 
 PublicUser 由输出组装层组合 UserBasic 和 MembershipReader，auth/user 核心身份服务不反向依赖 membership；否则 membership→user→membership 会形成依赖环。MembershipReader 缺少记录返回 inactive/null，不得把查询失败伪装成普通会员。公共 auth/me 的原有 User 结构保持，资料和授权分别走新增端点。
 
@@ -79,3 +80,7 @@ PublicUser 由输出组装层组合 UserBasic 和 MembershipReader，auth/user �
 本文件和配套契约由 OpenAI Codex 辅助编写；功能实施与验收由相应 PR 留证。版本 1.3 关联第 6 课课后概要设计规约 HLD-1.0 与设计评审单，不改变公共服务签名。
 
 US-02 头像范围以 [2026-12-11 变更记录](../requirements/changes/CR-2026-12-11-us02-avatar.md)为准；应用中的头像统一使用 UserAvatar，不能把本站相对头像地址当作第三方登录身份。
+
+US-16 按[合并举报与通知变更](../requirements/changes/CR-2026-12-21-us16-report-groups.md)更新：公开队列按对象合并，WITHDRAWN 不向管理接口返回；批量处置要求精确 reportIds 集合，成立时同事务写入作者系统消息。
+
+公开内容处理记录与恢复按[2026-12-22 变更](../requirements/changes/CR-2026-12-22-us16-content-history.md)实施：ForumModeration 核验恢复条件，moderation 校验 expectedHideAuditId 并同事务追加审计；旧审计与举报结论不删除。

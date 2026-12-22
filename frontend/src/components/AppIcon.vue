@@ -2,6 +2,7 @@
 defineProps<{ name: keyof typeof paths }>()
 
 const paths = {
+  shield: 'M12 2l8 4v6c0 5-8 10-8 10S4 17 4 12V6z M8 12l3 3 5-6',
   report: 'M5 21V3 M5 4c4-3 8 3 14 0v10c-6 3-10-3-14 0',
   search: 'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0 M16 16l5 5',
   plaza: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',

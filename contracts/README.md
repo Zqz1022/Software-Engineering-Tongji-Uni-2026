@@ -20,7 +20,7 @@ US-03 广场使用 `GET /boards`、`GET /campuses` 和 `GET /posts`。[US-09 搜
 
 [US-07 编辑本人帖子](../docs/development/us07-edit.md) 使用 `PUT /posts/{postId}` 提交完整的 `PostInput`，成功返回更新后的 `Post`。跨板块移动的治理联调见该故事的验收说明。
 
-[US-15 提交举报](../docs/development/us15-reports.md) 已实现 POST /reports、GET /reports、GET /reports/{reportId}、GET /reports/{reportId}/messages、POST /reports/{reportId}/withdrawal、DELETE /reports/{reportId}，接入帖子、评论和私聊选定消息，并提供本人举报记录页面、原内容定位、完整私信选择集及撤回／删除；删除只影响本人历史，保留后台证据。举报处理接口仍由 US-16／US-17 实现。
+[US-15 提交举报](../docs/development/us15-reports.md) 已实现 POST /reports、GET /reports、GET /reports/{reportId}、GET /reports/{reportId}/messages、POST /reports/{reportId}/withdrawal、DELETE /reports/{reportId}，接入帖子、评论和私聊选定消息，并提供本人举报记录页面、原内容定位、完整私信选择集及撤回／删除；删除只影响本人历史，保留后台证据。公开举报处理与当前板块处理记录由 US-16 提供；直接隐藏／评论开关会写审计，RESTORE 校验最近隐藏记录并追加审计；私信及平台运营接口仍由 US-17 完成。
 
 在 frontend 目录执行：
 
@@ -53,19 +53,19 @@ pnpm typecheck
 
 ## 错误码与前端处理
 
-| HTTP | code                                                                                     | 处理                                                                               |
-| ---- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| 400  | INVALID_REQUEST                                                                          | 显示输入错误；不写入；包括长度、纯空白、未知字段、非法游标及枚举。                 |
-| 401  | UNAUTHENTICATED                                                                          | 清除本地会话视图，回登录页；不自动重发写请求。                                     |
-| 403  | FORBIDDEN / ACCOUNT_RESTRICTED / VIP_REQUIRED                                            | 分别表示权限或 CSRF 拒绝、本人受限、专属装扮要求有效 VIP；刷新状态，不显示为成功。 |
-| 404  | NOT_FOUND                                                                                | 资源不存在或对当前用户不可见，不区分他人私有资源。                                 |
-| 409  | SELF_CHAT / CHAT_BLOCKED / TARGET_RESTRICTED                                             | 不能自聊、任一方向拉黑、接收方受限；保留输入，不发送。                             |
-| 409  | IDEMPOTENCY_CONFLICT                                                                     | 请求键复用但业务内容不同；拒绝覆盖原结果，用户新操作才换新键。                     |
-| 409  | COMMENTS_CLOSED / ORDER_NOT_PAYABLE                                                      | 刷新帖子或订单；不能强行提交。                                                     |
-| 409  | REPORT_ALREADY_RESOLVED / REPORT_STILL_OPEN / BOARD_CODE_CONFLICT / LAST_ADMIN_PROTECTED | 刷新治理数据或修正请求；不改写已处理结果，不移除最后正常管理员。                   |
-| 429  | RATE_LIMITED                                                                             | 按 Retry-After 秒数重试，不丢弃消息原请求标识。                                    |
-| 503  | PROVIDER_UNAVAILABLE / FEATURE_UNAVAILABLE                                               | 第三方暂时失败／对应渠道或模式未启用；保留已有数据，重新发起登录或查询订单。       |
-| 500  | INTERNAL_ERROR                                                                           | 提示失败或结果待确认；利用幂等键及查询恢复，不能直接当作未写入。                   |
+| HTTP | code                                                                                                          | 处理                                                                               |
+| ---- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 400  | INVALID_REQUEST                                                                                               | 显示输入错误；不写入；包括长度、纯空白、未知字段、非法游标及枚举。                 |
+| 401  | UNAUTHENTICATED                                                                                               | 清除本地会话视图，回登录页；不自动重发写请求。                                     |
+| 403  | FORBIDDEN / ACCOUNT_RESTRICTED / VIP_REQUIRED                                                                 | 分别表示权限或 CSRF 拒绝、本人受限、专属装扮要求有效 VIP；刷新状态，不显示为成功。 |
+| 404  | NOT_FOUND                                                                                                     | 资源不存在或对当前用户不可见，不区分他人私有资源。                                 |
+| 409  | SELF_CHAT / CHAT_BLOCKED / TARGET_RESTRICTED                                                                  | 不能自聊、任一方向拉黑、接收方受限；保留输入，不发送。                             |
+| 409  | IDEMPOTENCY_CONFLICT                                                                                          | 请求键复用但业务内容不同；拒绝覆盖原结果，用户新操作才换新键。                     |
+| 409  | COMMENTS_CLOSED / ORDER_NOT_PAYABLE                                                                           | 刷新帖子或订单；不能强行提交。                                                     |
+| 409  | REPORT_ALREADY_RESOLVED / REPORT_SET_CHANGED / REPORT_STILL_OPEN / BOARD_CODE_CONFLICT / LAST_ADMIN_PROTECTED | 刷新治理数据或修正请求；不改写已处理结果，不移除最后正常管理员。                   |
+| 429  | RATE_LIMITED                                                                                                  | 按 Retry-After 秒数重试，不丢弃消息原请求标识。                                    |
+| 503  | PROVIDER_UNAVAILABLE / FEATURE_UNAVAILABLE                                                                    | 第三方暂时失败／对应渠道或模式未启用；保留已有数据，重新发起登录或查询订单。       |
+| 500  | INTERNAL_ERROR                                                                                                | 提示失败或结果待确认；利用幂等键及查询恢复，不能直接当作未写入。                   |
 
 US-02 已将 requireActive 的受限错误改为 ACCOUNT_RESTRICTED，并补充接口测试；其余使用 ResponseStatusException 的兼容错误仍为 REQUEST_REJECTED。所有新业务操作要求通用 500 错误处理；原有 6 条契约保留其兼容定义。
 

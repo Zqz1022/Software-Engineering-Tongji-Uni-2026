@@ -1,62 +1,16 @@
 <script setup lang="ts">
-import { ref, watch, onBeforeUnmount } from 'vue'
-import {
-  ElAlert,
-  ElDropdown,
-  ElDropdownItem,
-  ElDropdownMenu,
-  type DropdownInstance,
-} from 'element-plus'
-import { useRouter } from 'vue-router'
-import AppIcon from '../components/AppIcon.vue'
-import UserAvatar from '../components/UserAvatar.vue'
-import { useSessionStore } from '../modules/auth/session'
+import AccountMenu from '../components/AccountMenu.vue'
 import { useChatStore } from '../modules/chat/store'
+import { useNotificationStore } from '../modules/notifications/store'
 
-const router = useRouter()
-const session = useSessionStore()
 const chat = useChatStore()
-watch(
-  () => session.user?.id,
-  (id) => {
-    if (id) chat.start(id)
-    else chat.stop()
-  },
-  { immediate: true },
-)
-onBeforeUnmount(() => chat.stop())
-const error = ref('')
-const loggingOut = ref(false)
-const accountDropdown = ref<DropdownInstance>()
-const accountTrigger = ref<HTMLButtonElement>()
+const notifications = useNotificationStore()
 const navigation = [
   { to: '/', label: '广场' },
   { to: '/chat', label: '聊天' },
   { to: '/vip', label: 'VIP' },
+  { to: '/notifications', label: '系统消息' },
 ]
-
-function closeAccountMenu() {
-  accountDropdown.value?.handleClose()
-  accountTrigger.value?.focus()
-}
-
-async function handleAccountCommand(command: string) {
-  if (command === 'account' || command === 'reports') {
-    await router.push('/' + command)
-    return
-  }
-  if (command !== 'logout' || loggingOut.value) return
-  loggingOut.value = true
-  error.value = ''
-  try {
-    await session.logout()
-    await router.replace('/login')
-  } catch {
-    error.value = '退出失败，请重试。'
-  } finally {
-    loggingOut.value = false
-  }
-}
 </script>
 
 <template>
@@ -83,48 +37,18 @@ async function handleAccountCommand(command: string) {
               :aria-label="`${chat.totalUnread} 条未读私信`"
               >{{ chat.totalUnread }}</span
             >
+            <span
+              v-if="item.to === '/notifications' && notifications.unreadCount"
+              class="nav-unread"
+              :aria-label="notifications.unreadCount + ' 条未读系统消息'"
+              >{{ notifications.unreadCount > 99 ? '99+' : notifications.unreadCount }}</span
+            >
           </RouterLink>
         </nav>
-        <el-dropdown
-          ref="accountDropdown"
-          class="account-dropdown"
-          trigger="click"
-          placement="bottom-end"
-          @command="handleAccountCommand"
-        >
-          <button
-            ref="accountTrigger"
-            class="account-trigger"
-            type="button"
-            aria-label="账号菜单"
-            :disabled="loggingOut"
-            @keydown.esc.stop.prevent="closeAccountMenu"
-          >
-            <UserAvatar :src="session.avatarUrl" alt="当前账号头像" />
-            <span class="account-name">{{ session.user?.displayName }}</span>
-            <AppIcon name="chevron" />
-          </button>
-          <template #dropdown>
-            <el-dropdown-menu
-              class="account-menu"
-              @keydown.esc.capture.stop.prevent="closeAccountMenu"
-            >
-              <el-dropdown-item command="account">
-                <AppIcon name="account" />编辑账号
-              </el-dropdown-item>
-              <el-dropdown-item command="reports"
-                ><AppIcon name="report" />我的举报</el-dropdown-item
-              >
-              <el-dropdown-item command="logout" divided :disabled="loggingOut">
-                <AppIcon name="logout" />退出登录
-              </el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
+        <AccountMenu />
       </div>
     </header>
     <main id="main-content" class="app-content" tabindex="-1">
-      <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon role="alert" />
       <RouterView />
     </main>
     <footer class="app-footer">

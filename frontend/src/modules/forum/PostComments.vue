@@ -3,11 +3,17 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError, type CommentPage } from '../../api/client'
 import ReportButton from '../moderation/ReportButton.vue'
+import ModerateContentButton from '../moderation/ModerateContentButton.vue'
 import CommentComposer from './CommentComposer.vue'
 import DeleteContentButton from './DeleteContentButton.vue'
 import ForumByline from './ForumByline.vue'
 
-const props = defineProps<{ postId: number; authorId: number; canComment: boolean }>()
+const props = defineProps<{
+  postId: number
+  boardId: number
+  authorId: number
+  canComment: boolean
+}>()
 const emit = defineEmits<{
   sessionError: [error: ApiError]
   unavailable: []
@@ -49,6 +55,11 @@ function showLatest(id?: number) {
   const target = current ? Math.floor(current.total / current.size) + 1 : 1
   if (target === page.value) retry.value++
   else void router.replace(location(target))
+}
+
+function refreshAfterModeration() {
+  afterRemoval = true
+  retry.value++
 }
 
 function refreshAfterRemoval(deleted: boolean) {
@@ -153,6 +164,12 @@ watch(
               target-type="COMMENT"
               :target-id="item.id"
               label="举报评论"
+            />
+            <ModerateContentButton
+              target-type="COMMENT"
+              :target-id="item.id"
+              :board-id="boardId"
+              @changed="refreshAfterModeration"
             />
             <DeleteContentButton
               kind="comment"

@@ -100,7 +100,9 @@
 | GET /moderation/reports/{reportId}/evidence | getReportEvidence | 读取获授权的指定举报证据 |
 | PUT /moderation/reports/{reportId}/assignment | assignReport | 由管理员分派私聊举报 |
 | POST /moderation/reports/{reportId}/resolution | resolveReport | 按权限处理举报并记录理由 |
-| POST /moderation/content-actions | moderateContent | 按板块授权处置公开内容 |
+| POST /moderation/content-actions | moderateContent | 按板块授权处置公开内容；RESTORE 携带最近隐藏审计 ID 并填写复核理由 |
+| GET /moderation/content-actions | listContentActions | 按当前板块范围分页读取直接操作与举报处置历史 |
+| GET /moderation/contents/{targetType}/{targetId} | getManagedContent | 当前内容、状态与恢复条件 |
 | GET /admin/boards | listAdminBoards | 管理员读取全部板块 |
 | POST /admin/boards | createBoard | 管理员创建板块 |
 | PUT /admin/boards/{boardId} | updateBoard | 管理员更新板块或停用 |
