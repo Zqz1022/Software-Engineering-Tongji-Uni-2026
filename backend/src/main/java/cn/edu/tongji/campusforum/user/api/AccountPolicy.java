@@ -3,8 +3,11 @@ package cn.edu.tongji.campusforum.user.api;
 import java.util.Map;
 import java.util.Set;
 
-/** Shared account checks; administrative authorization will be supplied by governance. */
+/** Read authorization from the database on every request; VIP grants no management rights. */
 public interface AccountPolicy {
     Map<Long, UserBasic> lockUsers(Set<Long> ids);
     void requireActive(long userId);
+    PermissionSet permissions(long userId);
+    void requireAdministrator(long actorId);
+    void requireBoardModerator(long actorId, long boardId);
 }

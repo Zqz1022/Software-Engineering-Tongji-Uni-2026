@@ -3,6 +3,7 @@ package cn.edu.tongji.campusforum.user;
 import cn.edu.tongji.campusforum.common.BusinessException;
 import cn.edu.tongji.campusforum.user.api.AccountPolicy;
 import cn.edu.tongji.campusforum.user.api.UserBasic;
+import cn.edu.tongji.campusforum.user.api.PermissionSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -14,10 +15,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class DatabaseAccountPolicy implements AccountPolicy {
     private final ProfileMapper profiles;
     private final UserService users;
+    private final PermissionMapper permissions;
 
-    public DatabaseAccountPolicy(ProfileMapper profiles, UserService users) {
+    public DatabaseAccountPolicy(ProfileMapper profiles, UserService users, PermissionMapper permissions) {
         this.profiles = profiles;
         this.users = users;
+        this.permissions = permissions;
     }
 
     @Override
@@ -34,4 +37,25 @@ public class DatabaseAccountPolicy implements AccountPolicy {
 
     @Override
     public void requireActive(long userId) { users.requireActive(userId); }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PermissionSet permissions(long userId) {
+        requireActive(userId);
+        return new PermissionSet(permissions.administrator(userId), permissions.boards(userId));
+    }
+
+    @Override
+    public void requireAdministrator(long actorId) {
+        if (!permissions(actorId).administrator()) throw forbidden();
+    }
+
+    @Override
+    public void requireBoardModerator(long actorId, long boardId) {
+        if (!permissions(actorId).canModerate(boardId)) throw forbidden();
+    }
+
+    private static BusinessException forbidden() {
+        return new BusinessException(403, "FORBIDDEN", "没有管理此内容的权限");
+    }
 }

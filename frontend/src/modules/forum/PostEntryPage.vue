@@ -7,6 +7,7 @@ import AppIcon from '../../components/AppIcon.vue'
 import { useSessionStore } from '../auth/session'
 import StartChatButton from '../chat/StartChatButton.vue'
 import ReportButton from '../moderation/ReportButton.vue'
+import ModerateContentButton from '../moderation/ModerateContentButton.vue'
 import PostComposer from './PostComposer.vue'
 import PostArticle from './PostArticle.vue'
 import PostComments from './PostComments.vue'
@@ -158,6 +159,13 @@ watch(
           :target-id="post.id"
           label="举报帖子"
         />
+        <ModerateContentButton
+          target-type="POST"
+          :target-id="post.id"
+          :board-id="post.boardId"
+          :comments-enabled="post.commentsEnabled"
+          @changed="retry++"
+        />
         <DeleteContentButton
           kind="post"
           :id="post.id"
@@ -173,6 +181,7 @@ watch(
       v-if="post && !editing"
       :key="post.id"
       :post-id="post.id"
+      :board-id="post.boardId"
       :author-id="post.author.id"
       :can-comment="canComment"
       @closed="post.commentsEnabled = false"

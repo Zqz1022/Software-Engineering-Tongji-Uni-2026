@@ -3,7 +3,10 @@ import { createPinia, setActivePinia } from 'pinia'
 import { api, ApiError } from '../../api/client'
 import { useSessionStore } from './session'
 
-beforeEach(() => setActivePinia(createPinia()))
+beforeEach(() => {
+  setActivePinia(createPinia())
+  vi.spyOn(api, 'permissions').mockResolvedValue({ administrator: false, moderatedBoardIds: [] })
+})
 
 describe('session state', () => {
   it('restores the saved avatar and clears it when logging out', async () => {
@@ -43,4 +46,19 @@ describe('session state', () => {
     await expect(session.logout()).rejects.toThrow('稍后重试')
     expect(session.user?.id).toBe(1001)
   })
+})
+
+it('uses real board permissions and clears them after logout or failed restore', async () => {
+  const session = useSessionStore()
+  session.user = { id: 1003, displayName: '版主', status: 'ACTIVE' }
+  session.permissions = { administrator: false, moderatedBoardIds: [1] }
+  expect(session.canModerateBoard(1)).toBe(true)
+  expect(session.canModerateBoard(2)).toBe(false)
+  session.user.status = 'RESTRICTED'
+  expect(session.canModerate).toBe(false)
+  session.user.status = 'ACTIVE'
+  vi.spyOn(api, 'logout').mockResolvedValue(undefined)
+  await session.logout()
+  expect(session.permissions).toBeNull()
+  expect(session.canModerateBoard(1)).toBe(false)
 })

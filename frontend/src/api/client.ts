@@ -56,7 +56,40 @@ async function write<T>(
   })
 }
 
+export type PermissionSet = components['schemas']['PermissionSet']
+export type ReportQueue = components['schemas']['ReportTargetQueue']
+export type ReportEvidence = components['schemas']['ReportTargetEvidence']
+export type ReportResolution = components['schemas']['ReportTargetResolution']
+export type ContentAction = components['schemas']['ContentAction']
+export type ContentActivityPage = components['schemas']['ContentActivityPage']
+export type ManagedContentDetail = components['schemas']['ManagedContentDetail']
+
+export type SystemNotification = components['schemas']['SystemNotification']
+export type SystemNotificationPage = components['schemas']['SystemNotificationPage']
+
 export const api = {
+  contentActions: (page = 1, target?: { targetType: 'POST' | 'COMMENT'; targetId: number }) =>
+    request<ContentActivityPage>(
+      '/moderation/content-actions?page=' +
+        page +
+        (target ? '&targetType=' + target.targetType + '&targetId=' + target.targetId : ''),
+    ),
+  managedContent: (type: 'POST' | 'COMMENT', id: number) =>
+    request<ManagedContentDetail>('/moderation/contents/' + type + '/' + id),
+  permissions: () => request<PermissionSet>('/auth/permissions'),
+  moderationReports: (page = 1, status?: ReportQueue['items'][number]['status']) =>
+    request<ReportQueue>('/moderation/reports?page=' + page + (status ? '&status=' + status : '')),
+  reportEvidence: (type: 'POST' | 'COMMENT', id: number) =>
+    request<ReportEvidence>('/moderation/reports/' + type + '/' + id + '/evidence'),
+  resolveReport: (type: 'POST' | 'COMMENT', id: number, input: ReportResolution) =>
+    write<ReportEvidence>('POST', '/moderation/reports/' + type + '/' + id + '/resolution', input),
+  notifications: (page = 1) => request<SystemNotificationPage>('/notifications?page=' + page),
+  notificationUnread: () =>
+    request<components['schemas']['SystemNotificationUnread']>('/notifications/unread-count'),
+  readNotification: (id: number) =>
+    write<SystemNotification>('POST', '/notifications/' + id + '/read'),
+  moderateContent: (input: ContentAction) =>
+    write<components['schemas']['Audit']>('POST', '/moderation/content-actions', input),
   withdrawMyReport: (id: number) => write<Report>('POST', '/reports/' + id + '/withdrawal'),
   deleteMyReport: (id: number) => write<void>('DELETE', '/reports/' + id),
   createReport: (input: ReportInput) => write<Report>('POST', '/reports', input),

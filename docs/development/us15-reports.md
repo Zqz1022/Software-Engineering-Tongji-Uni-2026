@@ -40,7 +40,7 @@
 | POST /reports/{reportId}/withdrawal | 200 Report；仅本人 OPEN 可撤回，WITHDRAWN 重复请求返回原结果，已结案 409 |
 | DELETE /reports/{reportId} | 204；删除本人已结束记录的可见性，待处理 409，重复删除幂等 |
 
-OpenAPI 的这六个操作为 implemented；Report 包含 withdrawnAt、targetAuthorName、targetLabel、targetUrl。列表和详情响应不返回完整私聊证据；本人选定私信通过独立的 ReportedMessages 响应返回 conversationId、senderId、messages（id、sequence、body、createdAt）。服务器从已保存的 moderation_evidence.source_message_id 读取选择集，再用 ChatEvidence 校验接收者权限，不接受客户端追加消息。其余治理操作仍为 planned，不暴露被分派管理员或其他举报人信息。JSON 整数禁止小数截断；显式 null、非整数或重复的消息编号均不能绕过证据校验。
+OpenAPI 的这六个操作为 implemented；Report 包含 withdrawnAt、targetAuthorName、targetLabel、targetUrl。列表和详情响应不返回完整私聊证据；本人选定私信通过独立的 ReportedMessages 响应返回 conversationId、senderId、messages（id、sequence、body、createdAt）。服务器从已保存的 moderation_evidence.source_message_id 读取选择集，再用 ChatEvidence 校验接收者权限，不接受客户端追加消息。本故事的本人接口不暴露被分派管理员或其他举报人信息。公开举报队列、证据和处置由后续 [US-16](us16-moderation.md) 实现；私信分派与处置依 US-17 实施。JSON 整数禁止小数截断；显式 null、非整数或重复的消息编号均不能绕过证据校验。
 
 后端 moderation.ReportService 编排事务，AccountPolicy 校验当前账号；forum.ForumReportEvidence 实现 ForumModeration.snapshotForReport，在提供方模块锁定并核验公开对象。公开证据 PublicEvidence 增加 createdAt，保存内容创建时间。私聊复用现有 ChatEvidence.snapshotReceived，验证接收者、同一会话和同一发送者，只返回指定消息。跨模块不导入其他模块的 Mapper。
 

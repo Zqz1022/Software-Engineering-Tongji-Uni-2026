@@ -374,9 +374,13 @@ select {
     margin-top: 0.5rem;
   }
   .nav-link {
-    flex: 1;
+    flex: 1 1 auto;
     min-width: 0;
-    padding: 1rem 0.75rem;
+    padding: 1rem 0.35rem;
+    white-space: nowrap;
+  }
+  .primary-nav {
+    gap: 0;
   }
   .account-dropdown {
     grid-row: 1;

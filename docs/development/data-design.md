@@ -1,6 +1,6 @@
 # 业务数据与一致性设计
 
-版本 1.4，2026-12-16。对应 [SRS 1.0](../requirements/software-requirements-specification.md)、[US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md)与 [OpenAPI](../../contracts/openapi.yaml)，由[概要设计草稿 HLD-0.4](../design/outline-design-specification.md)引用。本文定义目标关系数据库设计，逐字段类型、键、索引及 CHECK 见[SQL 设计快照](../../models/design/database-schema.sql)；V1/V2 已提供 Spring Session、app_user、forum_board。US-02 的 V3 新增 avatar_url、campus、updated_at 及会员展示读取用的 membership_entitlement、membership_decoration；V4 新增 user_avatar 保存规范化头像；V5 新增六张私聊表，V6 新增帖子及评论表；V7 新增 moderation_report 和 moderation_evidence，具体清单见第 9.3 节；其余字段和表按对应功能逐步实施。迁移与 QQ 分支的协调见 [US-02 实现说明](us02-profile.md)。
+版本 1.5，2026-12-21。对应 [SRS 1.0](../requirements/software-requirements-specification.md)、[US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md)与 [OpenAPI](../../contracts/openapi.yaml)，由[概要设计草稿 HLD-0.4](../design/outline-design-specification.md)引用。本文定义目标关系数据库设计，逐字段类型、键、索引及 CHECK 见[SQL 设计快照](../../models/design/database-schema.sql)；V1/V2 已提供 Spring Session、app_user、forum_board。US-02 的 V3 新增 avatar_url、campus、updated_at 及会员展示读取用的 membership_entitlement、membership_decoration；V4 新增 user_avatar 保存规范化头像；V5 新增六张私聊表，V6 新增帖子及评论表；V7 新增 moderation_report 和 moderation_evidence，V8 扩展本人撤回与个人删除；V9 新增 app_user.administrator、user_board_role 和 audit_event（US-16），正式迁移不授予角色；V10 新增按对象处置关联及 system_notification。具体清单见第 9.3 节；其余字段和表按对应功能逐步实施。迁移与 QQ 分支的协调见 [US-02 实现说明](us02-profile.md)。
 
 ## 1. 类型与迁移规则
 
@@ -92,13 +92,19 @@ outbox 由单应用工作器每 200ms 轮询，事务提交后推送；投递前
 
 公开举报按对应板块授权处理；私聊举报先由管理员分派给一个正常管理员，之后才开放所选证据。管理员队列只返回元数据，不返回可能包含私聊摘录的举报原因/处置理由；这些文本和所选消息一起经过 evidence 授权才提供。账号或授权变化后立即重新判定，不能以曾经分派为永久通行证。
 
-按[US-15 增量变更](../requirements/changes/CR-2026-12-21-us15-report-management.md)，V8 允许本人将 OPEN→WITHDRAWN，记录 withdrawn_at 并清空分派；撤回与管理处理使用同一举报行锁及 OPEN 条件，已撤回不可继续分派或处置。WITHDRAWN／RESOLVED／REJECTED 可设置 reporter_deleted_at，使本人列表和详情不可见，原举报与证据不物理删除；治理查询不能按个人删除标记排除审计资料。
+按[US-15 增量变更](../requirements/changes/CR-2026-12-21-us15-report-management.md)，V8 允许本人将 OPEN→WITHDRAWN，记录 withdrawn_at 并清空分派；撤回与管理处理使用同一举报行锁及 OPEN 条件，已撤回不可继续分派或处置。WITHDRAWN／RESOLVED／REJECTED 可设置 reporter_deleted_at，使本人列表和详情不可见，原举报与证据不物理删除；治理查询不能按个人删除标记排除审计资料；按 US-16 新约定，管理列表和详情必须排除 WITHDRAWN，撤回仅后台保留。
 
-OPEN→RESOLVED（HIDE_CONTENT、RESTRICT_ACCOUNT、NO_ACTION）或 OPEN→REJECTED（DISMISS），都要理由。相同 action+reason 的重复处置返回原结果；不同处理尝试返回 REPORT_ALREADY_RESOLVED。公开对象可隐藏；私聊消息保持历史不删除，只可限制由证据确定的发送者。限制账号复用最后管理员保护，不能另开绕过接口。
+公开举报按 target_type＋target_id 聚合，状态优先 OPEN，再为存在成立结果的 RESOLVED，其余 REJECTED。只有 HIDE_CONTENT（成立并隐藏）或 DISMISS（驳回）两种处置；V10 将旧公开 NO_ACTION 归为驳回。请求 reportIds 须与当前全部 OPEN 集合完全一致，否则 REPORT_SET_CHANGED；同一 resolution_audit_id 对应批次的 action＋reason＋完整 reportIds 重试幂等。用户自己删除结案记录不移除管理历史，撤回则完全排除在管理响应之外。
 
-处置业务效果、report 结束状态和 audit 必须同事务；任何一步失败全部回滚。读取私聊证据同样记录脱敏审计（action=VIEW_REPORT_EVIDENCE、reason=处理已分派举报），无须记录正文。拒绝尝试写安全日志（用户/操作/对象摘要/原因），不伪装为成功 audit_event。
+V10 新增 moderation_report.resolution_audit_id FK audit_event 和索引(target_type,target_id,status,id)；system_notification 含 id、recipient_id FK app_user、source_audit_id FK audit_event、target_type、target_id、target_label VARCHAR(120)、title VARCHAR(120)、content VARCHAR(2000)、created_at、read_at 可空；UNIQUE(recipient_id,source_audit_id)，索引(recipient_id,created_at,id)、(recipient_id,read_at)。成立通知与批量状态／审计／内容操作同事务，收件人只能由服务器已核验的作者身份确定，不包含举报者信息。私信分派和限制账号由 US-17 实施，复用管理员保护，不能通过公开对象接口处理。
+
+处置业务效果、report 结束状态、audit 和成立系统消息必须同事务；任何一步失败全部回滚。读取私聊证据同样记录脱敏审计（action=VIEW_REPORT_EVIDENCE、reason=处理已分派举报），无须记录正文。拒绝尝试写安全日志（用户/操作/对象摘要/原因），不伪装为成功 audit_event。
+
+处理记录从已有 audit_event 读取 POST／COMMENT 的处置动作，按对象当前板块授权；包含直接操作与举报处置，排除私信和证据读取事件。RESTORE 仅将 HIDDEN 改为 VISIBLE，DELETED 不恢复。账号→板块→父帖→评论→最新可见性审计锁内校验 expectedHideAuditId、板块启用与父帖可见；成功同事务追加 RESTORE 审计，失败回滚。复用原表及索引，无迁移，不修改举报结论与原通知。
 
 ## 7. 锁顺序与跨模块事务
+
+历史兼容：V10 之前举报处置的 audit_event.target_type 为 REPORT、target_id 为举报编号。处理记录与最新可见性审计查询同时识别旧引用和新版 POST／COMMENT 引用；由 moderation_report 的原对象定位当前内容及板块。保留原审计和旧 resolution_audit_id 空值，无数据回写／迁移；NO_ACTION 仅用于历史展示，不改变内容隐藏状态，也不能成为恢复操作的版本依据。
 
 统一顺序：administration_guard（仅角色或限制变更）→ 涉及的 app_user 按 ID 升序 → entitlement → order → forum_board 按 ID → forum_post → forum_comment → chat_conversation → read_position → report → 审计/outbox 插入。不涉及的节点跳过。治理可先无锁读取目标 ID 以确定锁集，获取锁后重新验证对象归属、权限和状态。报告处理在开始时就知道是否需要 administration_guard，不要锁 report 后反向获取用户锁。
 
