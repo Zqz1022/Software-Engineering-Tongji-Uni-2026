@@ -28,15 +28,17 @@ public class ModerationService {
     private final ForumModeration forum;
     private final ModerationMapper reports;
     private final AuditWriter audits;
+    private final AuditMapper auditRecords;
     private final SystemNotifications notifications;
     private final TransactionTemplate transaction;
     private final ObjectMapper json;
     private final Clock clock;
 
     public ModerationService(AccountPolicy accounts, ForumModeration forum, ModerationMapper reports,
-            AuditWriter audits, SystemNotifications notifications, TransactionTemplate transaction, ObjectMapper json, Clock clock) {
+            AuditWriter audits, AuditMapper auditRecords, SystemNotifications notifications, TransactionTemplate transaction, ObjectMapper json, Clock clock) {
         this.accounts=accounts; this.forum=forum; this.reports=reports; this.audits=audits;
         this.notifications=notifications; this.transaction=transaction; this.json=json; this.clock=clock;
+        this.auditRecords=auditRecords;
     }
 
     public Queue list(long actorId, Query query) {
@@ -101,9 +103,47 @@ public class ModerationService {
     public AuditWriter.Audit moderate(long actorId, ContentInput input) {
         input.validate();
         return execute(actorId,"CONTENT_"+input.action(),input.targetId(),() -> Set.of(actorId),lockedIds -> {
+            if (input.action() == ForumModeration.ContentAction.RESTORE) {
+                forum.lockForModeration(actorId, input.content());
+                var previous = auditRecords.latestVisibility(input.targetType().name(), input.targetId());
+                if (!isHide(previous) || previous.id() != input.expectedHideAuditId())
+                    throw new BusinessException(409,"CONTENT_STATE_CHANGED","隐藏操作已变化，请刷新核查后再恢复");
+            }
             forum.applyAction(actorId,input.content(),input.action(),input.reason());
             return audits.append(actorId,input.action().name(),input.targetType().name(),Long.toString(input.targetId()),input.reason());
         });
+    }
+
+    public ActivityPage activities(long actorId, ActivityQuery query) {
+        return execute(actorId,"LIST_CONTENT_ACTIONS",query.targetId(),() -> Set.of(actorId), lockedIds -> {
+            var permissions = accounts.permissions(actorId);
+            if (!permissions.canModerate()) throw forbidden();
+            if (query.targetId() != null)
+                forum.lockForModeration(actorId, new ContentRef(ForumModeration.ContentType.valueOf(query.targetType()),query.targetId()));
+            long total = auditRecords.countActivities(actorId, permissions.administrator(), query);
+            var page = query.pagination();
+            return new ActivityPage(page.offset() >= total ? List.of()
+                    : auditRecords.activities(actorId, permissions.administrator(), query, page.offset()),page.page(),page.size(),total);
+        });
+    }
+
+    public ContentDetail inspect(long actorId, ContentRef ref) {
+        validate(ref);
+        return execute(actorId,"VIEW_MANAGED_CONTENT",ref.targetId(),() -> Set.of(actorId),lockedIds -> {
+            var current = forum.inspectContent(actorId, ref);
+            var previous = auditRecords.latestVisibility(ref.targetType().name(),ref.targetId());
+            String blocked = "DELETED".equals(current.visibility()) ? "内容已删除，不能恢复展示。"
+                    : !"HIDDEN".equals(current.visibility()) ? "此内容当前未被隐藏。"
+                    : !current.boardEnabled() ? "所属板块已停用，暂不能恢复展示。"
+                    : !"VISIBLE".equals(current.parentVisibility()) ? "所属帖子不可见，请先恢复帖子；已删除的帖子不能恢复。"
+                    : !isHide(previous) ? "缺少可关联的隐藏记录，不能恢复展示。" : null;
+            return new ContentDetail(current,isHide(previous) ? previous.id() : null,blocked==null,blocked,
+                    forum.locateForReport(actorId,ref).url());
+        });
+    }
+
+    private static boolean isHide(AuditWriter.Audit audit) {
+        return audit != null && (audit.action().equals("HIDE") || audit.action().equals("RESOLVE_REPORT_HIDE_CONTENT"));
     }
 
     private List<Row> lockPublic(long actorId, ContentRef ref) {

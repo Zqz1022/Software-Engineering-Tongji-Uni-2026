@@ -191,9 +191,11 @@
 | POST /moderation/reports/{targetType}/{targetId}/resolution | 统一处理待处理举报（resolveReportedTarget）   | action、reason、reportIds                      | ReportTargetEvidence |
 | POST /moderation/content-actions                            | 直接管理公开内容（moderateContent）           | targetType、targetId、action、reason           | 201 Audit            |
 
+GET /moderation/content-actions（listContentActions）按当前板块权限分页读取公开处理记录，targetType／targetId 须同时提供；GET /moderation/contents/{targetType}/{targetId}（getManagedContent）读取当前内容与恢复条件。旧版 REPORT／举报编号引用在读取时通过原举报映射为公开对象，与新版记录共同参与历史与恢复版本判断，原审计不回写；历史 NO_ACTION 仅展示。直接操作和举报处置共用审计来源；历史标题与作者名按当前内容显示，理由、操作人 ID 与时间保留原记录。RESTORE 只适用于 HIDDEN，且板块启用、父帖可见；不恢复 DELETED，不联动恢复单独隐藏的评论。
+
 队列每个 targetType＋targetId 仅一条，total 为对象数，按 firstReportedAt、targetType、targetId 升序。状态优先 OPEN，否则曾有成立为 RESOLVED，其余为 REJECTED。详情 reports 数组包含各条有效原因、时间、原始快照及处置结果，不包含举报者身份。全部撤回时详情返回 404。
 
-处置只接受 HIDE_CONTENT／DISMISS，reportIds 必须精确等于当前待处理集合，否则 `409 REPORT_SET_CHANGED`。相同批次的 action＋reason＋完整 reportIds 重试幂等。成立时统一隐藏、结案，并给作者发送一条系统消息；驳回不发送成立通知。内容、批量状态、审计、通知同事务回滚。直接 HIDE／CLOSE_COMMENTS／OPEN_COMMENTS 不代替举报结案。
+处置只接受 HIDE_CONTENT／DISMISS，reportIds 必须精确等于当前待处理集合，否则 `409 REPORT_SET_CHANGED`。相同批次的 action＋reason＋完整 reportIds 重试幂等。成立时统一隐藏、结案，并给作者发送一条系统消息；驳回不发送成立通知。内容、批量状态、审计、通知同事务回滚。直接 HIDE／CLOSE_COMMENTS／OPEN_COMMENTS 不代替举报结案。RESTORE 携带 expectedHideAuditId 恢复展示，保留原审计与举报结论；状态或最近隐藏记录变化返回 CONTENT_STATE_CHANGED。
 
 US-17 的按编号接口 `GET /moderation/reports/{reportId}/evidence`、`PUT /moderation/reports/{reportId}/assignment`、`POST /moderation/reports/{reportId}/resolution` 仍为 planned，预留给管理员分派的私信治理；当前无运行实现，不向版主提供私信内容。
 

@@ -29,14 +29,37 @@ public final class ModerationModels {
         }
     }
     public record ContentInput(ForumModeration.ContentType targetType, Long targetId,
-            ForumModeration.ContentAction action, String reason) {
+            ForumModeration.ContentAction action, String reason, Long expectedHideAuditId) {
         void validate() {
             ReportInput.requireId(targetId);
             ActionReason.validate(reason);
             if (targetType == null || action == null
-                    || (targetType == ForumModeration.ContentType.COMMENT && action != ForumModeration.ContentAction.HIDE)) throw invalid();
+                    || (targetType == ForumModeration.ContentType.COMMENT && action != ForumModeration.ContentAction.HIDE
+                        && action != ForumModeration.ContentAction.RESTORE)) throw invalid();
+            if (action == ForumModeration.ContentAction.RESTORE) ReportInput.requireId(expectedHideAuditId);
+            else if (expectedHideAuditId != null) throw invalid();
         }
         ForumModeration.ContentRef content() { return new ForumModeration.ContentRef(targetType, targetId); }
+    }
+    public record Activity(long id, long actorId, String actorName, String action, String targetType,
+            long targetId, String targetAuthorName, String targetLabel, long boardId, String boardName,
+            String reason, Instant createdAt) {}
+    public record ActivityPage(List<Activity> items, long page, int size, long total) {}
+    public record ContentDetail(ForumModeration.ManagedContent content, Long restoreAuditId,
+            boolean canRestore, String restoreBlockedReason, String targetUrl) {}
+    record ActivityQuery(ReportQuery pagination, String targetType, Long targetId) {
+        static ActivityQuery parse(MultiValueMap<String,String> params) {
+            var types = params.get("targetType");
+            var ids = params.get("targetId");
+            if ((types == null) != (ids == null)) throw invalid();
+            Long id = null;
+            if (types != null) {
+                if (types.size() != 1 || ids.size() != 1 || !List.of("POST", "COMMENT").contains(types.getFirst())) throw invalid();
+                try { id = Long.valueOf(ids.getFirst()); } catch (NumberFormatException error) { throw invalid(); }
+                ReportInput.requireId(id);
+            }
+            return new ActivityQuery(ReportQuery.parse(params), types == null ? null : types.getFirst(), id);
+        }
     }
     record Query(ReportQuery pagination, String status) {
         static Query parse(MultiValueMap<String,String> params) {

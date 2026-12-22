@@ -12,6 +12,14 @@ import org.springframework.web.bind.annotation.*;
 public class ModerationController {
     private final ModerationService moderation;
     public ModerationController(ModerationService moderation) { this.moderation=moderation; }
+    @GetMapping("/content-actions")
+    public ActivityPage activities(Principal principal, @RequestParam MultiValueMap<String,String> params) {
+        return moderation.activities(Long.parseLong(principal.getName()), ActivityQuery.parse(params));
+    }
+    @GetMapping("/contents/{targetType}/{targetId}")
+    public ContentDetail inspect(Principal principal, @PathVariable ContentType targetType, @PathVariable long targetId) {
+        return moderation.inspect(Long.parseLong(principal.getName()), new ContentRef(targetType,targetId));
+    }
     @GetMapping("/reports")
     public Queue list(Principal principal, @RequestParam MultiValueMap<String,String> params) {
         return moderation.list(Long.parseLong(principal.getName()), Query.parse(params));

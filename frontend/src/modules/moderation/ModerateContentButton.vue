@@ -11,12 +11,13 @@ const props = defineProps<{
   boardId: number
   commentsEnabled?: boolean
 }>()
-const emit = defineEmits<{ changed: [action: ContentAction['action']] }>()
+type DirectAction = Exclude<ContentAction['action'], 'RESTORE'>
+const emit = defineEmits<{ changed: [action: DirectAction] }>()
 const session = useSessionStore()
 const allowed = computed(() => session.canModerateBoard(props.boardId))
 const open = ref(false)
 const busy = ref(false)
-const action = ref<ContentAction['action']>('HIDE')
+const action = ref<DirectAction>('HIDE')
 const reason = ref('')
 const error = ref('')
 const valid = computed(() => !!reason.value.trim() && [...reason.value].length <= 1000)

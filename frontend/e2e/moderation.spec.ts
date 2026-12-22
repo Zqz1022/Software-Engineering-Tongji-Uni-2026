@@ -59,8 +59,10 @@ test('US-16 grouped reasons, withdrawn privacy and one author notification', asy
       ).status(),
     ).toBe(403)
     await moderator!.getByRole('button', { name: '账号菜单' }).click()
-    await moderator!.getByRole('menuitem', { name: '举报管理' }).click()
+    await moderator!.getByRole('menuitem', { name: '版主工作台' }).click()
     await expect(moderator!.getByRole('heading', { name: '举报管理', exact: true })).toBeVisible()
+    await expect(moderator!.getByRole('navigation', { name: '主要导航' })).toHaveCount(0)
+    await expect(moderator!.getByRole('region', { name: '管理范围' })).toContainText('课程组队')
     const card = moderator!.locator('a[href="/moderation/reports/POST/' + post.id + '"]')
     await expect(card).toHaveCount(1)
     await expect(card).toContainText('2 条有效举报')
@@ -114,11 +116,20 @@ test('US-16 grouped reasons, withdrawn privacy and one author notification', asy
     await moderator!.reload()
     await expect(moderator!.locator('.reasons > summary')).toBeVisible()
     await moderator!.locator('.reasons > summary').click()
-    await expect(moderator!.locator('.app-header')).toHaveCount(1)
+    await expect(moderator!.locator('.management-header')).toHaveCount(1)
     expect(
       await moderator!.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     ).toBe(true)
     await moderator!.screenshot({ path: info.outputPath('moderation-mobile.png'), fullPage: true })
+    await moderator!.getByRole('link', { name: '查看内容状态与处理记录' }).click()
+    await moderator!.getByLabel('恢复理由').fill('复核后允许重新展示，保留原结案记录')
+    await moderator!.getByRole('button', { name: '确认恢复展示' }).click()
+    await expect(moderator!.locator('.content-detail .badge')).toHaveText('未隐藏')
+    expect((await reporter!.request.get('/api/v1/posts/' + post.id)).status()).toBe(200)
+    const originalReport = await (
+      await reporter!.request.get('/api/v1/reports/' + report.id)
+    ).json()
+    expect(originalReport.status).toBe('RESOLVED')
   } finally {
     await Promise.all(contexts.map((c) => c.close()))
   }

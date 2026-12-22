@@ -171,6 +171,9 @@ function changeStatus(event: Event) {
         <h2>{{ title(target) }}</h2>
         <span class="badge">{{ statuses[target.status] }}</span>
       </div>
+      <RouterLink :to="'/moderation/content/' + target.targetType + '/' + target.targetId"
+        >查看内容状态与处理记录</RouterLink
+      >
       <dl>
         <dt>举报对象</dt>
         <dd>

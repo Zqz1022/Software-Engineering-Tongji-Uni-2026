@@ -928,6 +928,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/moderation/contents/{targetType}/{targetId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查看授权范围内的内容及恢复条件
+         * @description 可读取隐藏／删除内容用于核查，不改变普通用户访问规则。仅 HIDDEN 且板块启用、父帖可见、具有最近隐藏审计时 canRestore=true。已删除内容不能恢复。restoreAuditId 用于恢复时校验最近隐藏记录，避免覆盖后续处置；同时识别旧版 REPORT/举报编号和新版内容引用，不依赖旧记录的 resolution_audit_id。
+         */
+        get: operations["getManagedContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/moderation/content-actions": {
         parameters: {
             query?: never;
@@ -935,11 +955,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * 分页查看公开内容处理记录
+         * @description 读取既有 audit_event，不生成虚假举报。包含直接隐藏、恢复、评论开关及举报成立／驳回，排除私信和证据读取事件。按 createdAt DESC,id DESC 排序；版主只看当前授权板块，内容移动后按新板块核验。targetType 与 targetId 必须同时提供，查询该对象全部处理历史。标题和作者名为当前值，操作时间、操作人 ID 和理由是历史记录。兼容旧版 REPORT/举报编号引用，通过原举报定位公开对象，原审计不回写；历史 NO_ACTION 仅显示，不可作为新处理方式。
+         */
+        get: operations["listContentActions"];
         put?: never;
         /**
          * 按板块授权处置公开内容
-         * @description 版主限所属板块，管理员全站。HIDE 适用于帖子和评论；CLOSE_COMMENTS/OPEN_COMMENTS 只适用于未删除帖子。父帖隐藏后普通详情/评论也不可访问；操作和理由记审计。
+         * @description 版主限所属板块，管理员全站。HIDE/RESTORE 适用于帖子和评论；CLOSE_COMMENTS/OPEN_COMMENTS 只适用于未删除帖子。RESTORE 必须提交 expectedHideAuditId，与最新隐藏审计严格匹配；已删除、父帖不可见、板块停用或后续处置导致条件变化时返回 409 CONTENT_STATE_CHANGED。恢复同事务新增审计，不改写举报结论、旧操作或旧通知。父帖恢复不自动恢复单独隐藏的评论。
          */
         post: operations["moderateContent"];
         delete?: never;
@@ -1848,8 +1872,79 @@ export interface components {
             /** Format: int64 */
             targetId: number;
             /** @enum {string} */
-            action: "HIDE" | "CLOSE_COMMENTS" | "OPEN_COMMENTS";
+            action: "HIDE" | "RESTORE" | "CLOSE_COMMENTS" | "OPEN_COMMENTS";
             reason: string;
+            /**
+             * Format: int64
+             * @description RESTORE 必填，使用详情返回的 restoreAuditId；其他操作不提交。
+             */
+            expectedHideAuditId?: number;
+        } & ({
+            /** @enum {string} */
+            action?: "RESTORE";
+        } | {
+            /** @enum {string} */
+            action?: "HIDE" | "CLOSE_COMMENTS" | "OPEN_COMMENTS";
+        });
+        ContentActivity: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            actorId: number;
+            actorName: string;
+            /** @enum {string} */
+            action: "HIDE" | "RESTORE" | "CLOSE_COMMENTS" | "OPEN_COMMENTS" | "RESOLVE_REPORT_HIDE_CONTENT" | "RESOLVE_REPORT_DISMISS" | "RESOLVE_REPORT_NO_ACTION";
+            /** @enum {string} */
+            targetType: "POST" | "COMMENT";
+            /** Format: int64 */
+            targetId: number;
+            targetAuthorName: string;
+            targetLabel: string;
+            /** Format: int64 */
+            boardId: number;
+            boardName: string;
+            reason: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ContentActivityPage: {
+            items: components["schemas"]["ContentActivity"][];
+            /** Format: int64 */
+            page: number;
+            size: number;
+            /** Format: int64 */
+            total: number;
+        };
+        ManagedContent: {
+            /** @enum {string} */
+            targetType: "POST" | "COMMENT";
+            /** Format: int64 */
+            targetId: number;
+            /** Format: int64 */
+            boardId: number;
+            boardName: string;
+            authorName: string;
+            label: string;
+            body: string;
+            /** @enum {string} */
+            visibility: "VISIBLE" | "HIDDEN" | "DELETED";
+            boardEnabled: boolean;
+            /**
+             * @description POST 使用 VISIBLE；COMMENT 为所属帖子的当前状态。
+             * @enum {string}
+             */
+            parentVisibility: "VISIBLE" | "HIDDEN" | "DELETED";
+            commentsEnabled: boolean;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ManagedContentDetail: {
+            content: components["schemas"]["ManagedContent"];
+            /** Format: int64 */
+            restoreAuditId: number | null;
+            canRestore: boolean;
+            restoreBlockedReason: string | null;
+            targetUrl: string | null;
         };
         Audit: {
             /** Format: int64 */
@@ -3763,6 +3858,64 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getManagedContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                targetType: "POST" | "COMMENT";
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedContentDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listContentActions: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+                targetType?: "POST" | "COMMENT";
+                targetId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentActivityPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
     };

@@ -4,7 +4,7 @@
 
 对应 [US-16](../requirements/user-stories.md#us-16)、[需求增量变更](../requirements/changes/CR-2026-12-21-us16-report-groups.md)和 [OpenAPI](../../contracts/openapi.yaml)。
 
-头像菜单「举报管理」进入 `/moderation`。队列以「对象类型＋对象编号」合并，同一帖子或评论只有一张卡片，显示有效举报数量和待处理数量。状态为待处理、举报成立、已驳回；默认查看待处理。只要还有待处理举报，对象状态就是待处理；否则曾有成立结果为举报成立，其余为已驳回。计数、排序、详情原因均排除用户已撤回的举报；全部撤回时对象不再出现，详情返回 404。
+版主头像菜单「版主工作台」进入 `/moderation`。队列以「对象类型＋对象编号」合并，同一帖子或评论只有一张卡片，显示有效举报数量和待处理数量。状态为待处理、举报成立、已驳回；默认查看待处理。只要还有待处理举报，对象状态就是待处理；否则曾有成立结果为举报成立，其余为已驳回。计数、排序、详情原因均排除用户已撤回的举报；全部撤回时对象不再出现，详情返回 404。
 
 卡片进入 `/moderation/reports/:targetType/:targetId`。在「举报原因」处展开各条有效举报的原因、时间、状态及各自提交时的内容快照，不展示举报人身份。不同时间、不同内容版本的证据分别保留。原文隐藏／删除后定位链接不可用，快照仍可查看。本人删除已结案记录不影响治理历史。
 
@@ -15,6 +15,16 @@
 顶部「系统消息」栏目进入 `/notifications`，提供本人消息分页及标记已读。未读数每 30 秒及页面恢复可见时更新；打开系统消息或标记已读后立即刷新计数。退出或切换账号清除旧计数并忽略旧请求结果。
 
 帖子详情的「管理帖子」仍提供隐藏、关闭／开放评论；「管理评论」提供隐藏。这些直接管理操作与举报结案独立，不能代替核查举报。
+
+工作台的「处理记录」进入 /moderation/actions，读取已有审计，展示直接操作及举报处置的操作人、时间和理由。点击内容进入 /moderation/content/:targetType/:targetId，可以读取授权范围内的当前内容、隐藏状态与分页操作历史。举报详情也提供「查看内容状态与处理记录」入口。
+
+兼容早期以 REPORT／举报编号为对象的审计：读取时通过原举报定位 POST／COMMENT，与新版直接关联内容的审计一起展示，并共同确定最近一次隐藏／恢复。原审计的编号、操作人、时间、理由和存储对象不修改；不依赖旧记录为空的 resolution_audit_id。旧版 NO_ACTION 仅在历史中标为「核查完成，未处置（历史记录）」，不能作为新处置提交。私信审计不会进入公开内容处理记录，内容移动后仍按当前板块授权。
+
+该兼容修正已通过 34 项治理集成测试（含 3 项旧记录回归）、36 项后端单元测试、7 项处理记录前端测试及构建／契约／格式检查。旧帖子与其评论都隐藏时，先恢复帖子，再恢复评论；查询兼容不会自动改变内容状态。
+
+被隐藏的帖子／评论可以填写复核理由并「恢复展示」，成功后新增 RESTORE 记录，原记录保留。已删除内容不能恢复；板块停用或评论父帖不可见时暂不允许恢复。恢复帖子不自动恢复单独隐藏的评论，不改变评论开关或已结案举报状态。依据见[处理记录与恢复变更](../requirements/changes/CR-2026-12-22-us16-content-history.md)。
+
+工作台使用独立 ManagementLayout，保留返回论坛及账号菜单；管理员从 /admin 概览进入同一个公开举报队列。前端路由按实时权限拒绝普通用户访问，后端仍逐次核验范围。结构与后续 US-17 边界见[管理工作台约定](management-workspace.md)。
 
 ## 本地联调
 
@@ -43,6 +53,8 @@
 | GET /moderation/reports/{targetType}/{targetId}/evidence | ReportTargetEvidence：target、定位信息、有效 reports 数组 |
 | POST /moderation/reports/{targetType}/{targetId}/resolution | ReportTargetResolution：action、reason、reportIds；返回更新后的整组证据 |
 | POST /moderation/content-actions | 直接内容管理，返回 Audit |
+| GET /moderation/content-actions | 当前授权板块的公开处理历史；targetType／targetId 同时提供时限定对象；按时间及 ID 倒序分页 |
+| GET /moderation/contents/{targetType}/{targetId} | 管理内容详情、canRestore、restoreAuditId 与不能恢复的原因 |
 | GET /notifications | 本人系统消息列表，倒序分页 |
 | GET /notifications/unread-count | 本人未读数 |
 | POST /notifications/{id}/read | 本人消息幂等标记已读，他人消息与不存在均为 404；要求 CSRF |
@@ -53,6 +65,8 @@ V9 提供实时角色与 audit_event。V10 新增 moderation_report.resolution_a
 
 US-17 的私信分派、证据和处置仍为 planned，使用独立的按举报编号接口，本轮不向版主或管理员开放私信数据。HTTP 开发契约以 OpenAPI 中对应操作为准。
 
+RESTORE 仍提交到 content-actions，必须携带详情返回的 expectedHideAuditId（取 restoreAuditId）。锁定账号→当前板块→父帖→评论→最近可见性审计后核验，不能使用旧页面覆盖后续隐藏／恢复；冲突返回 CONTENT_STATE_CHANGED。展示条件与状态写入由 ForumModeration 负责，审计与业务同事务，无新增迁移。原有举报请求的幂等重放只返回结果，不会重新隐藏已恢复内容。
+
 ## 验证入口
 
 - 后端 ModerationIT：多人同对象合并、POST/COMMENT 区分、过滤撤回、严格集合匹配、统一处置与批次幂等、作者通知与已读权限、跨板块拒绝、证据保留、撤回并发、通知／审计故障回滚。
@@ -60,6 +74,8 @@ US-17 的私信分派、证据和处置仍为 planned，使用独立的按举报
 - 浏览器 moderation.spec.ts：多账号举报合并、撤回信息不可见、统一处置后作者仅一条通知、已读刷新、手机页面；reports.spec.ts 回归 US-15。
 
 常规命令：后端 `./mvnw verify`；前端 `pnpm test`、`pnpm api:check`、`pnpm build`、`pnpm format:check`。启动 dev 后端后执行 `pnpm exec playwright test e2e/moderation.spec.ts e2e/reports.spec.ts`。
+
+2026-12-22 处理记录／恢复展示增量验证：完整后端 verify 通过 36 项单元测试与 166 项集成测试；前端 149 项测试、构建、类型与契约一致性检查通过。ModerationIT 覆盖直接操作历史、帖子／评论恢复、跨板块与管理员范围、旧隐藏版本、并发恢复、父帖与删除约束、审计失败回滚和不改写原举报结论。Chrome 运行 content-actions、moderation、management 三个 spec，共 7 个场景通过；使用独立测试库及 5183／8082 端口，手机截图核验完成。重启后端、刷新前端即可体验本增量，数据库结构不变。
 
 2026-12-21 本地验证结果：
 

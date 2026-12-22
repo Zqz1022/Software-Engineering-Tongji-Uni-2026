@@ -354,6 +354,239 @@ class ModerationIT {
         } finally { reset(notificationSpy); cleanup(first); cleanup(second); }
     }
 
+    long hide(String type, long id) throws Exception {
+        return json.readTree(mvc.perform(action(type,id,"HIDE","1003")).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).get("id").asLong();
+    }
+    MockHttpServletRequestBuilder restore(String type,long id,long audit,String actor) throws Exception {
+        return write("/moderation/content-actions",actor,Map.of("targetType",type,"targetId",id,
+                "action","RESTORE","reason","复核后恢复展示","expectedHideAuditId",audit));
+    }
+    MockHttpServletRequestBuilder inspect(String type,long id,String actor) {
+        return get("/api/v1/moderation/contents/"+type+"/"+id).with(user(actor));
+    }
+
+    @Test
+    void directActionsHaveReadableScopedPaginatedHistoryWithoutCreatingReports() throws Exception {
+        mvc.perform(action("POST",1,"CLOSE_COMMENTS","1003")).andExpect(status().isCreated());
+        hide("POST",1);
+        jdbc.update("INSERT INTO audit_event(actor_id,action,target_type,target_id,reason,created_at) VALUES(1003,'HIDE','MESSAGE','1','私信信息不可泄漏',UTC_TIMESTAMP(3)),(1003,'VIEW_REPORT_EVIDENCE','POST','1','读取证据不属于处置',UTC_TIMESTAMP(3))");
+        mvc.perform(get("/api/v1/moderation/content-actions?size=1").with(user("1003")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.items[0].action").value("HIDE"))
+                .andExpect(jsonPath("$.items[0].actorId").value(1003))
+                .andExpect(jsonPath("$.items[0].actorName").isString())
+                .andExpect(jsonPath("$.items[0].reason").value("核实违反规范"));
+        mvc.perform(get("/api/v1/moderation/content-actions?size=1&page=2").with(user("1003")))
+                .andExpect(jsonPath("$.items[0].action").value("CLOSE_COMMENTS"));
+        mvc.perform(get("/api/v1/moderation/content-actions?targetType=COMMENT&targetId=1").with(user("1003")))
+                .andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get("/api/v1/moderation/content-actions").with(user("1002"))).andExpect(jsonPath("$.total").value(0));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM moderation_report",Integer.class)).isZero();
+        for(String query:List.of("page=0","size=101","targetType=POST","targetId=1","targetType=MESSAGE&targetId=1",
+                "targetType=POST&targetId=x","targetType=POST&targetId=1&targetId=2"))
+            mvc.perform(get("/api/v1/moderation/content-actions?"+query).with(user("1003"))).andExpect(status().isBadRequest());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings={"POST","COMMENT"})
+    void restoresHiddenContentAndAppendsHistoryWithoutDeletingOriginalAction(String type) throws Exception {
+        long audit=hide(type,1);
+        mvc.perform(inspect(type,1,"1003")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.visibility").value("HIDDEN"))
+                .andExpect(jsonPath("$.content.body").isString())
+                .andExpect(jsonPath("$.canRestore").value(true)).andExpect(jsonPath("$.restoreAuditId").value(audit));
+        mvc.perform(restore(type,1,audit,"1003")).andExpect(status().isCreated()).andExpect(jsonPath("$.action").value("RESTORE"));
+        mvc.perform(inspect(type,1,"1003")).andExpect(jsonPath("$.content.visibility").value("VISIBLE"))
+                .andExpect(jsonPath("$.canRestore").value(false)).andExpect(jsonPath("$.targetUrl").isString());
+        mvc.perform(get("/api/v1/posts/1").with(user("1004"))).andExpect(status().isOk());
+        if(type.equals("COMMENT")) mvc.perform(get("/api/v1/posts/1/comments").with(user("1004"))).andExpect(jsonPath("$.total").value(2));
+        mvc.perform(get("/api/v1/moderation/content-actions?targetType="+type+"&targetId=1").with(user("1003")))
+                .andExpect(jsonPath("$.total").value(2)).andExpect(jsonPath("$.items[0].action").value("RESTORE"))
+                .andExpect(jsonPath("$.items[1].id").value(audit)).andExpect(jsonPath("$.items[1].reason").value("核实违反规范"));
+        mvc.perform(restore(type,1,audit,"1003")).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONTENT_STATE_CHANGED"));
+    }
+
+    @Test
+    void restorationDoesNotRewriteResolutionOrCauseItsReplayToHideAgain() throws Exception {
+        long report=report("POST",1);
+        mvc.perform(resolve(report,"1003","HIDE_CONTENT","举报核查")).andExpect(status().isOk());
+        long audit=jdbc.queryForObject("SELECT resolution_audit_id FROM moderation_report WHERE id=?",Long.class,report);
+        mvc.perform(restore("POST",1,audit,"1003")).andExpect(status().isCreated());
+        mvc.perform(resolve(report,"1003","HIDE_CONTENT","举报核查")).andExpect(status().isOk());
+        assertThat(state(report)).isEqualTo("RESOLVED");
+        assertThat(jdbc.queryForObject("SELECT visibility FROM forum_post WHERE id=1",String.class)).isEqualTo("VISIBLE");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM system_notification",Integer.class)).isEqualTo(1);
+        mvc.perform(get("/api/v1/moderation/content-actions").with(user("1003")))
+                .andExpect(jsonPath("$.total").value(2)).andExpect(jsonPath("$.items[1].action").value("RESOLVE_REPORT_HIDE_CONTENT"));
+    }
+
+    @Test
+    void restorationCannotResurrectDeletedContentOrExposeAHiddenParentOrDisabledBoard() throws Exception {
+        long commentAudit=hide("COMMENT",1), postAudit=hide("POST",1);
+        mvc.perform(inspect("COMMENT",1,"1003")).andExpect(jsonPath("$.canRestore").value(false));
+        mvc.perform(restore("COMMENT",1,commentAudit,"1003")).andExpect(status().isConflict());
+        mvc.perform(restore("POST",1,postAudit,"1003")).andExpect(status().isCreated());
+        // Restoring a post does not change comments that were separately hidden.
+        assertThat(jdbc.queryForObject("SELECT visibility FROM forum_comment WHERE id=1",String.class)).isEqualTo("HIDDEN");
+        jdbc.update("UPDATE forum_board SET enabled=FALSE WHERE id=1"); sql.clearCache();
+        mvc.perform(inspect("COMMENT",1,"1003")).andExpect(jsonPath("$.canRestore").value(false));
+        mvc.perform(restore("COMMENT",1,commentAudit,"1003")).andExpect(status().isConflict());
+        jdbc.update("UPDATE forum_board SET enabled=TRUE WHERE id=1");
+        jdbc.update("UPDATE forum_comment SET visibility='DELETED' WHERE id=1"); sql.clearCache();
+        mvc.perform(restore("COMMENT",1,commentAudit,"1003")).andExpect(status().isConflict());
+        mvc.perform(inspect("COMMENT",1,"1003")).andExpect(jsonPath("$.content.visibility").value("DELETED"));
+    }
+
+    @Test
+    void staleRestorationCannotOverrideANewerHideAndRequiresItsReasonAndVersion() throws Exception {
+        long old=hide("POST",1), current=hide("POST",1);
+        mvc.perform(restore("POST",1,old,"1003")).andExpect(status().isConflict());
+        mvc.perform(action("POST",1,"RESTORE","1003")).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/moderation/content-actions").with(user("1003")).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("targetType","POST","targetId",1,"action","RESTORE","reason","无CSRF","expectedHideAuditId",current))))
+                .andExpect(status().isForbidden());
+        mvc.perform(write("/moderation/content-actions","1003",Map.of("targetType","POST","targetId",1,
+                "action","RESTORE","reason","　","expectedHideAuditId",current))).andExpect(status().isBadRequest());
+        mvc.perform(restore("POST",1,current,"1003")).andExpect(status().isCreated());
+    }
+
+    @Test
+    void historyAndHiddenContentCannotBypassCurrentScopeOrAccountAuthorization() throws Exception {
+        long audit=hide("POST",1);
+        mvc.perform(get("/api/v1/moderation/content-actions")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/moderation/content-actions").with(user("1004"))).andExpect(status().isForbidden());
+        for(String actor:List.of("1002","1004")) {
+            mvc.perform(inspect("POST",1,actor)).andExpect(status().isForbidden());
+            mvc.perform(get("/api/v1/moderation/content-actions?targetType=POST&targetId=1").with(user(actor))).andExpect(status().isForbidden());
+            mvc.perform(restore("POST",1,audit,actor)).andExpect(status().isForbidden());
+        }
+        jdbc.update("UPDATE forum_post SET board_id=2 WHERE id=1"); sql.clearCache();
+        mvc.perform(inspect("POST",1,"1003")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/moderation/content-actions").with(user("1003"))).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(inspect("POST",1,"1002")).andExpect(jsonPath("$.canRestore").value(true));
+        jdbc.update("UPDATE app_user SET administrator=TRUE WHERE id=1001"); sql.clearCache();
+        mvc.perform(get("/api/v1/moderation/content-actions").with(user("1001"))).andExpect(jsonPath("$.total").value(1));
+        mvc.perform(restore("POST",1,audit,"1001")).andExpect(status().isCreated());
+    }
+
+    @Test
+    @Transactional(propagation=Propagation.NOT_SUPPORTED)
+    void failedRestorationAuditRollsBackVisibility() throws Exception {
+        long id=json.readTree(mvc.perform(write("/posts","1002",Map.of("title","恢复回滚验证","body","临时内容","boardId",1,"campus","JIADING")))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
+        long audit=hide("POST",id);
+        doThrow(new IllegalStateException("audit storage failure")).when(audits).insert(any());
+        try {
+            mvc.perform(restore("POST",id,audit,"1003")).andExpect(status().isInternalServerError());
+            assertThat(jdbc.queryForObject("SELECT visibility FROM forum_post WHERE id=?",String.class,id)).isEqualTo("HIDDEN");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_event WHERE target_type='POST' AND target_id=?",Integer.class,Long.toString(id))).isEqualTo(1);
+        } finally {
+            reset(audits);
+            jdbc.update("DELETE FROM audit_event WHERE target_type='POST' AND target_id=?",Long.toString(id));
+            jdbc.update("DELETE FROM forum_post WHERE id=?",id);
+        }
+    }
+
+    @Test
+    @Transactional(propagation=Propagation.NOT_SUPPORTED)
+    void concurrentRestorationsHaveOneWinnerAndOneNewAudit() throws Exception {
+        long id=json.readTree(mvc.perform(write("/posts","1002",Map.of("title","并发恢复验证","body","临时内容","boardId",1,"campus","JIADING")))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
+        long audit=hide("POST",id);
+        jdbc.update("INSERT INTO user_board_role(user_id,board_id,created_at) VALUES(1002,1,UTC_TIMESTAMP(3))");
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var start=new CountDownLatch(1);
+            var first=pool.submit(() -> { start.await(); return mvc.perform(restore("POST",id,audit,"1003")).andReturn().getResponse().getStatus(); });
+            var second=pool.submit(() -> { start.await(); return mvc.perform(restore("POST",id,audit,"1002")).andReturn().getResponse().getStatus(); });
+            start.countDown();
+            assertThat(List.of(first.get(10,TimeUnit.SECONDS),second.get(10,TimeUnit.SECONDS))).containsExactlyInAnyOrder(201,409);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_event WHERE target_type='POST' AND target_id=?",Integer.class,Long.toString(id))).isEqualTo(2);
+            assertThat(jdbc.queryForObject("SELECT visibility FROM forum_post WHERE id=?",String.class,id)).isEqualTo("VISIBLE");
+        } finally {
+            jdbc.update("DELETE FROM user_board_role WHERE user_id=1002 AND board_id=1");
+            jdbc.update("DELETE FROM audit_event WHERE target_type='POST' AND target_id=?",Long.toString(id));
+            jdbc.update("DELETE FROM forum_post WHERE id=?",id);
+        }
+    }
+
+    long legacyResolution(long reportId, String action, String reason) {
+        var row=new AuditMapper.NewAudit(1003,"RESOLVE_REPORT_"+action,"REPORT",Long.toString(reportId),
+                reason,java.time.Instant.parse("2026-12-20T00:00:00Z"));
+        audits.insert(row);
+        return row.id;
+    }
+
+    @Test
+    void legacyReportAuditsJoinTheSameHistoryAndRestoreFlowWithoutRewritingEvents() throws Exception {
+        long postReport=report("POST",1), commentReport=report("COMMENT",1);
+        long noActionReport=reportAs("1001","POST",1,"另一个历史举报");
+        long postAudit=legacyResolution(postReport,"HIDE_CONTENT","旧版帖子隐藏理由");
+        long commentAudit=legacyResolution(commentReport,"HIDE_CONTENT","旧版评论隐藏理由");
+        jdbc.update("UPDATE moderation_report SET status='RESOLVED',outcome='HIDE_CONTENT',resolved_by=1003,resolved_at=UTC_TIMESTAMP(3) WHERE id IN (?,?)",postReport,commentReport);
+        jdbc.update("UPDATE forum_post SET visibility='HIDDEN' WHERE id=1");
+        jdbc.update("UPDATE forum_comment SET visibility='HIDDEN' WHERE id=1");
+        // A later, no-action decision must appear as history, but cannot replace the hide version.
+        long noAction=legacyResolution(noActionReport,"NO_ACTION","旧版无需处置理由");
+        jdbc.update("UPDATE moderation_report SET status='REJECTED',outcome='DISMISS',resolved_by=1003,resolved_at=UTC_TIMESTAMP(3) WHERE id=?",noActionReport);
+        hide("POST",2);
+        mvc.perform(get("/api/v1/moderation/content-actions").with(user("1003")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(4));
+        mvc.perform(get("/api/v1/moderation/content-actions?targetType=POST&targetId=1").with(user("1003")))
+                .andExpect(jsonPath("$.total").value(2)).andExpect(jsonPath("$.items[0].id").value(noAction))
+                .andExpect(jsonPath("$.items[0].action").value("RESOLVE_REPORT_NO_ACTION"))
+                .andExpect(jsonPath("$.items[1].id").value(postAudit)).andExpect(jsonPath("$.items[1].targetType").value("POST"))
+                .andExpect(jsonPath("$.items[1].targetId").value(1)).andExpect(jsonPath("$.items[1].reason").value("旧版帖子隐藏理由"));
+        mvc.perform(get("/api/v1/moderation/content-actions?targetType=COMMENT&targetId=1").with(user("1003")))
+                .andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].id").value(commentAudit));
+        mvc.perform(inspect("POST",1,"1003")).andExpect(jsonPath("$.canRestore").value(true))
+                .andExpect(jsonPath("$.restoreAuditId").value(postAudit));
+        mvc.perform(inspect("COMMENT",1,"1003")).andExpect(jsonPath("$.canRestore").value(false));
+        mvc.perform(restore("POST",1,postAudit,"1003")).andExpect(status().isCreated());
+        mvc.perform(inspect("COMMENT",1,"1003")).andExpect(jsonPath("$.canRestore").value(true))
+                .andExpect(jsonPath("$.restoreAuditId").value(commentAudit));
+        mvc.perform(restore("COMMENT",1,commentAudit,"1003")).andExpect(status().isCreated());
+        assertThat(jdbc.queryForMap("SELECT target_type,target_id,reason,actor_id FROM audit_event WHERE id=?",postAudit))
+                .containsEntry("target_type","REPORT").containsEntry("target_id",Long.toString(postReport))
+                .containsEntry("reason","旧版帖子隐藏理由").containsEntry("actor_id",1003L);
+        assertThat(jdbc.queryForObject("SELECT resolution_audit_id FROM moderation_report WHERE id=?",Long.class,postReport)).isNull();
+        assertThat(state(postReport)).isEqualTo("RESOLVED");
+    }
+
+    @Test
+    void aNewVisibilityActionSupersedesLegacyHideAndCannotBeUndoneUsingItsOldId() throws Exception {
+        long report=report("POST",1);
+        long old=legacyResolution(report,"HIDE_CONTENT","旧隐藏");
+        long current=hide("POST",1);
+        mvc.perform(inspect("POST",1,"1003")).andExpect(jsonPath("$.restoreAuditId").value(current));
+        mvc.perform(restore("POST",1,old,"1003")).andExpect(status().isConflict());
+        mvc.perform(restore("POST",1,current,"1003")).andExpect(status().isCreated());
+        mvc.perform(inspect("POST",1,"1003")).andExpect(jsonPath("$.canRestore").value(false));
+        mvc.perform(restore("POST",1,old,"1003")).andExpect(status().isConflict());
+    }
+
+    @Test
+    void legacyReferencesKeepPrivateMessagesOutAndFollowCurrentBoardPermissions() throws Exception {
+        long publicReport=report("POST",1);
+        long publicAudit=legacyResolution(publicReport,"HIDE_CONTENT","旧公开隐藏");
+        jdbc.update("UPDATE forum_post SET visibility='HIDDEN' WHERE id=1");
+        long conversation=chat.open(1001,1004).id();
+        long message=chat.send(1001,conversation,UUID.randomUUID().toString(),"不应泄漏的私信").id();
+        long privateReport=json.readTree(mvc.perform(write("/reports","1004",Map.of("targetType","MESSAGE","targetId",message,
+                "messageIds",List.of(message),"reason","私信举报"))).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).get("id").asLong();
+        legacyResolution(privateReport,"HIDE_CONTENT","私信处置理由不能泄漏");
+        mvc.perform(get("/api/v1/moderation/content-actions").with(user("1003")))
+                .andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].id").value(publicAudit));
+        jdbc.update("UPDATE app_user SET administrator=TRUE WHERE id=1001"); sql.clearCache();
+        mvc.perform(get("/api/v1/moderation/content-actions").with(user("1001"))).andExpect(jsonPath("$.total").value(1));
+        jdbc.update("UPDATE forum_post SET board_id=2 WHERE id=1"); sql.clearCache();
+        mvc.perform(get("/api/v1/moderation/content-actions").with(user("1003"))).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(inspect("POST",1,"1003")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/moderation/content-actions").with(user("1002"))).andExpect(jsonPath("$.items[0].id").value(publicAudit));
+        mvc.perform(inspect("POST",1,"1002")).andExpect(jsonPath("$.restoreAuditId").value(publicAudit));
+    }
+
     void cleanup(long id) {
         Long audit=jdbc.queryForObject("SELECT resolution_audit_id FROM moderation_report WHERE id=?",Long.class,id);
         if (audit!=null) jdbc.update("DELETE FROM system_notification WHERE source_audit_id=?",audit);

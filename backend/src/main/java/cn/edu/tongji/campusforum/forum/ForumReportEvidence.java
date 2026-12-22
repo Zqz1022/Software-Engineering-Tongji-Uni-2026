@@ -53,8 +53,9 @@ public class ForumReportEvidence implements ForumModeration {
     @Transactional(propagation = Propagation.MANDATORY)
     public void applyAction(long actorId, ContentRef content, ContentAction action, String reason) {
         ActionReason.validate(reason);
-        if (action == null || (content.targetType() == ContentType.COMMENT && action != ContentAction.HIDE)) {
-            throw new BusinessException(400, "INVALID_REQUEST", "评论仅支持隐藏操作");
+        if (action == null || (content.targetType() == ContentType.COMMENT
+                && action != ContentAction.HIDE && action != ContentAction.RESTORE)) {
+            throw new BusinessException(400, "INVALID_REQUEST", "评论仅支持隐藏或恢复展示");
         }
         lockForModeration(actorId, content);
         var now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
@@ -62,9 +63,38 @@ public class ForumReportEvidence implements ForumModeration {
             // Already hidden/deleted is safe and idempotent; never resurrect deleted content.
             if (content.targetType() == ContentType.POST) management.hidePost(content.targetId(), now);
             else management.hideComment(content.targetId(), now);
+        } else if (action == ContentAction.RESTORE) {
+            var current = inspectContent(actorId, content);
+            if (!"HIDDEN".equals(current.visibility()) || !current.boardEnabled()
+                    || !"VISIBLE".equals(current.parentVisibility())) {
+                throw new BusinessException(409, "CONTENT_STATE_CHANGED", "内容已变化、已删除或所属帖子／板块不可见，请刷新后核查");
+            }
+            int changed = content.targetType() == ContentType.POST
+                    ? management.restorePost(content.targetId(), now) : management.restoreComment(content.targetId(), now);
+            if (changed != 1) throw new BusinessException(409, "CONTENT_STATE_CHANGED", "内容状态已变化，请刷新");
         } else if (management.comments(content.targetId(), action == ContentAction.OPEN_COMMENTS, now) == 0) {
             throw missing();
         }
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ManagedContent inspectContent(long actorId, ContentRef content) {
+        long boardId = lockForModeration(actorId, content);
+        long postId = content.targetType() == ContentType.POST ? content.targetId() : posts.findCommentPost(content.targetId());
+        var post = management.post(postId);
+        var board = management.board(boardId);
+        if (content.targetType() == ContentType.POST) {
+            return new ManagedContent(ContentType.POST, post.id(), boardId, board.name(),
+                    management.authorName(post.authorId()), post.title(), post.body(), post.visibility(),
+                    board.enabled(), "VISIBLE", post.commentsEnabled(), post.createdAt());
+        }
+        var comment = management.comment(content.targetId());
+        String body = comment.body();
+        String label = body.substring(0, body.offsetByCodePoints(0, Math.min(120, body.codePointCount(0, body.length()))));
+        return new ManagedContent(ContentType.COMMENT, comment.id(), boardId, board.name(),
+                management.authorName(comment.authorId()), label, body, comment.visibility(), board.enabled(),
+                post.visibility(), post.commentsEnabled(), comment.createdAt());
     }
 
     @Override

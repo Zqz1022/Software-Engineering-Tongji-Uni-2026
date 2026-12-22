@@ -7,7 +7,12 @@ public interface ForumModeration {
     PublicEvidence snapshotForReport(long actorId, ContentRef content);
     long lockForModeration(long actorId, ContentRef content);
     void applyAction(long actorId, ContentRef content, ContentAction action, String reason);
-    enum ContentAction { HIDE, CLOSE_COMMENTS, OPEN_COMMENTS }
+    enum ContentAction { HIDE, RESTORE, CLOSE_COMMENTS, OPEN_COMMENTS }
+
+    ManagedContent inspectContent(long actorId, ContentRef content);
+    record ManagedContent(ContentType targetType, long targetId, long boardId, String boardName,
+            String authorName, String label, String body, String visibility, boolean boardEnabled,
+            String parentVisibility, boolean commentsEnabled, Instant createdAt) {}
 
     ContentLocation locateForReport(long actorId, ContentRef content);
     record ContentLocation(String label, String url) {}

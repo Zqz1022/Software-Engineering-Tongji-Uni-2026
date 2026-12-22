@@ -6,6 +6,9 @@ export const useSessionStore = defineStore('session', () => {
   const user = ref<User | null>(null)
   const profile = ref<PublicUser | null>(null)
   const permissions = ref<PermissionSet | null>(null)
+  const isAdministrator = computed(
+    () => user.value?.status === 'ACTIVE' && permissions.value?.administrator === true,
+  )
   const canModerate = computed(
     () =>
       user.value?.status === 'ACTIVE' &&
@@ -16,6 +19,9 @@ export const useSessionStore = defineStore('session', () => {
       user.value?.status === 'ACTIVE' &&
       !!(permissions.value?.administrator || permissions.value?.moderatedBoardIds.includes(boardId))
     )
+  }
+  function canAccessManagement(area?: 'moderator' | 'administrator') {
+    return !area || (area === 'administrator' ? isAdministrator.value : canModerate.value)
   }
   const avatarUrl = computed(() =>
     user.value && profile.value?.id === user.value.id ? profile.value.avatarUrl : null,
@@ -66,6 +72,8 @@ export const useSessionStore = defineStore('session', () => {
     user,
     profile,
     permissions,
+    isAdministrator,
+    canAccessManagement,
     canModerate,
     canModerateBoard,
     avatarUrl,

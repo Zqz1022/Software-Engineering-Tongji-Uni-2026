@@ -77,13 +77,15 @@ Spring Boot、MyBatis、Flyway 等库的具体版本固定在 pom 和父 BOM 中
 
 ## 4. 接口与数据开发
 
-登录后的公共布局位于 `frontend/src/layouts/AppLayout.vue`。顶部导航对应广场 `/`、聊天 `/chat`、VIP `/vip`，头像菜单进入编辑账号 `/account` 或退出登录。广场的发帖页 `/posts/new`、单帖页 `/posts/:postId` 和[编辑页](us07-edit.md) `/posts/:postId/edit` 沿用公共导航、路由守卫和会话。顶部、资料页与论坛共用 UserAvatar，头像缺失或加载失败时显示默认图标。
+用户端布局位于 `frontend/src/layouts/AppLayout.vue`。顶部导航对应广场 `/`、聊天 `/chat`、VIP `/vip`，头像菜单进入编辑账号 `/account` 或退出登录。广场的发帖页 `/posts/new`、单帖页 `/posts/:postId` 和[编辑页](us07-edit.md) `/posts/:postId/edit` 沿用公共导航、路由守卫和会话。顶部、资料页与论坛共用 UserAvatar，头像缺失或加载失败时显示默认图标。
 
 接口规范见 [契约维护说明](../../contracts/README.md)。后端请求校验失败返回 400，未认证返回 401，权限或 CSRF 不通过返回 403；前端不把失败展示成成功。Cookie 不进入 localStorage，会员及管理身份由后端判定。
 
 新增业务接口必须校验账号状态和资源权限。当前框架通过 `UserService.requireActive` 统一查询账号状态，板块接口展示其调用方式；登录身份不自动意味着可以访问任意订单、会话或管理功能。禁止在整个 API 上关闭 CSRF；未来外部支付通知按其特定路径配置并独立验签。
 
 新建迁移使用 `V3__描述.sql` 等版本名，合并前检查与 main 的版本冲突。已合并且被共享数据库执行过的脚本保持不变，变更新增迁移。开发身份使用单独目录下的可重复迁移，普通业务迁移不混入开发身份。测试不连接开发库或部署数据库。
+
+管理界面采用独立 ManagementLayout：版主头像菜单进入“版主工作台” /moderation，管理员进入“管理后台” /admin；公开举报共用原页面，未完成的 US-17 能力在概览中标明开发中。两种布局共用会话与消息订阅，直达管理地址也检查权限。设计与验收见[管理工作台约定](management-workspace.md)。
 
 ## 5. 检查与报告
 

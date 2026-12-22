@@ -61,11 +61,21 @@ export type ReportQueue = components['schemas']['ReportTargetQueue']
 export type ReportEvidence = components['schemas']['ReportTargetEvidence']
 export type ReportResolution = components['schemas']['ReportTargetResolution']
 export type ContentAction = components['schemas']['ContentAction']
+export type ContentActivityPage = components['schemas']['ContentActivityPage']
+export type ManagedContentDetail = components['schemas']['ManagedContentDetail']
 
 export type SystemNotification = components['schemas']['SystemNotification']
 export type SystemNotificationPage = components['schemas']['SystemNotificationPage']
 
 export const api = {
+  contentActions: (page = 1, target?: { targetType: 'POST' | 'COMMENT'; targetId: number }) =>
+    request<ContentActivityPage>(
+      '/moderation/content-actions?page=' +
+        page +
+        (target ? '&targetType=' + target.targetType + '&targetId=' + target.targetId : ''),
+    ),
+  managedContent: (type: 'POST' | 'COMMENT', id: number) =>
+    request<ManagedContentDetail>('/moderation/contents/' + type + '/' + id),
   permissions: () => request<PermissionSet>('/auth/permissions'),
   moderationReports: (page = 1, status?: ReportQueue['items'][number]['status']) =>
     request<ReportQueue>('/moderation/reports?page=' + page + (status ? '&status=' + status : '')),

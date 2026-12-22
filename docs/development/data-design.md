@@ -100,7 +100,11 @@ V10 新增 moderation_report.resolution_audit_id FK audit_event 和索引(target
 
 处置业务效果、report 结束状态、audit 和成立系统消息必须同事务；任何一步失败全部回滚。读取私聊证据同样记录脱敏审计（action=VIEW_REPORT_EVIDENCE、reason=处理已分派举报），无须记录正文。拒绝尝试写安全日志（用户/操作/对象摘要/原因），不伪装为成功 audit_event。
 
+处理记录从已有 audit_event 读取 POST／COMMENT 的处置动作，按对象当前板块授权；包含直接操作与举报处置，排除私信和证据读取事件。RESTORE 仅将 HIDDEN 改为 VISIBLE，DELETED 不恢复。账号→板块→父帖→评论→最新可见性审计锁内校验 expectedHideAuditId、板块启用与父帖可见；成功同事务追加 RESTORE 审计，失败回滚。复用原表及索引，无迁移，不修改举报结论与原通知。
+
 ## 7. 锁顺序与跨模块事务
+
+历史兼容：V10 之前举报处置的 audit_event.target_type 为 REPORT、target_id 为举报编号。处理记录与最新可见性审计查询同时识别旧引用和新版 POST／COMMENT 引用；由 moderation_report 的原对象定位当前内容及板块。保留原审计和旧 resolution_audit_id 空值，无数据回写／迁移；NO_ACTION 仅用于历史展示，不改变内容隐藏状态，也不能成为恢复操作的版本依据。
 
 统一顺序：administration_guard（仅角色或限制变更）→ 涉及的 app_user 按 ID 升序 → entitlement → order → forum_board 按 ID → forum_post → forum_comment → chat_conversation → read_position → report → 审计/outbox 插入。不涉及的节点跳过。治理可先无锁读取目标 ID 以确定锁集，获取锁后重新验证对象归属、权限和状态。报告处理在开始时就知道是否需要 administration_guard，不要锁 report 后反向获取用户锁。
 
