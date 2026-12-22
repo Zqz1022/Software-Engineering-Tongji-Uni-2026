@@ -15,7 +15,7 @@
 
 - [论坛 API](../../contracts/api-reference.md#论坛) 的 `getPost` 返回正文和权限提示。`listComments` 对应 `GET /api/v1/posts/{postId}/comments`，前端将独立的 `commentPage` 转为接口的 `page`。默认第 1 页，每页 20 条，最大 100 条。按发布时间、评论 ID 升序，超出尾页返回空数组。
 - 每次请求校验会话和账号。服务端在只读事务内先检查启用板块与可见父帖，并按详情页相同条件统计公开评论。不可访问的父帖统一返回 404，不暴露评论或数量。每页批量读取公开作者资料和同一时刻的会员权益。
-- 详情页根据账号状态、`commentsEnabled` 和 `canComment` 显示评论区入口或关闭提示。已有公开评论保持可读。发表评论及写入授权属于 US-06。评论的 `canDelete`、`canReport` 为后续操作提示，删除和举报分别由 US-08、US-15 接入，当前没有调用计划中的接口。
+- 详情页根据账号状态、`commentsEnabled` 和 `canComment` 显示评论区入口或关闭提示。已有公开评论保持可读。发表评论及写入授权属于 US-06。评论的 canDelete、canReport 由服务端给出；删除已由 US-08 接入，举报已由 [US-15](us15-reports.md) 接入。
 - 楼主私聊复用 [ChatAccess 和 StartChatButton](chat.md)，按 `canChatWithAuthor` 控制，打开会话时私聊服务再次校验。共享按钮增加 `sessionError` 事件，详情页在登录失效或发起者账号受限时清除内容。评论作者通过个人主页进入私聊。帖子与评论共用头像和金色昵称展示，使用服务端返回的 `membership.goldName`。会员充值及装扮单独验收。
 
 ## 自动化验证

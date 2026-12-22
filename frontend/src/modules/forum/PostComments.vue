@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError, type CommentPage } from '../../api/client'
+import ReportButton from '../moderation/ReportButton.vue'
 import CommentComposer from './CommentComposer.vue'
 import DeleteContentButton from './DeleteContentButton.vue'
 import ForumByline from './ForumByline.vue'
@@ -58,7 +59,7 @@ function refreshAfterRemoval(deleted: boolean) {
 }
 
 watch(
-  [page, retry],
+  [page, retry, () => route.hash],
   async ([current], _, onCleanup) => {
     let stale = false
     onCleanup(() => {
@@ -81,6 +82,11 @@ watch(
         }
       }
       comments.value = result
+      if (/^#comment-[0-9]+$/.test(route.hash)) {
+        await nextTick()
+        if (!stale)
+          document.getElementById(route.hash.slice(1))?.scrollIntoView({ block: 'center' })
+      }
       if (latest) {
         // The previous total can be stale if another reader has just commented.
         const id = latest.id
@@ -142,6 +148,12 @@ watch(
           <div class="meta">
             <ForumByline :author="item.author" :created-at="item.createdAt" />
             <span v-if="item.author.id === authorId" class="original">楼主</span>
+            <ReportButton
+              v-if="item.canReport"
+              target-type="COMMENT"
+              :target-id="item.id"
+              label="举报评论"
+            />
             <DeleteContentButton
               kind="comment"
               :id="item.id"
@@ -167,6 +179,12 @@ watch(
 </template>
 
 <style scoped>
+li:target {
+  background: #fff5dc;
+  outline: 2px solid #e2be79;
+  outline-offset: 0.5rem;
+  border-radius: 4px;
+}
 section {
   margin-top: 1.25rem;
   border: 1px solid #dfe7ec;
