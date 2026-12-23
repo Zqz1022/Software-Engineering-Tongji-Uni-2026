@@ -1,0 +1,46 @@
+CREATE TABLE membership_plan (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(60) NOT NULL,
+    price_fen BIGINT NOT NULL,
+    currency CHAR(3) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'CNY',
+    duration_days INT NOT NULL,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at DATETIME(3) NOT NULL,
+    updated_at DATETIME(3) NOT NULL,
+    CHECK (CHAR_LENGTH(TRIM(name)) > 0),
+    CHECK (enabled IN (0, 1)),
+    CHECK (price_fen BETWEEN 1 AND 100000000),
+    CHECK (duration_days BETWEEN 1 AND 3650),
+    CHECK (currency = 'CNY')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE membership_order (
+    id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+    buyer_id BIGINT NOT NULL,
+    client_request_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    plan_id BIGINT NOT NULL,
+    plan_name VARCHAR(60) NOT NULL,
+    price_fen BIGINT NOT NULL,
+    currency CHAR(3) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    duration_days INT NOT NULL,
+    channel VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    payment_status VARCHAR(16) NOT NULL DEFAULT 'PENDING',
+    grant_status VARCHAR(16) NOT NULL DEFAULT 'NOT_GRANTED',
+    provider_request_started BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at DATETIME(3) NOT NULL,
+    expires_at DATETIME(3) NOT NULL,
+    paid_at DATETIME(3) NULL,
+    granted_at DATETIME(3) NULL,
+    granted_until DATETIME(3) NULL,
+    UNIQUE (buyer_id, client_request_id),
+    FOREIGN KEY (buyer_id) REFERENCES app_user(id),
+    FOREIGN KEY (plan_id) REFERENCES membership_plan(id),
+    INDEX ix_order_buyer (buyer_id, created_at, id),
+    INDEX ix_order_pending (payment_status, expires_at),
+    CHECK (channel IN ('ALIPAY', 'WECHAT_PAY')),
+    CHECK (price_fen BETWEEN 1 AND 100000000),
+    CHECK (duration_days BETWEEN 1 AND 3650),
+    CHECK (currency = 'CNY'),
+    CHECK ((payment_status IN ('PENDING', 'CLOSED') AND grant_status = 'NOT_GRANTED')
+        OR (payment_status = 'SUCCEEDED' AND grant_status = 'GRANTED'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

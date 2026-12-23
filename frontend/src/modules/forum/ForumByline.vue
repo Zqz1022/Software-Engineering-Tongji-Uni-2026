@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import type { PublicUser } from '../../api/client'
 import UserAvatar from '../../components/UserAvatar.vue'
+import { useGoldName } from '../membership/membershipTime'
 
-defineProps<{ author: PublicUser; createdAt: string }>()
+const props = defineProps<{ author: PublicUser; createdAt: string }>()
+const showGold = useGoldName(() => [props.author.membership])
 const date = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai',
   year: 'numeric',
@@ -18,7 +20,7 @@ const date = new Intl.DateTimeFormat('zh-CN', {
   <div class="byline">
     <RouterLink class="author" :to="{ name: 'user-profile', params: { userId: author.id } }">
       <UserAvatar :src="author.avatarUrl" :alt="author.displayName + '的头像'" />
-      <span :class="{ gold: author.membership.goldName }">{{ author.displayName }}</span>
+      <span :class="{ gold: showGold(author.membership) }">{{ author.displayName }}</span>
     </RouterLink>
     <time :datetime="createdAt">{{ date.format(new Date(createdAt)) }}</time>
   </div>

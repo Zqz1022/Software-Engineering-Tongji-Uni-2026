@@ -4,6 +4,39 @@ import { api, ApiError } from './client'
 afterEach(() => vi.unstubAllGlobals())
 
 describe('API client', () => {
+  it('loads the VIP catalog and creates an order with only the selection and a request key', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ items: [] }))
+      .mockResolvedValueOnce(Response.json({ items: [] }))
+      .mockResolvedValueOnce(Response.json({ headerName: 'X-CSRF-TOKEN', token: 'order-token' }))
+      .mockResolvedValueOnce(Response.json({ paymentStatus: 'PENDING' }, { status: 201 }))
+    vi.stubGlobal('fetch', fetch)
+    const input = {
+      planId: 1,
+      channel: 'WECHAT_PAY',
+      clientRequestId: '4435adb7-d455-45b5-ad13-e2069c647271',
+    } as const
+    await api.listPlans()
+    await api.listPaymentOptions()
+    await expect(api.createOrder(input)).resolves.toEqual({ paymentStatus: 'PENDING' })
+    const sameOrigin = { credentials: 'same-origin' }
+    expect(fetch.mock.calls).toEqual([
+      ['/api/v1/membership/plans', sameOrigin],
+      ['/api/v1/membership/payment-options', sameOrigin],
+      ['/api/v1/auth/csrf', sameOrigin],
+      [
+        '/api/v1/membership/orders',
+        {
+          ...sameOrigin,
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': 'order-token' },
+          body: JSON.stringify(input),
+        },
+      ],
+    ])
+  })
+
   it('updates an existing post via PUT with the current CSRF header and complete input', async () => {
     const fetch = vi
       .fn()
