@@ -1,0 +1,223 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api, ApiError, type Order, type Plan } from '../../api/client'
+import { useSessionStore } from '../auth/session'
+import VipPage from './VipPage.vue'
+
+const plans: Plan[] = [
+  { id: 1, name: '月度会员', priceFen: 1000, currency: 'CNY', durationDays: 30, enabled: true },
+  { id: 9, name: '假期套餐', priceFen: 1, currency: 'CNY', durationDays: 7, enabled: true },
+]
+const options = {
+  items: [
+    { channel: 'ALIPAY' as const, desktopEnabled: true, mobileEnabled: false },
+    { channel: 'WECHAT_PAY' as const, desktopEnabled: false, mobileEnabled: true },
+  ],
+}
+const order: Order = {
+  id: '1234567890abcdef1234567890abcdef',
+  channel: 'ALIPAY',
+  plan: { planId: 1, name: '下单时的套餐', priceFen: 1234, currency: 'CNY', durationDays: 31 },
+  paymentStatus: 'PENDING',
+  grantStatus: 'NOT_GRANTED',
+  createdAt: '2026-11-30T16:00:00.000Z',
+  expiresAt: '2026-11-30T16:30:00.000Z',
+  paidAt: null,
+  grantedAt: null,
+  grantedUntil: null,
+}
+let wrapper: ReturnType<typeof mount>
+let screen: EventTarget
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  useSessionStore().user = { id: 1001, displayName: '同学甲', status: 'ACTIVE' }
+  vi.spyOn(api, 'listPlans').mockResolvedValue({ items: plans })
+  vi.spyOn(api, 'listPaymentOptions').mockResolvedValue(options)
+  vi.spyOn(api, 'createOrder').mockResolvedValue(order)
+  screen = Object.assign(new EventTarget(), { matches: false })
+  vi.stubGlobal('matchMedia', () => screen)
+})
+afterEach(() => {
+  wrapper.unmount()
+  sessionStorage.clear()
+  vi.unstubAllGlobals()
+})
+
+async function open() {
+  wrapper = mount(VipPage)
+  await flushPromises()
+}
+async function submit() {
+  await wrapper.get('input[value="ALIPAY"]').setValue()
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+}
+
+describe('US-22 VIP 套餐与下单', () => {
+  it('updates exact cent prices and disables unavailable channels after a viewport change', async () => {
+    await open()
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('input[value="WECHAT_PAY"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('input[value="9"]').setValue()
+    expect(wrapper.get('aside').text()).toContain('¥0.01')
+    await wrapper.get('input[value="ALIPAY"]').setValue()
+    screen.dispatchEvent(Object.assign(new Event('change'), { matches: true }))
+    await flushPromises()
+    expect(wrapper.get('input[value="ALIPAY"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('form').trigger('submit')
+    expect(api.createOrder).not.toHaveBeenCalled()
+    await wrapper.get('input[value="WECHAT_PAY"]').setValue()
+    await wrapper.get('form').trigger('submit')
+    expect(api.createOrder).toHaveBeenCalledWith({
+      planId: 9,
+      channel: 'WECHAT_PAY',
+      clientRequestId: expect.any(String),
+    })
+  })
+
+  it('locks the form until the server responds, then shows its snapshot and Beijing time', async () => {
+    let finish!: (result: Order) => void
+    vi.mocked(api.createOrder).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
+    await open()
+    await submit()
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('form').trigger('submit')
+    expect(api.createOrder).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).not.toContain('订单已创建')
+    finish(order)
+    await flushPromises()
+    for (const text of [
+      order.id,
+      '下单时的套餐',
+      '31 天',
+      '¥12.34',
+      '待支付',
+      '权益未发放',
+      '00:30:00',
+    ]) {
+      expect(wrapper.text()).toContain(text)
+    }
+    expect(sessionStorage.length).toBe(0)
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+    await submit()
+    const calls = vi.mocked(api.createOrder).mock.calls
+    expect(calls[0][0].clientRequestId).not.toBe(calls[1][0].clientRequestId)
+  })
+
+  it('keeps an uncertain request across reloads and only retries on explicit confirmation', async () => {
+    vi.mocked(api.createOrder).mockRejectedValueOnce(
+      new ApiError(500, 'INTERNAL_ERROR', '暂时失败'),
+    )
+    await open()
+    await submit()
+    expect(wrapper.text()).toContain('订单结果待确认')
+    wrapper.unmount()
+    await open()
+    expect(api.createOrder).toHaveBeenCalledTimes(1)
+    await wrapper.get('.primary').trigger('click')
+    await flushPromises()
+    const calls = vi.mocked(api.createOrder).mock.calls
+    expect(calls[1]).toEqual(calls[0])
+    expect(wrapper.text()).toContain(order.id)
+    expect(sessionStorage.length).toBe(0)
+  })
+
+  it('isolates pending requests and ignores a late receipt after an account switch', async () => {
+    let finish!: (result: Order) => void
+    vi.mocked(api.createOrder).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
+    await open()
+    await submit()
+    const session = useSessionStore()
+    session.user = { id: 1002, displayName: '同学乙', status: 'ACTIVE' }
+    finish(order)
+    await flushPromises()
+    expect(wrapper.text()).toContain('同学乙')
+    expect(wrapper.text()).not.toContain(order.id)
+    expect(wrapper.text()).not.toContain('订单结果待确认')
+    session.user = { id: 1001, displayName: '同学甲', status: 'ACTIVE' }
+    await flushPromises()
+    expect(wrapper.text()).toContain('订单结果待确认')
+    expect(api.createOrder).toHaveBeenCalledTimes(1)
+    await wrapper.get('.secondary').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('form').exists()).toBe(true)
+    expect(sessionStorage.length).toBe(0)
+  })
+
+  it.each([
+    [404, 'NOT_FOUND', '已下架'],
+    [503, 'FEATURE_UNAVAILABLE', '暂不可用'],
+    [409, 'IDEMPOTENCY_CONFLICT', '请求编号'],
+    [403, 'FORBIDDEN', '提交被拒绝'],
+  ] as const)(
+    'refreshes the options on %s %s without automatic submission',
+    async (status, code, hint) => {
+      vi.mocked(api.createOrder).mockRejectedValueOnce(new ApiError(status, code, '提交被拒绝'))
+      await open()
+      await submit()
+      expect(wrapper.get('[role="alert"]').text()).toContain(hint)
+      expect(api.createOrder).toHaveBeenCalledTimes(1)
+      expect(api.listPlans).toHaveBeenCalledTimes(2)
+      expect(wrapper.text()).not.toContain('订单已创建')
+      expect(sessionStorage.length).toBe(0)
+    },
+  )
+
+  it.each([
+    [401, 'UNAUTHENTICATED'],
+    [403, 'ACCOUNT_RESTRICTED'],
+  ] as const)('clears stale session data on %s %s', async (status, code) => {
+    vi.mocked(api.createOrder).mockRejectedValueOnce(new ApiError(status, code, '账号不可用'))
+    await open()
+    await submit()
+    expect(useSessionStore().user).toBeNull()
+    expect(sessionStorage.length).toBe(0)
+    expect(wrapper.find('form').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('订单已创建')
+  })
+
+  it('offers retry for a failed read and blocks orders without plans or a usable channel', async () => {
+    vi.mocked(api.listPlans)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ items: [{ ...plans[0], enabled: false }] })
+    await open()
+    expect(wrapper.get('[role="alert"]').text()).toContain('加载失败')
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('暂无在售套餐')
+    vi.mocked(api.listPaymentOptions).mockResolvedValueOnce({
+      items: options.items.map((method) => ({ ...method, desktopEnabled: false })),
+    })
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('当前设备暂无可用支付方式')
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+    expect(api.createOrder).not.toHaveBeenCalled()
+  })
+
+  it('does not trust additional browser data or render a plan name as markup', async () => {
+    sessionStorage.setItem(
+      'vip:pending:1001',
+      '{"planId":1,"channel":"ALIPAY","clientRequestId":"bad"}',
+    )
+    vi.mocked(api.listPlans).mockResolvedValueOnce({
+      items: [{ ...plans[0], name: '<img src=x>' }],
+    })
+    await open()
+    expect(wrapper.text()).toContain('<img src=x>')
+    expect(wrapper.find('img').exists()).toBe(false)
+    expect(api.createOrder).not.toHaveBeenCalled()
+  })
+})

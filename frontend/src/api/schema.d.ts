@@ -591,7 +591,7 @@ export interface paths {
         };
         /**
          * 读取各支付方式接入能力
-         * @description 总是返回 ALIPAY 与 WECHAT_PAY；各客户端模式独立启用，未接入显示不可用，不产生模拟充值。
+         * @description 总是返回 ALIPAY 与 WECHAT_PAY；桌面和移动模式独立启用。dev/test 可演示待支付订单，不产生模拟充值。
          */
         get: operations["listPaymentOptions"];
         put?: never;
@@ -617,7 +617,7 @@ export interface paths {
         put?: never;
         /**
          * 创建本人订单及价格快照
-         * @description 服务端价格；订单有效 30 分钟。购买者+clientRequestId 去重，重复成功仍返回 201 及原订单；同标识不同套餐/渠道返回 IDEMPOTENCY_CONFLICT。未启用渠道不可下单。
+         * @description 仅接受 OrderInput，不接收查询参数。按会话购买人和服务端在售套餐创建有效期 30 分钟的订单。购买者+clientRequestId 去重，同参重试返回 201 及原订单，换套餐或渠道返回 409 IDEMPOTENCY_CONFLICT。新订单的套餐下架或不存在返回 404，渠道两种模式均未启用返回 503 FEATURE_UNAVAILABLE。
          */
         post: operations["createOrder"];
         delete?: never;

@@ -9,6 +9,10 @@ export type Post = components['schemas']['Post']
 export type PublicUser = components['schemas']['PublicUser']
 export type ProfileUpdate = components['schemas']['ProfileUpdate']
 export type CampusItem = components['schemas']['CampusItem']
+export type Plan = components['schemas']['Plan']
+export type PaymentOptions = components['schemas']['PaymentOptions']
+export type OrderInput = components['schemas']['OrderInput']
+export type Order = components['schemas']['Order']
 export type Report = components['schemas']['Report']
 export type ReportInput = components['schemas']['ReportInput']
 export type ReportPage = components['schemas']['ReportPage']
@@ -126,6 +130,9 @@ export const api = {
     return write<components['schemas']['AvatarResponse']>('PUT', '/users/me/avatar', form)
   },
   campuses: () => request<components['schemas']['CampusList']>('/campuses'),
+  listPlans: () => request<components['schemas']['PlanList']>('/membership/plans'),
+  listPaymentOptions: () => request<PaymentOptions>('/membership/payment-options'),
+  createOrder: (input: OrderInput) => write<Order>('POST', '/membership/orders', input),
   publicProfile: (id: number) => request<PublicUser>(`/users/${id}/profile`),
   conversations: (page = 1) =>
     request<components['schemas']['ConversationPage']>(`/chat/conversations?page=${page}&size=100`),
