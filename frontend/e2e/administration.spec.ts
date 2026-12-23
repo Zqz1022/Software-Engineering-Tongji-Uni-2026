@@ -175,3 +175,57 @@ test('private report assignment, all selected evidence, restriction and recovery
     await Promise.all([admin.context.close(), sender.context.close(), reporter.context.close()])
   }
 })
+
+test('administrator adjusts and terminates VIP with Beijing dates and visible audit history', async ({
+  page,
+}, info) => {
+  await login(page, 1005)
+  const users = await (await page.request.get('/api/v1/admin/users')).json()
+  const original = users.items.find((u: { id: number }) => u.id === 1005).membership.expiresAt
+  const note = '浏览器验证会员改期 ' + Date.now()
+  try {
+    await page.goto('/admin/users')
+    const card = page
+      .locator('.admin-card')
+      .filter({ has: page.getByRole('heading', { name: '开发管理员一', exact: true }) })
+    await card.getByRole('button', { name: '调整 VIP', exact: true }).click()
+    await page.getByLabel('新到期时间（北京时间）').fill('2090-02-01T08:30:00.123')
+    await page.getByLabel('操作理由').fill(note)
+    await page.getByRole('button', { name: '确认保存', exact: true }).click()
+    await expect(card).toContainText('VIP：有效')
+    const active = await (await page.request.get('/api/v1/membership/me')).json()
+    expect(active).toMatchObject({
+      active: true,
+      expiresAt: '2090-02-01T00:30:00.123Z',
+      goldName: true,
+    })
+    await expect(page.locator('.el-message')).toHaveCount(0)
+    await page.screenshot({ path: info.outputPath('vip-admin-desktop.png'), fullPage: true })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await card.getByRole('button', { name: '调整 VIP', exact: true }).click()
+    await expect(page.getByLabel('新到期时间（北京时间）')).toHaveValue('2090-02-01T08:30:00.123')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath('vip-admin-mobile.png'), fullPage: true })
+    await page.getByLabel('调整方式').selectOption({ label: '立即终止 VIP' })
+    await page.getByLabel('操作理由').fill(note + ' 终止')
+    await page.getByRole('button', { name: '确认保存', exact: true }).click()
+    await expect(card).toContainText('VIP：已到期')
+    expect(await (await page.request.get('/api/v1/membership/me')).json()).toMatchObject({
+      active: false,
+      goldName: false,
+    })
+    await page.goto('/admin/audit?targetType=USER&targetId=1005')
+    const audit = page.locator('.admin-card').filter({ hasText: note + ' 终止' })
+    await expect(audit.getByRole('heading', { name: '调整 VIP 到期时间' })).toBeVisible()
+    await expect(audit).toContainText('到期时间（北京时间）')
+    await expect(audit).toContainText('2090')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  } finally {
+    const current = await (await page.request.get('/api/v1/membership/me')).json()
+    await write(page, 'PUT', '/admin/users/1005/membership', {
+      expectedExpiresAt: current.expiresAt,
+      expiresAt: original,
+      reason: '浏览器验收结束，恢复原期限或结束临时权益',
+    })
+  }
+})

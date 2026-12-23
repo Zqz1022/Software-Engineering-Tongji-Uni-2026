@@ -15,6 +15,7 @@ const user: components['schemas']['AdminUser'] = {
   id: 1004,
   displayName: '普通测试用户',
   status: 'ACTIVE',
+  membership: { active: false, expiresAt: null, goldName: false, decorationCode: null },
   permissions: { administrator: false, moderatedBoardIds: [] },
 }
 const board = {
@@ -189,4 +190,91 @@ test('board edit preserves fixed code and submits disabled state without deletin
     expect.objectContaining({ enabled: false, reason: '暂时停用' }),
   )
   expect(save.mock.calls[0]?.[1]).not.toHaveProperty('code')
+})
+
+test('VIP editor submits Beijing time as UTC and requires both deadline and reason', async () => {
+  await open('/admin/users', Users as typeof PrivateReports)
+  await button('调整 VIP').trigger('click')
+  expect(wrapper!.text()).toContain('当前到期时间（北京时间）：未设置')
+  expect(button('确认保存').attributes('disabled')).toBeDefined()
+  const save = vi.spyOn(api, 'adminMembership').mockResolvedValue({ ...user.membership })
+  await wrapper!.get('input[type="datetime-local"]').setValue('2028-02-01T08:30:00.123')
+  await wrapper!.get('textarea').setValue('补偿服务中断')
+  await wrapper!.get('.admin-editor').trigger('submit')
+  await flushPromises()
+  expect(save).toHaveBeenCalledWith(1004, {
+    expectedExpiresAt: null,
+    expiresAt: '2028-02-01T00:30:00.123Z',
+    reason: '补偿服务中断',
+  })
+  expect(wrapper!.find('.admin-editor').exists()).toBe(false)
+})
+
+test('VIP termination keeps the exact original deadline and delegates the termination clock to server', async () => {
+  vi.mocked(api.adminUsers).mockResolvedValue({
+    items: [
+      {
+        ...user,
+        membership: {
+          active: true,
+          goldName: true,
+          decorationCode: null,
+          expiresAt: '2028-02-01T00:30:00.123Z',
+        },
+      },
+    ],
+    page: 1,
+    size: 20,
+    total: 1,
+  })
+  await open('/admin/users', Users as typeof PrivateReports)
+  await button('调整 VIP').trigger('click')
+  expect((wrapper!.get('input[type="datetime-local"]').element as HTMLInputElement).value).toBe(
+    '2028-02-01T08:30:00.123',
+  )
+  const save = vi.spyOn(api, 'adminMembership').mockResolvedValue({ ...user.membership })
+  await wrapper!.get('.admin-editor select').setValue('true')
+  expect(wrapper!.find('input[type="datetime-local"]').exists()).toBe(false)
+  await wrapper!.get('textarea').setValue('撤销误开通')
+  await wrapper!.get('.admin-editor').trigger('submit')
+  await flushPromises()
+  expect(save).toHaveBeenCalledWith(1004, {
+    expectedExpiresAt: '2028-02-01T00:30:00.123Z',
+    expiresAt: null,
+    reason: '撤销误开通',
+  })
+})
+
+test('concurrent renewal conflict refreshes the account and discards the obsolete editor', async () => {
+  await open('/admin/users', Users as typeof PrivateReports)
+  await button('调整 VIP').trigger('click')
+  vi.spyOn(api, 'adminMembership').mockRejectedValue(
+    new ApiError(409, 'MEMBERSHIP_STATE_CHANGED', '会员期限已变化，请刷新后重新确认'),
+  )
+  vi.mocked(api.adminUsers).mockResolvedValue({
+    items: [
+      {
+        ...user,
+        membership: {
+          active: true,
+          goldName: true,
+          decorationCode: null,
+          expiresAt: '2028-02-01T00:00:00.000Z',
+        },
+      },
+    ],
+    page: 1,
+    size: 20,
+    total: 1,
+  })
+  await wrapper!.get('input[type="datetime-local"]').setValue('2028-03-01T08:00')
+  await wrapper!.get('textarea').setValue('修改期限')
+  await wrapper!.get('.admin-editor').trigger('submit')
+  await flushPromises()
+  expect(wrapper!.find('.admin-editor').exists()).toBe(false)
+  expect(wrapper!.text()).toContain('VIP：有效')
+  const { ElMessage } = await import('element-plus')
+  expect(ElMessage.warning).toHaveBeenCalledWith(
+    expect.objectContaining({ message: '会员期限已变化，请刷新后重新确认' }),
+  )
 })

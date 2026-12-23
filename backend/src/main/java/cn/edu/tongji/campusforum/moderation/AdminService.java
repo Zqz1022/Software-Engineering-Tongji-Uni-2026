@@ -6,6 +6,13 @@ import cn.edu.tongji.campusforum.forum.api.BoardAdministration.*;
 import cn.edu.tongji.campusforum.user.api.AccountAdministration;
 import cn.edu.tongji.campusforum.user.api.AccountAdministration.*;
 import cn.edu.tongji.campusforum.user.api.AccountPolicy;
+import cn.edu.tongji.campusforum.membership.api.MembershipAdministration;
+import cn.edu.tongji.campusforum.membership.api.MembershipAdministration.ExpiryUpdate;
+import cn.edu.tongji.campusforum.membership.api.MembershipReader;
+import cn.edu.tongji.campusforum.membership.api.MembershipView;
+import cn.edu.tongji.campusforum.user.api.PermissionSet;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.*;
 import java.util.function.Supplier;
 import java.time.LocalDateTime;
@@ -20,11 +27,14 @@ public class AdminService {
     private final AccountAdministration users;
     private final AccountPolicy accounts;
     private final BoardAdministration boards;
+    private final MembershipAdministration membershipAdmin;
+    private final MembershipReader memberships;
+    private final Clock clock;
     private final AuditWriter audits;
     private final JdbcTemplate db;
     private final TransactionTemplate tx;
-    public AdminService(AccountAdministration users,AccountPolicy accounts,BoardAdministration boards,AuditWriter audits,JdbcTemplate db,TransactionTemplate tx) {
-        this.users=users; this.accounts=accounts; this.boards=boards; this.audits=audits; this.db=db; this.tx=tx;
+    public AdminService(AccountAdministration users,AccountPolicy accounts,BoardAdministration boards,AuditWriter audits,JdbcTemplate db,TransactionTemplate tx,MembershipAdministration membershipAdmin,MembershipReader memberships,Clock clock) {
+        this.users=users; this.accounts=accounts; this.boards=boards; this.audits=audits; this.db=db; this.tx=tx; this.membershipAdmin=membershipAdmin; this.memberships=memberships; this.clock=clock;
     }
     <T> T execute(long actor,Set<Long> ids,boolean guard,Supplier<T> task) {
         for(int attempt=0;;attempt++) {
@@ -35,20 +45,40 @@ public class AdminService {
             }); } catch(TransientDataAccessException failure) { if(attempt==2) throw failure; }
         }
     }
-    public UserPage users(long actor,AdminQuery q) { return execute(actor,Set.of(actor),false,() -> users.list(actor,q)); }
-    public AdminUser restriction(long actor,long target,RestrictionUpdate input) {
+    public ManagedUserPage users(long actor,AdminQuery q) {
+        return execute(actor,Set.of(actor),false,() -> {
+            var page=users.list(actor,q);
+            var ids=new HashSet<Long>();
+            page.items().forEach(user -> ids.add(user.id()));
+            var views=memberships.getBatch(ids,clock.instant());
+            return new ManagedUserPage(page.items().stream().map(user -> managed(user,views.get(user.id()))).toList(),page.page(),page.size(),page.total());
+        });
+    }
+    private ManagedUser managed(AdminUser user,MembershipView membership) {
+        return new ManagedUser(user.id(),user.displayName(),user.status(),user.permissions(),membership);
+    }
+    private ManagedUser managed(AdminUser user) { return managed(user,memberships.get(user.id(),clock.instant())); }
+    public MembershipView membership(long actor,long target,ExpiryUpdate input) {
+        AdminQuery.id(target); input.validate();
+        return execute(actor,Set.copyOf(List.of(actor,target)),false,() -> {
+            var change=membershipAdmin.adjustExpiry(actor,target,input);
+            if(change.changed()) audits.appendMembership(actor,target,input.reason(),change.previousExpiresAt(),change.newExpiresAt());
+            return change.membership();
+        });
+    }
+    public ManagedUser restriction(long actor,long target,RestrictionUpdate input) {
         AdminQuery.id(target); input.validate();
         return execute(actor,Set.copyOf(List.of(actor,target)),true,() -> {
             var result=users.setRestriction(actor,target,input.restricted());
             audits.append(actor,input.restricted()?"RESTRICT_ACCOUNT":"RESTORE_ACCOUNT","USER",Long.toString(target),input.reason());
-            return result;
+            return managed(result);
         });
     }
-    public AdminUser roles(long actor,long target,RoleUpdate input) {
+    public ManagedUser roles(long actor,long target,RoleUpdate input) {
         AdminQuery.id(target); input.validate();
         return execute(actor,Set.copyOf(List.of(actor,target)),true,() -> {
             var result=users.replaceRoles(actor,target,input);
-            audits.append(actor,"REPLACE_ROLES","USER",Long.toString(target),input.reason()); return result;
+            audits.append(actor,"REPLACE_ROLES","USER",Long.toString(target),input.reason()); return managed(result);
         });
     }
     public BoardList boards(long actor) { return execute(actor,Set.of(actor),false,() -> boards.list(actor)); }
@@ -72,7 +102,7 @@ public class AdminService {
             args.add(q.size()); args.add(q.offset());
             var items=q.offset()>=total?List.<AuditWriter.Audit>of():db.query("SELECT * FROM audit_event"+where+" ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?",(rs,n) ->
                 new AuditWriter.Audit(rs.getLong("id"),rs.getLong("actor_id"),rs.getString("action"),rs.getString("target_type"),rs.getString("target_id"),rs.getString("reason"),
-                    rs.getObject("created_at",LocalDateTime.class).toInstant(ZoneOffset.UTC),rs.getString("result")),args.toArray());
+                    rs.getObject("created_at",LocalDateTime.class).toInstant(ZoneOffset.UTC),rs.getString("result"),instant(rs,"previous_expires_at"),instant(rs,"new_expires_at")),args.toArray());
             return new AuditPage(items,q.page(),q.size(),total);
         });
     }
@@ -83,5 +113,11 @@ public class AdminService {
             audits.append(userId,"INITIALIZE_ADMINISTRATOR","USER",Long.toString(userId),operator);
         });
     }
+    private static Instant instant(java.sql.ResultSet rs,String column) throws java.sql.SQLException {
+        var value=rs.getObject(column,LocalDateTime.class);
+        return value==null?null:value.toInstant(ZoneOffset.UTC);
+    }
+    public record ManagedUser(long id,String displayName,String status,PermissionSet permissions,MembershipView membership) {}
+    public record ManagedUserPage(List<ManagedUser> items,long page,int size,long total) {}
     public record AuditPage(List<AuditWriter.Audit> items,long page,int size,long total) {}
 }

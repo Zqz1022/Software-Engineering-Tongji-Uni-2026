@@ -215,7 +215,7 @@ US-17 已实现 GET /admin/message-reports（page、size、status、assignment=A
 
 ### 管理员后台
 
-以下接口均要求管理员授权。账号、板块、审计查询已实现；VIP 套餐和订单接口仍为 planned。管理写操作提交理由，并记录操作者、对象和时间。
+以下接口均要求管理员授权。账号、板块、审计查询及账号 VIP 改期已实现；套餐和订单接口仍为后续 planned。管理写操作提交理由，并记录操作者、对象和时间。
 
 | 接口                                    | 用途（operationId）                                     | 请求                                                                 | 正常响应             | 其他状态                     |
 | --------------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------- | -------------------- | ---------------------------- |
@@ -251,4 +251,10 @@ US-17 已实现 GET /admin/message-reports（page、size、status、assignment=A
 
 ## US-17 第一阶段
 
-账号与角色、板块、私信治理和平台审计的联调与初始化步骤见 [US-17](../docs/development/us17-administration.md)。V11 新增管理互斥行、私信队列索引和分派理由，系统通知增加 MESSAGE 类型。
+账号与角色、板块、私信治理和平台审计的联调与初始化步骤见 [US-17](../docs/development/us17-administration.md)。V13 新增管理互斥行、私信队列索引和分派理由，系统通知增加 MESSAGE 类型。
+
+### 管理员调整会员期限（US-17）
+
+PUT /admin/users/{id}/membership，正常管理员 + CSRF；请求 {expectedExpiresAt, expiresAt, reason}，返回 200 MembershipView。两个时间字段均须显式提交，支持带时区的 RFC3339 字符串，最多毫秒，范围 1970—9999 年。expectedExpiresAt=null 表示账号原来无期限；expiresAt=null 表示按服务端当前时间立即终止。旧期限不符为 409 MEMBERSHIP_STATE_CHANGED，客户端重新读取 GET /admin/users 的 membership 并再次确认。未认证 401、越权/受限/CSRF 403、账号不存在 404、输入不合法 400。
+
+审计 ADJUST_MEMBERSHIP_EXPIRY 的 previousExpiresAt/newExpiresAt 保存调整前后时间，其他审计两字段为空。更新与审计原子提交，不改动订单或支付发放历史，保留装扮选择和管理权限；与新支付发放按账号 → 权益锁顺序串行。

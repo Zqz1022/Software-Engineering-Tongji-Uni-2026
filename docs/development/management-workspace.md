@@ -23,7 +23,7 @@
 
 版主工作台提供公开举报和处理记录；管理员工作台另提供管理概览，复用相同的公开举报、处理记录及恢复页面。板块范围来自 /auth/permissions；名称由 /boards 匹配，停用或无法读取名称时显示板块编号，不能据此推断授权消失。
 
-US-17 第一阶段已增加 /admin/users、/admin/boards、/admin/message-reports（及 /:reportId 详情）、/admin/audit，复用 ManagementLayout。仅 VIP 套餐和充值订单查询继续标为“开发中”。私信证据限当前获分派的正常管理员；公开举报页面不加载私信证据。接口、联调账号和验收见 [US-17](us17-administration.md)。
+US-17 第一阶段已增加 /admin/users、/admin/boards、/admin/message-reports（及 /:reportId 详情）、/admin/audit，复用 ManagementLayout。用户与角色页支持查看和调整 VIP 期限；充值订单查询继续标为“开发中”，套餐维护保留后续规划。私信证据限当前获分派的正常管理员；公开举报页面不加载私信证据。接口、联调账号和验收见 [US-17](us17-administration.md)。
 
 ## 3. 权限与异常行为
 
@@ -31,7 +31,7 @@ US-17 第一阶段已增加 /admin/users、/admin/boards、/admin/message-report
 
 管理页面收到服务端 401／403 后清除失效权限及相关证据。共同父布局观察会话与权限：失去登录状态返回登录页，失去当前区域权限进入“无权访问”页并卸载管理页面。每次导航重新取权限；浏览器后退或刷新同样执行检查。权限变更最终以每个后端请求的授权结果为准。
 
-布局与前端路由不是安全边界。后端继续逐次检查账号状态、板块范围与私信证据授权，并执行原有 CSRF、事务和审计规则。布局调整本身不更改接口；后续处理记录与恢复能力按[变更记录](../requirements/changes/CR-2026-12-22-us16-content-history.md)扩展公开治理接口，US-17 平台管理及私信接口、V11 迁移见 [实施说明](us17-administration.md)。
+布局与前端路由不是安全边界。后端继续逐次检查账号状态、板块范围与私信证据授权，并执行原有 CSRF、事务和审计规则。布局调整本身不更改接口；后续处理记录与恢复能力按[变更记录](../requirements/changes/CR-2026-12-22-us16-content-history.md)扩展公开治理接口，US-17 平台管理及私信接口、V13/V14 迁移见 [实施说明](us17-administration.md)。
 
 ## 4. 验收
 

@@ -39,7 +39,7 @@
 | ChatAccess（chat，周禹佟） | canOpen(actorId,targetId): boolean；只判定双方状态、自聊及双向拉黑，不创建会话 | forum/user 的私聊入口与 PostPermissions；实际打开/发送再次验证 |
 | ChatEvidence（chat，周禹佟） | snapshotReceived(actorId,List<Long> messageIds): MessageEvidence；MessageEvidence=(conversationId,senderId,messages) | moderation；1—20 条，同一发送者/会话，actor 是接收者；只返回所选消息 |
 | BoardAdministration（forum，刘笑云） | list(actorId)、create(actorId,BoardCreate)、update(actorId,boardId,BoardUpdate) | moderation 的 admin HTTP 入口；返回 BoardAdmin，内部核验管理员 |
-| MembershipAdministration（membership，李灏文） | listPlans(actorId)、createPlan(actorId,PlanInput)、updatePlan(actorId,planId,PlanInput)、listOrders(actorId,OrderQuery) | moderation 的 admin HTTP 入口；参数/返回与 OpenAPI 对齐；只读订单不能手工发放 |
+| MembershipAdministration（membership，李灏文） | adjustExpiry(actorId,userId,ExpiryUpdate): ExpiryChange；套餐维护及订单查询仍为后续能力 | moderation 的 admin HTTP 入口；参数/返回与 OpenAPI 对齐；人工改期使用独立审计，不修改交易或发放历史；必须在调用方事务内执行 |
 | AccountAdministration（user，张启政） | setRestriction(actorId,targetId,restricted)、replaceRoles(actorId,targetId,RoleUpdate)；前者理由由治理编排层校验并与变更同事务写审计 | moderation；执行最后管理员保护与账号状态更新 |
 | ReportScopeUpdater（moderation，张启政） | movePublicContentScope(postId,newBoardId): void；更新该帖及评论已有举报的 board_id | forum 编辑跨板块时在同一事务发布 PostMoved 领域事件，由 moderation 同步监听调用；不直接修改治理表 |
 | SystemNotifications（notifications，张启政） | reportUpheld(recipientId,auditId,type,targetId,label,reason): void；调用方先锁作者账号 | moderation；成立消息与处置同事务，source_audit_id 防止重复；仅作者可读 |
@@ -85,4 +85,4 @@ US-16 按[合并举报与通知变更](../requirements/changes/CR-2026-12-21-us1
 
 公开内容处理记录与恢复按[2026-12-22 变更](../requirements/changes/CR-2026-12-22-us16-content-history.md)实施：ForumModeration 核验恢复条件，moderation 校验 expectedHideAuditId 并同事务追加审计；旧审计与举报结论不删除。
 
-US-17 第一阶段按 [2026-12-23 变更](../requirements/changes/CR-2026-12-23-us17-administration.md)实施：AccountAdministration、BoardAdministration 已落地；角色／限制统一锁 administration_guard。AccountRestricted 提交后由 chat 关闭连接。私信证据从举报时保存的快照读取，只返回获分派者；元数据及全局审计不包含核查文本。MembershipAdministration 仍待会员模块实现。
+US-17 第一阶段按 [2026-12-23 变更](../requirements/changes/CR-2026-12-23-us17-administration.md)实施：AccountAdministration、BoardAdministration 已落地；角色／限制统一锁 administration_guard。AccountRestricted 提交后由 chat 关闭连接。私信证据从举报时保存的快照读取，只返回获分派者；元数据及全局审计不包含核查文本。MembershipAdministration 已按 [会员管理变更](../requirements/changes/CR-2026-12-23-vip-administration.md)提供人工改期；与续费共享账号 → 权益锁序，校验旧期限并同事务审计。

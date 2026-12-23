@@ -1,6 +1,6 @@
 # 开发接口契约
 
-[openapi.yaml](openapi.yaml) 是 HTTP 接口的唯一维护入口，当前版本为 `0.1.0-design`，对应 SRS 1.0。前端 `src/api/schema.d.ts` 由它生成，不手工维护。契约描述目标行为；`x-implementation: planned` 表示尚未实现，不能因为出现在类型文件中就直接调用或宣称验收完成。标为 `partial` 的共享端点以 `x-implementation-notes` 注明已实现范围。US-16 使用按公开对象聚合的接口和系统消息；US-17 已实现私信独立队列、分派、证据、处置及账号／板块／审计；会员运营接口仍为 planned。
+[openapi.yaml](openapi.yaml) 是 HTTP 接口的唯一维护入口，当前版本为 `0.1.0-design`，对应 SRS 1.0。前端 `src/api/schema.d.ts` 由它生成，不手工维护。契约描述目标行为；`x-implementation: planned` 表示尚未实现，不能因为出现在类型文件中就直接调用或宣称验收完成。标为 `partial` 的共享端点以 `x-implementation-notes` 注明已实现范围。US-16 使用按公开对象聚合的接口和系统消息；US-17 已实现私信独立队列、分派、证据、处置及账号／板块／审计；账号 VIP 改期已实现；套餐维护及订单查询仍为后续 planned。
 
 ## 阅读入口与当前状态
 
@@ -18,7 +18,7 @@ US-03 广场使用 `GET /boards`、`GET /campuses` 和 `GET /posts`。[US-09 搜
 
 [US-07 编辑本人帖子](../docs/development/us07-edit.md) 使用 `PUT /posts/{postId}` 提交完整的 `PostInput`，成功返回更新后的 `Post`。跨板块移动的治理联调见该故事的验收说明。
 
-[US-15 提交举报](../docs/development/us15-reports.md) 已实现 POST /reports、GET /reports、GET /reports/{reportId}、GET /reports/{reportId}/messages、POST /reports/{reportId}/withdrawal、DELETE /reports/{reportId}，接入帖子、评论和私聊选定消息，并提供本人举报记录页面、原内容定位、完整私信选择集及撤回／删除；删除只影响本人历史，保留后台证据。公开举报处理与当前板块处理记录由 US-16 提供；直接隐藏／评论开关会写审计，RESTORE 校验最近隐藏记录并追加审计；私信及账号／板块／审计由 [US-17 第一阶段](../docs/development/us17-administration.md)提供，套餐和订单管理等待会员模块接入。
+[US-15 提交举报](../docs/development/us15-reports.md) 已实现 POST /reports、GET /reports、GET /reports/{reportId}、GET /reports/{reportId}/messages、POST /reports/{reportId}/withdrawal、DELETE /reports/{reportId}，接入帖子、评论和私聊选定消息，并提供本人举报记录页面、原内容定位、完整私信选择集及撤回／删除；删除只影响本人历史，保留后台证据。公开举报处理与当前板块处理记录由 US-16 提供；直接隐藏／评论开关会写审计，RESTORE 校验最近隐藏记录并追加审计；私信及账号／板块／审计由 [US-17 第一阶段](../docs/development/us17-administration.md)提供，另提供按账号调整 VIP 到期时间，套餐维护及订单查询保留后续规划。
 
 [US-22 套餐与下单](../docs/development/us22-vip-orders.md) 已实现 `GET /membership/plans`、`GET /membership/payment-options` 和 `POST /membership/orders`。dev/test 可验证两种渠道的待支付订单与幂等重试。支付入口、订单查询和发放仍按后续故事交付。
 
@@ -95,3 +95,5 @@ GET /posts?page=1&size=20&boardId=1&campus=JIADING&keyword=组队；三个筛选
 本次文档与契约由 OpenAI Codex 辅助编写，PR 人工评审和实际实现测试各自留证。设计版本不等同软件 Release。
 
 头像上传使用 multipart/form-data，仅 file 一项，浏览器自动设置 boundary；仍需当前会话的 X-CSRF-TOKEN。400 INVALID_AVATAR 表示图片格式/内容/尺寸不合法，413 AVATAR_TOO_LARGE 表示超出文件或请求上限。保存成功返回版本化同源相对 URL，PublicUser.avatarUrl 可为可信外部 HTTPS 或本站相对地址。图像 GET 仍需正常账号，返回 PNG 与 Cache-Control: no-store。
+
+US-17 人工改期新增 409 MEMBERSHIP_STATE_CHANGED，表示表单中的旧期限与数据库不符，应刷新后重新确认。PUT /admin/users/{id}/membership 只调整权益并记录前后值，不改写订单支付状态；详见 [接口说明](api-reference.md)。

@@ -2557,6 +2557,52 @@ paths:
             schema:
               "$ref": "#/components/schemas/RoleUpdate"
       x-access: administrator
+  "/admin/users/{id}/membership":
+    put:
+      operationId: adjustMembershipExpiry
+      tags:
+        - Moderation
+      summary: 管理员调整账号 VIP 到期时间
+      description: 仅正常管理员；适用于已有账号，包括未开通或已过期账号。expectedExpiresAt 必须与当前期限一致（无期限时显式 null），否则返回 409 MEMBERSHIP_STATE_CHANGED。expiresAt 为新绝对期限，null 表示按服务端当前时间立即终止。写入与前后期限审计同事务，不改变管理授权、装扮选择、支付订单及历史发放记录。相同期限不重复写审计。时间精度最多毫秒，范围为 1970—9999 年，展示采用北京时间。
+      x-implementation: implemented
+      x-user-stories:
+        - US-17
+      x-access: administrator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/MembershipExpiryUpdate"
+      responses:
+        "200":
+          description: 调整后的会员状态
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/MembershipView"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "500":
+          "$ref": "#/components/responses/InternalError"
   "/admin/membership/plans":
     get:
       operationId: listAdminPlans
@@ -5184,6 +5230,16 @@ components:
         - createdAt
         - result
       properties:
+        previousExpiresAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: 人工改期前的期限；此前未开通或其他审计动作时为 null。
+        newExpiresAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: 人工改期后的期限；其他审计动作时为 null。
         id:
           type: integer
           format: int64
@@ -5346,6 +5402,25 @@ components:
           type: string
           minLength: 1
           maxLength: 1000
+    MembershipExpiryUpdate:
+      type: object
+      additionalProperties: false
+      required: [expectedExpiresAt, expiresAt, reason]
+      properties:
+        expectedExpiresAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: 列表读取的原到期时间，含时区，最多毫秒；原来无期限时显式 null。
+        expiresAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: 新绝对期限，含时区，范围 1970—9999 年，最多毫秒；null 表示立即终止，使用服务端当前时间。
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
     AdminUser:
       type: object
       additionalProperties: false
@@ -5354,7 +5429,10 @@ components:
         - displayName
         - status
         - permissions
+        - membership
       properties:
+        membership:
+          "$ref": "#/components/schemas/MembershipView"
         id:
           type: integer
           format: int64

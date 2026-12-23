@@ -1,6 +1,6 @@
 # 业务数据与一致性设计
 
-版本 1.7，2026-12-22。对应 [SRS 1.0](../requirements/software-requirements-specification.md)、[US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md)与 [OpenAPI](../../contracts/openapi.yaml)，由[概要设计草稿 HLD-0.4](../design/outline-design-specification.md)引用。本文定义目标关系数据库设计，逐字段类型、键、索引及 CHECK 见[SQL 设计快照](../../models/design/database-schema.sql)；V1/V2 已提供 Spring Session、app_user、forum_board。US-02 的 V3 新增 avatar_url、campus、updated_at 及会员展示读取用的 membership_entitlement、membership_decoration；V4 新增 user_avatar 保存规范化头像；V5 新增六张私聊表，V6 新增帖子及评论表；V7 新增 moderation_report 和 moderation_evidence，V8 扩展本人撤回与个人删除；V9 新增 app_user.administrator、user_board_role 和 audit_event（US-16），正式迁移不授予角色；V10 新增按对象处置关联及 system_notification；V11 新增会员套餐及订单快照，V12 新增交易及续费发放记录。具体清单见第 9.3 节；其余字段和表按对应功能逐步实施。迁移与 QQ 分支的协调见 [US-02 实现说明](us02-profile.md)。
+版本 1.8，2026-12-23。对应 [SRS 1.0](../requirements/software-requirements-specification.md)、[US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md)与 [OpenAPI](../../contracts/openapi.yaml)，由[概要设计草稿 HLD-0.4](../design/outline-design-specification.md)引用。本文定义目标关系数据库设计，逐字段类型、键、索引及 CHECK 见[SQL 设计快照](../../models/design/database-schema.sql)；V1/V2 已提供 Spring Session、app_user、forum_board。US-02 的 V3 新增 avatar_url、campus、updated_at 及会员展示读取用的 membership_entitlement、membership_decoration；V4 新增 user_avatar 保存规范化头像；V5 新增六张私聊表，V6 新增帖子及评论表；V7 新增 moderation_report 和 moderation_evidence，V8 扩展本人撤回与个人删除；V9 新增 app_user.administrator、user_board_role 和 audit_event（US-16），正式迁移不授予角色；V10 新增按对象处置关联及 system_notification；V11 新增会员套餐及订单快照，V12 新增交易及续费发放记录。具体清单见第 9.3 节；其余字段和表按对应功能逐步实施。迁移与 QQ 分支的协调见 [US-02 实现说明](us02-profile.md)。
 
 ## 1. 类型与迁移规则
 
@@ -96,7 +96,7 @@ outbox 由单应用工作器每 200ms 轮询，事务提交后推送；投递前
 
 公开举报按 target_type＋target_id 聚合，状态优先 OPEN，再为存在成立结果的 RESOLVED，其余 REJECTED。只有 HIDE_CONTENT（成立并隐藏）或 DISMISS（驳回）两种处置；V10 将旧公开 NO_ACTION 归为驳回。请求 reportIds 须与当前全部 OPEN 集合完全一致，否则 REPORT_SET_CHANGED；同一 resolution_audit_id 对应批次的 action＋reason＋完整 reportIds 重试幂等。用户自己删除结案记录不移除管理历史，撤回则完全排除在管理响应之外。
 
-V10 新增 moderation_report.resolution_audit_id FK audit_event 和索引(target_type,target_id,status,id)；system_notification 含 id、recipient_id FK app_user、source_audit_id FK audit_event、target_type、target_id、target_label VARCHAR(120)、title VARCHAR(120)、content VARCHAR(2000)、created_at、read_at 可空；UNIQUE(recipient_id,source_audit_id)，索引(recipient_id,created_at,id)、(recipient_id,read_at)。成立通知与批量状态／审计／内容操作同事务，收件人只能由服务器已核验的作者身份确定，不包含举报者信息。私信分派和限制账号已由 [US-17 第一阶段](us17-administration.md)实施，不能通过公开对象接口处理。V11 新增 administration_guard 固定行、私信队列索引及 assignment_reason；system_notification.target_type 增加 MESSAGE。分派／处置自由文本仅在获授权证据响应中出现，全站审计与成立通知使用无证据正文的固定说明。
+V10 新增 moderation_report.resolution_audit_id FK audit_event 和索引(target_type,target_id,status,id)；system_notification 含 id、recipient_id FK app_user、source_audit_id FK audit_event、target_type、target_id、target_label VARCHAR(120)、title VARCHAR(120)、content VARCHAR(2000)、created_at、read_at 可空；UNIQUE(recipient_id,source_audit_id)，索引(recipient_id,created_at,id)、(recipient_id,read_at)。成立通知与批量状态／审计／内容操作同事务，收件人只能由服务器已核验的作者身份确定，不包含举报者信息。私信分派和限制账号已由 [US-17 第一阶段](us17-administration.md)实施，不能通过公开对象接口处理。V13 新增 administration_guard 固定行、私信队列索引及 assignment_reason；system_notification.target_type 增加 MESSAGE。分派／处置自由文本仅在获授权证据响应中出现，全站审计与成立通知使用无证据正文的固定说明。
 
 处置业务效果、report 结束状态、audit 和成立系统消息必须同事务；任何一步失败全部回滚。读取私聊证据同样记录脱敏审计（action=VIEW_REPORT_EVIDENCE、reason=处理已分派举报），无须记录正文。拒绝尝试写安全日志（用户/操作/对象摘要/原因），不伪装为成功 audit_event。
 
@@ -156,3 +156,7 @@ V1～V8 共创建 17 张表：V1～V4 创建 SPRING_SESSION、SPRING_SESSION_ATT
 普通渠道账号在业务上恰有一个 external_identity；开发 fixture 无此映射，因此物理关系允许 0..1。管理员授权在分析层是独立职责，在目标表中由 app_user.administrator 表达；会话成员在分析层独立建模，持久层由会话两端与 chat_read_position 共同表达。分析对象到存储结构的转换不改变原用例权限。
 
 本设计由 OpenAI Codex 辅助整理。版本 1.4 将技术辅助数据移入附录，补正会话已读数量、举报证据下界、举报对象三选一和有向拉黑的表达，并在 SVG 中保留业务条件。数据库表和 SQL 设计快照保持不变；可运行 python3 models/design/verify-diagrams.py 核对图与结构。
+
+### US-17 人工会员期限调整
+
+平台管理迁移重编号为 [V13](../../backend/src/main/resources/db/migration/V13__platform_administration.sql)，避免与 main 会员 V11 冲突；[V14](../../backend/src/main/resources/db/migration/V14__membership_adjustment_audit.sql) 为 audit_event 增加 previous_expires_at / new_expires_at（DATETIME(3)，可空），由 ADJUST_MEMBERSHIP_EXPIRY 使用，其他动作置空。人工改期仅复用 membership_entitlement.expires_at/updated_at，保留 selected_decoration_code，与审计同事务。成功交易、历史订单快照及 membership_grant 不变；新支付发放以当前期限继续累加。现行规则见 [会员管理变更](../requirements/changes/CR-2026-12-23-vip-administration.md)，SQL 设计快照与早期图示作为概要设计基线，实施字段以增量迁移为准。

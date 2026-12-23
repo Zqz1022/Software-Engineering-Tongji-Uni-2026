@@ -1,4 +1,4 @@
-# US-17：平台管理第一阶段
+# US-17：平台管理与会员期限调整
 
 日期：2026-12-23。对应 [US-17](../requirements/user-stories.md#us-17)、[OpenAPI](../../contracts/openapi.yaml)及[需求增量](../requirements/changes/CR-2026-12-23-us17-administration.md)。
 
@@ -6,13 +6,13 @@
 
 本阶段交付管理员账号与角色、账号限制及恢复、私信举报分派与处理、板块维护、平台审计及管理员初始化命令。复用 US-16 的公开举报、内容处理历史和恢复展示。
 
-VIP 套餐和订单管理属于第二阶段，当前 main 尚无套餐／订单业务服务。相关管理端操作继续标记 planned，导航不调用未实现接口。US-17 使用 Refs，待 MembershipAdministration 接入并验收历史订单快照不变后再关闭整个故事。
+合并 US-22、US-26 后，本轮 VIP 管理按 [会员管理变更](../requirements/changes/CR-2026-12-23-vip-administration.md)交付“按账号调整 VIP 到期时间”。套餐编辑及只读订单查询作为后续独立能力保留 planned，本轮不计为已完成；US-17 仍使用 Refs，不关闭尚有后续任务的父故事。
 
 同一 Vue 工程使用 ManagementLayout；账号、会话、API client 与论坛共用。管理员头像菜单进入 /admin，版主仍只进入 /moderation，不开放平台管理菜单。
 
 | 页面 | 能力 |
 | --- | --- |
-| /admin/users | 按昵称字面子串搜索；管理授权；限制和恢复账号 |
+| /admin/users | 按昵称字面子串搜索；查看 VIP；管理授权；限制和恢复账号；调整 VIP 到期时间 |
 | /admin/boards | 创建、编辑、排序、停用及启用板块 |
 | /admin/message-reports | 私信举报元数据队列；状态及分派筛选；分派、转派或撤销分派 |
 | /admin/message-reports/:reportId | 获分派管理员核查选中证据；成立并限制账号，或驳回 |
@@ -38,6 +38,18 @@ AccountAdministration 由 user 提供，BoardAdministration 由 forum 提供；m
 
 同一处理者以相同 action＋reason 重放已提交结果幂等，不重复通知或重新限制已恢复的账号；不同结果返回 REPORT_ALREADY_RESOLVED。举报撤回和处置竞争同一行锁，只有一种结束操作成功。WITHDRAWN 从全部管理响应排除；举报人删除已结案记录只影响本人列表，不删除后台证据。
 
+## VIP 到期时间管理
+
+管理员在“用户与角色”中为任意已有账号设置到期时间，包括未开通、有效和已过期账号；VIP 独立于账号限制及管理授权，调整期限不恢复受限账号，也不授予管理权限。界面明确显示北京时间，可开通、延长、缩短，或选择“立即终止 VIP”。未设置时间或未填写理由时不能保存。
+
+- GET /admin/users 批量读取 MembershipReader，在每个账号的 membership 字段返回当前权益。PUT /admin/users/{id}/membership 接收 expectedExpiresAt、expiresAt、reason，两个时间字段必须显式提交。expectedExpiresAt 为读取的旧期限，无期限时为 null；expiresAt 为带时区的新绝对期限，null 表示以服务端当前时间立即终止。时间精度最多毫秒，合法范围为 1970—9999 年。
+- AdminService 先按 ID 升序锁账号并重新核对管理员权限，再调用 membership 提供的 MembershipAdministration.adjustExpiry；会员模块同样核验权限，并按账号 → 权益顺序锁定，与支付发放兼容。旧期限不一致返回 409 MEMBERSHIP_STATE_CHANGED，前端关闭旧表单、刷新账号并用短暂提示要求重新确认。两名管理员同时改期只能有一个基于旧期限成功；与续费并发时不会静默覆盖已到账的新期限。
+- 调整复用 membership_entitlement，不修改 selected_decoration_code。到期后后续查询返回无金名及生效装扮，保存的装扮选择保留；再次设置未来期限可恢复既有选择。已打开的其他浏览器页面以再次请求到的新状态为准，本轮不增加跨会话实时推送。
+- 更新和 ADJUST_MEMBERSHIP_EXPIRY 审计同事务，记录操作人、账号、理由、操作时间以及 previousExpiresAt / newExpiresAt。无变化的期限不重复写审计。审计失败则权益回滚；平台审计页以北京时间展示前后期限。
+- 人工调整独立于支付。不会生成或修改成功交易、订单快照、历史权益发放记录。之后的新成功订单从 max(调整后期限, 发放时间) 累加；已经发放的旧订单重放不会覆盖人工调整。
+
+验收：以 1005 登录，给普通用户 1001 设置未来期限；刷新该用户 VIP 页与资料，检查期限与金名。管理员依次延长、缩短并立即终止，检查平台审计的前后时间。在两个管理员窗口打开同一用户表单，先保存一个，再保存另一个，应提示期限变化且不覆盖。保存装扮及支付相关回归由 MembershipAdministrationIT 使用隔离数据验证。
+
 ## 板块与审计
 
 板块 code 创建后固定；重复代码返回 BOARD_CODE_CONFLICT。停用板块后普通列表、搜索、详情和发布入口遵守论坛既有可见性校验。重新启用仅恢复本来可见的内容，不改变帖子／评论的 HIDDEN 或 DELETED 状态。
@@ -46,11 +58,11 @@ AccountAdministration 由 user 提供，BoardAdministration 由 forum 提供；m
 
 ## 数据库与联调
 
-V11__platform_administration.sql 新增 administration_guard 固定互斥行、私信队列索引、assignment_reason；扩展系统消息 target_type 支持 MESSAGE。不修改 V1—V10，也不在正式迁移创建管理员。
+V13__platform_administration.sql 新增 administration_guard 固定互斥行、私信队列索引、assignment_reason；扩展系统消息 target_type 支持 MESSAGE。保留 main 的 V11__membership_plans_and_orders.sql、V12__membership_renewals.sql；V14__membership_adjustment_audit.sql 为审计增加改期前后字段。正式迁移不创建管理员。
 
 开发和测试环境的 R__platform_administrators.sql 新增 1005（开发管理员一）、1006（开发管理员二）。1001／1004 保持普通用户，1002／1003 保持原板块版主。开发登录范围扩展为 1001—1006，仍仅在 dev/test 且显式启用时注册；生产不可用。
 
-1. 按 README 启动数据库、dev 后端和前端。后端自动执行 V11，登录页选择“开发管理员一”。
+1. 按 README 启动数据库、dev 后端和前端。后端自动执行 V1—V14，登录页选择“开发管理员一”。
 2. 头像菜单进入“管理后台”，查看用户与角色；给普通账号授予某板块版主，另一个浏览器登录该账号确认范围。撤销后直达原管理接口应失败。
 3. 创建板块、停用并重新启用；检查普通用户的列表、搜索及详情；原本隐藏内容保持隐藏。
 4. 用户一给用户四发送三条消息，用户四只举报其中两条。管理员队列看不到正文，分派给自己后详情仅显示这两条。
@@ -82,10 +94,24 @@ java -jar backend/target/campus-forum-0.0.1-SNAPSHOT.jar \
 - administration.spec.ts：真实开发管理员的板块管理／审计及私信举报闭环，包括账号限制时 WebSocket 关闭和恢复后的通知。
 - 验证使用独立数据库及临时服务端口，不运行在日常开发数据库。
 
-## 验证记录（2026-12-23）
+## 第一阶段验证记录（2026-12-23，合并会员功能前）
 
 - 后端：在 backend 执行 `TEST_DB_URL='jdbc:mysql://127.0.0.1:3308/campus_forum_us17_test?connectionTimeZone=UTC' ./mvnw -q -Djava.awt.headless=true verify`，36 项单元测试、186 项集成测试全部通过，无跳过；其中 AdministrationIT 为 16 项。V1—V11 在独立 MySQL 8.4 测试库完成迁移。
 - 前端：Node 22.23.1，`pnpm test` 156 项通过；`pnpm typecheck`、`pnpm api:check`、`pnpm format:check` 和 `pnpm build` 通过。
 - 浏览器：Chrome、双 worker、无重试，完整 Playwright 套件 37 项通过；临时配置使用前端 5183、后端 8082，数据库为 campus_forum_us17_browser。桌面及 390px 手机截图已检查，无横向溢出，成功提示会消失。
 - 回归调整：聊天导航定位兼容未读数；板块断言保留四个初始板块检查并允许管理员新增板块，临时板块排到末尾；账号切换先卸载旧页面，防止清除 Cookie 后的旧会话重定向与新导航竞争。未通过放宽业务权限或重试掩盖失败。
 - 本轮未验证真实 QQ／微信身份初始化成功路径；当前 main 缺少真实身份映射，实现已验证拒绝无映射账号及已有管理员时的初始化。正式部署须在真实登录模块接入后补充该验收。
+
+## 已使用旧管理员 V11 的本地数据库
+
+管理员迁移在本分支重编号为 V13，内容不变；main 的会员 V11/V12 保持原名和内容。先在 backend 执行 ./mvnw clean，移除 target/classes 中可能遗留的旧 V11 资源。
+
+新库、尚在 V10 的库或已使用 main 会员 V11/V12 的库可正常向前迁移。如果某个本地库已经记录 V11__platform_administration.sql，重命名文件不会自动改写它的 flyway_schema_history。先备份并核对该库历史与实际表结构；本轮测试使用新建隔离库，没有修改日常开发库。需要保留旧库时不要直接执行 flyway repair、删除历史行或清空 Docker volume；先将其迁移历史与实际结构对齐后再升级。无保留需求的临时联调可改用新数据库名，原库保留。
+
+## 会员管理增量验证（2026-12-23）
+
+- 后端在独立库 campus_forum_us17_vip_test 运行 TEST_DB_URL='jdbc:mysql://127.0.0.1:3308/campus_forum_us17_vip_test?connectionTimeZone=UTC' ./mvnw -q -Djava.awt.headless=true verify：39 项单元测试、212 项集成测试全部通过，无跳过。新增 MembershipAdministrationIT 的 8 项测试覆盖开通／延长／缩短／终止、权限与 CSRF、字段缺失及时间校验、旧期限冲突、审计回滚、管理与装扮独立性、支付历史不变、两个管理员并发及与支付续费并发。
+- 迁移：新测试库从空库执行 V1—V14 成功；另一隔离库 campus_forum_us17_vip_browser 先启动至 V12，再升级至 V14，Flyway 确认只新增执行 V13/V14，保留 V11/V12。未修改日常开发数据库或旧分支的测试库历史。
+- 前端在 Node 22.23.1 下运行 pnpm test：21 个文件、177 项测试通过。新增 3 项页面测试与 2 项时间转换测试，覆盖北京时间／UTC 换算、毫秒、非法日期、原期限提交、立即终止及冲突刷新。pnpm api:check、pnpm format:check、pnpm build（含类型检查）通过。
+- Chrome 浏览器完整套件：双 worker、无重试，42 项全部通过，含新增会员改期与终止闭环。临时前后端端口为 5183/8082，连接独立浏览器库；开发 5173/8080 未使用。已检查桌面及 390px 手机截图，无横向溢出，成功提示自动消失，平台审计显示前后时间。
+- 浏览器和数据库测试只使用开发身份、隔离数据及测试构造的可信交易，不代表真实支付渠道已接通。套餐维护与订单查询仍为后续任务；本轮未推送远端或运行 GitHub CI。

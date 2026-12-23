@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../../api/client'
 import { useAdminData } from './useAdminData'
+import { formatExpiry } from './membershipExpiry'
 import './admin.css'
 const route = useRoute(),
   router = useRouter()
@@ -19,6 +20,7 @@ const { data, error, loading, retry } = useAdminData(() =>
   }),
 )
 const actions: Record<string, string> = {
+  ADJUST_MEMBERSHIP_EXPIRY: '调整 VIP 到期时间',
   RESTRICT_ACCOUNT: '限制账号',
   RESTORE_ACCOUNT: '恢复账号',
   REPLACE_ROLES: '修改管理授权',
@@ -81,6 +83,10 @@ const actions: Record<string, string> = {
           <h2>{{ actions[item.action] ?? item.action }}</h2>
           <time>{{ new Date(item.createdAt).toLocaleString('zh-CN') }}</time>
           <p>操作人 {{ item.actorId }} · {{ item.targetType }} / {{ item.targetId }}</p>
+          <p v-if="item.action === 'ADJUST_MEMBERSHIP_EXPIRY'">
+            到期时间（北京时间）：{{ formatExpiry(item.previousExpiresAt) }} →
+            {{ formatExpiry(item.newExpiresAt) }}
+          </p>
           <p>{{ item.reason }}</p>
         </li>
       </ul>

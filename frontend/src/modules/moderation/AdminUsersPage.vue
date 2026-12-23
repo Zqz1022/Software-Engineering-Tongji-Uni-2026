@@ -5,6 +5,7 @@ import { api } from '../../api/client'
 import type { components } from '../../api/schema'
 import { useSessionStore } from '../auth/session'
 import { useAdminData } from './useAdminData'
+import { beijingInput, expiryInstant, formatExpiry } from './membershipExpiry'
 import './admin.css'
 type User = components['schemas']['AdminUser']
 const route = useRoute(),
@@ -13,7 +14,10 @@ const route = useRoute(),
 const keyword = ref(String(route.query.keyword ?? ''))
 const page = computed(() => Number(route.query.page ?? 1))
 const selected = ref<User>(),
-  mode = ref<'roles' | 'restriction'>('roles')
+  mode = ref<'roles' | 'restriction' | 'membership'>('roles')
+const expiry = ref(''),
+  terminate = ref(false)
+const validExpiry = computed(() => terminate.value || expiryInstant(expiry.value) !== null)
 const administrator = ref(false),
   scopes = ref<number[]>([]),
   reason = ref('')
@@ -24,32 +28,40 @@ const { data, loading, error, saving, retry, run } = useAdminData(async () => {
   ])
   return { users, boards }
 })
-watch([() => route.fullPath, retry], () => {
+watch([() => route.fullPath, () => session.user?.id, retry], () => {
   selected.value = undefined
   reason.value = ''
 })
-function edit(user: User, action: 'roles' | 'restriction') {
+function edit(user: User, action: 'roles' | 'restriction' | 'membership') {
   selected.value = user
   mode.value = action
   administrator.value = user.permissions.administrator
   scopes.value = [...user.permissions.moderatedBoardIds]
   reason.value = ''
+  expiry.value = beijingInput(user.membership.expiresAt)
+  terminate.value = false
 }
 async function save() {
   const user = selected.value
-  if (!user || !reason.value.trim()) return
+  if (!user || !reason.value.trim() || (mode.value === 'membership' && !validExpiry.value)) return
   const result = await run(
     () =>
-      mode.value === 'roles'
-        ? api.adminRoles(user.id, {
-            administrator: administrator.value,
-            moderatedBoardIds: scopes.value,
+      mode.value === 'membership'
+        ? api.adminMembership(user.id, {
+            expectedExpiresAt: user.membership.expiresAt,
+            expiresAt: terminate.value ? null : expiryInstant(expiry.value),
             reason: reason.value,
           })
-        : api.adminRestriction(user.id, {
-            restricted: user.status !== 'RESTRICTED',
-            reason: reason.value,
-          }),
+        : mode.value === 'roles'
+          ? api.adminRoles(user.id, {
+              administrator: administrator.value,
+              moderatedBoardIds: scopes.value,
+              reason: reason.value,
+            })
+          : api.adminRestriction(user.id, {
+              restricted: user.status !== 'RESTRICTED',
+              reason: reason.value,
+            }),
     '账号管理操作已保存。',
   )
   if (result) {
@@ -63,7 +75,7 @@ async function save() {
     <header>
       <div>
         <h1>用户与角色</h1>
-        <p class="muted">管理账号状态和社区管理权限。</p>
+        <p class="muted">管理账号状态、社区管理权限和 VIP 到期时间。</p>
       </div>
       <button :disabled="loading || saving" @click="retry++">刷新</button>
     </header>
@@ -76,11 +88,13 @@ async function save() {
       <form v-if="selected" class="admin-editor" @submit.prevent="save">
         <h2>
           {{
-            mode === 'roles'
-              ? '编辑管理授权'
-              : selected.status === 'RESTRICTED'
-                ? '恢复账号'
-                : '限制账号'
+            mode === 'membership'
+              ? '调整 VIP 到期时间'
+              : mode === 'roles'
+                ? '编辑管理授权'
+                : selected.status === 'RESTRICTED'
+                  ? '恢复账号'
+                  : '限制账号'
           }}：{{ selected.displayName }}
         </h2>
         <template v-if="mode === 'roles'"
@@ -94,12 +108,39 @@ async function save() {
           </fieldset>
           <p class="muted">VIP 权益独立于管理授权。取消自己的管理员授权后将离开后台。</p>
         </template>
+        <template v-else-if="mode === 'membership'">
+          <p>当前到期时间（北京时间）：{{ formatExpiry(selected.membership.expiresAt) }}</p>
+          <label
+            >调整方式<select v-model="terminate">
+              <option :value="false">设置到期时间</option>
+              <option :value="true">立即终止 VIP</option>
+            </select></label
+          >
+          <label v-if="!terminate"
+            >新到期时间（北京时间）<input
+              v-model="expiry"
+              type="datetime-local"
+              step="0.001"
+              min="1970-01-01T08:00"
+              max="9999-12-31T23:59:59.999"
+              required
+          /></label>
+          <p v-if="terminate">保存后立即停止 VIP 权益。</p>
+          <p v-else-if="validExpiry">
+            将调整至 {{ formatExpiry(expiryInstant(expiry)) }}（北京时间）。过去的时间会使 VIP
+            失效。
+          </p>
+          <p class="muted">管理权限与已保存的装扮选择保留。请填写调整理由。</p>
+        </template>
         <p v-else-if="selected.status !== 'RESTRICTED'">
           限制后该账号将无法访问论坛和私聊；历史内容与会员权益保留。
         </p>
         <label>操作理由<textarea v-model="reason" required maxlength="1000" /></label>
         <div class="admin-actions">
-          <button class="primary" :disabled="saving || !reason.trim()">
+          <button
+            class="primary"
+            :disabled="saving || !reason.trim() || (mode === 'membership' && !validExpiry)"
+          >
             {{ saving ? '正在保存…' : '确认保存' }}</button><button
             type="button"
             :disabled="saving"
@@ -130,7 +171,14 @@ async function save() {
                 .join('、')
             }}
           </p>
+          <p>
+            VIP：{{
+              user.membership.active ? '有效' : user.membership.expiresAt ? '已到期' : '未开通'
+            }}
+            · 到期时间（北京时间）：{{ formatExpiry(user.membership.expiresAt) }}
+          </p>
           <div class="admin-actions">
+            <button :disabled="saving" @click="edit(user, 'membership')">调整 VIP</button>
             <button :disabled="saving" @click="edit(user, 'roles')">编辑授权</button
             ><button
               :disabled="saving || user.id === session.user?.id"

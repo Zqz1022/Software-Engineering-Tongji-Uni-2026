@@ -5,7 +5,7 @@ const available = [
   {
     title: '用户与角色',
     path: '/admin/users',
-    description: '管理账号限制、版主范围和管理员授权。',
+    description: '管理账号限制、管理授权和 VIP 到期时间。',
   },
   {
     title: '私信举报',
@@ -15,10 +15,7 @@ const available = [
   { title: '板块管理', path: '/admin/boards', description: '创建板块，维护排序与启用状态。' },
   { title: '平台操作审计', path: '/admin/audit', description: '查询管理操作、处理人和执行时间。' },
 ]
-const upcoming = [
-  { title: 'VIP 套餐', description: '维护会员套餐与上架状态。' },
-  { title: '充值订单', description: '查询订单与支付结果。' },
-]
+const upcoming = [{ title: '充值订单', description: '查询订单与支付结果。' }]
 </script>
 
 <template>

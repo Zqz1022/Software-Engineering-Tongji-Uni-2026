@@ -1076,6 +1076,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/users/{id}/membership": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 管理员调整账号 VIP 到期时间
+         * @description 仅正常管理员；适用于已有账号，包括未开通或已过期账号。expectedExpiresAt 必须与当前期限一致（无期限时显式 null），否则返回 409 MEMBERSHIP_STATE_CHANGED。expiresAt 为新绝对期限，null 表示按服务端当前时间立即终止。写入与前后期限审计同事务，不改变管理授权、装扮选择、支付订单及历史发放记录。相同期限不重复写审计。时间精度最多毫秒，范围为 1970—9999 年，展示采用北京时间。
+         */
+        put: operations["adjustMembershipExpiry"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/membership/plans": {
         parameters: {
             query?: never;
@@ -1967,6 +1987,16 @@ export interface components {
             targetUrl: string | null;
         };
         Audit: {
+            /**
+             * Format: date-time
+             * @description 人工改期前的期限；此前未开通或其他审计动作时为 null。
+             */
+            previousExpiresAt?: string | null;
+            /**
+             * Format: date-time
+             * @description 人工改期后的期限；其他审计动作时为 null。
+             */
+            newExpiresAt?: string | null;
             /** Format: int64 */
             id: number;
             /** Format: int64 */
@@ -2019,7 +2049,21 @@ export interface components {
             enabled: boolean;
             reason: string;
         };
+        MembershipExpiryUpdate: {
+            /**
+             * Format: date-time
+             * @description 列表读取的原到期时间，含时区，最多毫秒；原来无期限时显式 null。
+             */
+            expectedExpiresAt: string | null;
+            /**
+             * Format: date-time
+             * @description 新绝对期限，含时区，范围 1970—9999 年，最多毫秒；null 表示立即终止，使用服务端当前时间。
+             */
+            expiresAt: string | null;
+            reason: string;
+        };
         AdminUser: {
+            membership: components["schemas"]["MembershipView"];
             /** Format: int64 */
             id: number;
             displayName: string;
@@ -4197,6 +4241,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    adjustMembershipExpiry: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 由 /auth/csrf 返回的 token；登录或注销后重新获取。 */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MembershipExpiryUpdate"];
+            };
+        };
+        responses: {
+            /** @description 调整后的会员状态 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MembershipView"];
                 };
             };
             400: components["responses"]["BadRequest"];

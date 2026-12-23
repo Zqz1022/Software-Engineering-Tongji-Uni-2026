@@ -88,6 +88,12 @@ export const api = {
     request<components['schemas']['AdminUserPage']>(
       '/admin/users?page=' + page + '&keyword=' + encodeURIComponent(keyword),
     ),
+  adminMembership: (id: number, input: components['schemas']['MembershipExpiryUpdate']) =>
+    write<components['schemas']['MembershipView']>(
+      'PUT',
+      '/admin/users/' + id + '/membership',
+      input,
+    ),
   adminRoles: (id: number, input: components['schemas']['RoleUpdate']) =>
     write<components['schemas']['AdminUser']>('PUT', '/admin/users/' + id + '/roles', input),
   adminRestriction: (id: number, input: components['schemas']['RestrictionUpdate']) =>
