@@ -1,6 +1,6 @@
 # 业务数据与一致性设计
 
-版本 1.5，2026-12-21。对应 [SRS 1.0](../requirements/software-requirements-specification.md)、[US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md)与 [OpenAPI](../../contracts/openapi.yaml)，由[概要设计规约 HLD-1.0](../design/outline-design-specification.md)引用。本文定义目标关系数据库设计，逐字段类型、键、索引及 CHECK 见[SQL 设计快照](../../models/design/database-schema.sql)；V1/V2 已提供 Spring Session、app_user、forum_board。US-02 的 V3 新增 avatar_url、campus、updated_at 及会员展示读取用的 membership_entitlement、membership_decoration；V4 新增 user_avatar 保存规范化头像；V5 新增六张私聊表，V6 新增帖子及评论表，具体清单见第 9.3 节；其余字段和表按对应功能逐步实施。迁移与 QQ 分支的协调见 [US-02 实现说明](us02-profile.md)。
+版本 1.7，2026-12-22。对应 [SRS 1.0](../requirements/software-requirements-specification.md)、[US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md)与 [OpenAPI](../../contracts/openapi.yaml)，由[概要设计草稿 HLD-0.4](../design/outline-design-specification.md)引用。本文定义目标关系数据库设计，逐字段类型、键、索引及 CHECK 见[SQL 设计快照](../../models/design/database-schema.sql)；V1/V2 已提供 Spring Session、app_user、forum_board。US-02 的 V3 新增 avatar_url、campus、updated_at 及会员展示读取用的 membership_entitlement、membership_decoration；V4 新增 user_avatar 保存规范化头像；V5 新增六张私聊表，V6 新增帖子及评论表；V7 新增 moderation_report 和 moderation_evidence，V8 扩展本人撤回与个人删除；V9 新增 app_user.administrator、user_board_role 和 audit_event（US-16），正式迁移不授予角色；V10 新增按对象处置关联及 system_notification；V11 新增会员套餐及订单快照，V12 新增交易及续费发放记录。具体清单见第 9.3 节；其余字段和表按对应功能逐步实施。迁移与 QQ 分支的协调见 [US-02 实现说明](us02-profile.md)。
 
 ## 1. 类型与迁移规则
 
@@ -70,7 +70,7 @@ outbox 由单应用工作器每 200ms 轮询，事务提交后推送；投递前
 | membership_grant | order_id FK 主键；user_id FK；duration_days；granted_at；previous_expires_at 可空；new_expires_at | 单订单只能有一条；记录实际发放时钟与最终期限 |
 | membership_decoration | code VARCHAR(40) 主键；name VARCHAR(60)；preview_path VARCHAR(200)；vip_only BOOLEAN | 平台内置静态资源目录，客户端仅选 code；当前目录皆 VIP 专属 |
 
-下单锁定购买者与套餐，校验 enabled/channel，形成快照，expires_at=创建时刻+30min；同键重试优先读取原快照，不因后来套餐改价变成新订单。金额通过精确十进制转为支付宝元字符串，微信以整数分传递；禁止 double。
+[US-22](us22-vip-orders.md) 先用 AccountPolicy 锁定购买者并核验账号，再以购买者和规范化的请求 UUID 查原单。同键同参返回原快照，参数不同拒绝。新单校验渠道，用 FOR SHARE 读取在售套餐，避免快照与并发改价、下架交错。写入服务端价格、币种、名称及购买时长，expires_at=创建时刻+30min。金额以整数分存储，后续对接支付宝时精确换算为元字符串，微信使用整数分。
 
 调用下单/支付入口之前，短事务把 provider_request_started=true，再调用外部平台；进程崩溃也只能按原商户订单查单/重试，不能把不确定结果本地关闭。未曾调用平台的订单可本地关闭，已开始调用的必须可信查单/关单核对。平台调用不持有本地长事务。
 
@@ -149,7 +149,9 @@ V1 至 V6 标明创建迁移，DESIGN 表示目标表／字段；蓝色仅强调
 
 ### 9.3 实际迁移与目标关系
 
-当前 V1～V8 共创建 17 张表：V1～V4 创建 SPRING_SESSION、SPRING_SESSION_ATTRIBUTES、app_user、forum_board、membership_decoration、membership_entitlement、user_avatar；[V5 私聊迁移](../../backend/src/main/resources/db/migration/V5__reliable_chat.sql)新增 chat_conversation、chat_message、chat_read_position、chat_block、chat_socket_ticket、chat_outbox；[V6 论坛迁移](../../backend/src/main/resources/db/migration/V6__forum_posts.sql)新增 forum_post、forum_comment，帖子 body 为 MEDIUMTEXT，评论 body 为 TEXT。[V7 举报迁移](../../backend/src/main/resources/db/migration/V7__moderation_reports.sql)新增 moderation_report、moderation_evidence；[V8](../../backend/src/main/resources/db/migration/V8__report_withdrawal.sql)增加撤回与个人删除字段，不新增实体。ER 图中其余 9 张表及 app_user.administrator 等目标字段由对应功能新增迁移，不能据图宣称已经建表。
+V1～V8 共创建 17 张表：V1～V4 创建 SPRING_SESSION、SPRING_SESSION_ATTRIBUTES、app_user、forum_board、membership_decoration、membership_entitlement、user_avatar；[V5 私聊迁移](../../backend/src/main/resources/db/migration/V5__reliable_chat.sql)新增 chat_conversation、chat_message、chat_read_position、chat_block、chat_socket_ticket、chat_outbox；[V6 论坛迁移](../../backend/src/main/resources/db/migration/V6__forum_posts.sql)新增 forum_post、forum_comment，帖子 body 为 MEDIUMTEXT，评论 body 为 TEXT。[V7 举报迁移](../../backend/src/main/resources/db/migration/V7__moderation_reports.sql)新增 moderation_report、moderation_evidence；[V8](../../backend/src/main/resources/db/migration/V8__report_withdrawal.sql)增加撤回与个人删除字段，不新增实体。
+
+[V9](../../backend/src/main/resources/db/migration/V9__board_moderation.sql) 增加 app_user.administrator、user_board_role 和 audit_event。[V10](../../backend/src/main/resources/db/migration/V10__report_groups_and_notifications.sql) 增加举报处理关联及 system_notification。[V11](../../backend/src/main/resources/db/migration/V11__membership_plans_and_orders.sql) 增加 membership_plan 与 membership_order。演示套餐来自独立的 [dev/test 脚本](../../backend/src/main/resources/db/dev/R__membership_plans.sql)。[V12](../../backend/src/main/resources/db/migration/V12__membership_renewals.sql) 增加 payment_transaction 与 membership_grant，供 [US-26](us26-vip-renewal.md) 按已核验交易续期。
 
 普通渠道账号在业务上恰有一个 external_identity；开发 fixture 无此映射，因此物理关系允许 0..1。管理员授权在分析层是独立职责，在目标表中由 app_user.administrator 表达；会话成员在分析层独立建模，持久层由会话两端与 chat_read_position 共同表达。分析对象到存储结构的转换不改变原用例权限。
 

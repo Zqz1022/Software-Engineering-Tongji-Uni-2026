@@ -28,7 +28,8 @@
 - [用例与场景说明](docs/requirements/use-cases-and-scenarios.md)，包含完整用例目录，以及第三方登录、私聊消息、VIP 充值细化场景。
 - [需求模型索引与图源](models/requirements/README.md)，提供用例图及 3 张活动图的 PlantUML 源文件和 SVG 预览。
 - [需求分析规约 1.0](docs/requirements/requirements-analysis-specification.md)，汇编[分析模型](models/analysis/README.md)、[CRC 卡](models/analysis/crc-cards.md)与[追溯矩阵 v1](models/analysis/traceability.md)；签字入口为[分析规约评审单](docs/reviews/lesson05-analysis-review.md)。
-- [第 6 课课后概要设计规约 HLD-1.0](docs/design/outline-design-specification.md)，包括[应用分层架构主图](models/design/application-architecture.svg)、[系统边界补充图](models/design/architecture.svg)、[数据库 ER 图与表结构](models/design/README.md)、[接口设计与 API 契约 1.0.0](docs/design/interface-design.md)、[架构决策 ADR-001～005](docs/design/architecture-decisions.md)；评审与签字入口为[第 6 课设计评审单](docs/reviews/lesson06-design-review.md)。
+- [第 6 课课前概要设计草稿 0.2](docs/design/outline-design-specification.md)，包括[系统及分层架构图](models/design/architecture.svg)、[数据库 ER 图与表结构](models/design/README.md)、[接口文档](docs/design/interface-design.md)及 OpenAPI 契约。
+- [第 7 课课前构件级详细设计草稿](docs/design/detailed-design-draft.md)与[迭代计划草稿](docs/development/iteration-plan-draft.md)，包含构件职责、关键处理顺序、候选 Milestone、首轮功能切片及验收安排。
 
 报告采用公开资料分析与校园场景分析方法，由 OpenAI Codex 辅助整理，资料来源和 AI 使用范围列于正文。
 
@@ -43,6 +44,7 @@
 - [US-06 发表评论](docs/development/us06-comment.md)记录评论提交、分页定位、并发校验和验收步骤。
 - [US-08 删除本人内容](docs/development/us08-delete.md)说明如何确认删除帖子或评论，以及如何验证作者权限和删除后的可见性。
 - [US-09 搜索与校区筛选](docs/development/us09-search.md)说明如何在广场搜索标题或正文、组合板块和校区条件，以及验证可见性和分页。
+- [US-22 选择 VIP 套餐与下单](docs/development/us22-vip-orders.md)说明如何验证渠道选择、订单快照、防篡改和重复请求。
 - [项目框架与协作开发约定](docs/development/project-bootstrap-and-collaboration.md)：记录 Vue 3／Spring Boot／MySQL 技术栈、工程目录、业务模块、Issue 与 PR 流程、CI、框架验收标准和三个增量安排。
 - [用户故事分工与验收安排](docs/development/user-story-assignment.md)：28 条故事的四人分配、逐条验收要点、跨组接口和手动建立 Issue 的步骤。
 - [US-07 编辑本人帖子](docs/development/us07-edit.md)说明作者如何从详情页修改帖子、移动板块，以及如何核对权限与失败回滚。
@@ -94,6 +96,8 @@ pnpm dev
 用户端与管理工作台共用账号和会话；/moderation 处理公开举报，/moderation/actions 查看处理记录并恢复隐藏内容，/admin 提供管理员概览。US-17 的平台管理业务仍在开发中，参见[管理工作台约定](docs/development/management-workspace.md)。
 
 在广场输入关键词或选择校区，指定“全部板块”或某个板块后点击“搜索”。从帖子详情返回时保留搜索条件与页码。点击“清除”恢复板块浏览。
+
+从顶部进入“VIP”，选择套餐和支付宝或微信支付，核对账号与金额后点击“创建订单”。开发环境只生成待支付订单，显示服务端确认的价格、购买时长和支付截止时间。当前不会扣款或发放权益。提交结果不明时，点击“重试原请求”可核对原订单。
 
 在广场点击“发帖”，确认板块、选择校区并填写标题和正文。发布后可以刷新查看全文，也可以返回对应板块重新打开帖子。详情页可分页阅读公开评论、查看作者主页，权限允许时可发表评论或私聊楼主。评论发表后自动定位到新评论，刷新后仍可核对作者和时间。开发登录及示例帖子仅用于 dev/test。部署配置关闭开发登录。
 

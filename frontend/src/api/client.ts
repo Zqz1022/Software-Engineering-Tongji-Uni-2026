@@ -9,6 +9,11 @@ export type Post = components['schemas']['Post']
 export type PublicUser = components['schemas']['PublicUser']
 export type ProfileUpdate = components['schemas']['ProfileUpdate']
 export type CampusItem = components['schemas']['CampusItem']
+export type Plan = components['schemas']['Plan']
+export type MembershipView = components['schemas']['MembershipView']
+export type PaymentOptions = components['schemas']['PaymentOptions']
+export type OrderInput = components['schemas']['OrderInput']
+export type Order = components['schemas']['Order']
 export type Report = components['schemas']['Report']
 export type ReportInput = components['schemas']['ReportInput']
 export type ReportPage = components['schemas']['ReportPage']
@@ -24,8 +29,19 @@ export class ApiError extends Error {
   }
 }
 
+// HTTP Date has second precision. Correct large device-clock differences for display timers only.
+let serverOffset = 0
+export function serverNow() {
+  return Date.now() + serverOffset
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch('/api/v1' + path, { ...init, credentials: 'same-origin' })
+  const date = response.headers?.get?.('Date')
+  if (date) {
+    const offset = Date.parse(date) - Date.now()
+    if (Number.isFinite(offset)) serverOffset = Math.abs(offset) > 1000 ? offset : 0
+  }
   if (!response.ok) {
     const body = await response.json().catch(() => null)
     throw new ApiError(
@@ -126,6 +142,10 @@ export const api = {
     return write<components['schemas']['AvatarResponse']>('PUT', '/users/me/avatar', form)
   },
   campuses: () => request<components['schemas']['CampusList']>('/campuses'),
+  listPlans: () => request<components['schemas']['PlanList']>('/membership/plans'),
+  getMyMembership: () => request<MembershipView>('/membership/me', { cache: 'no-store' }),
+  listPaymentOptions: () => request<PaymentOptions>('/membership/payment-options'),
+  createOrder: (input: OrderInput) => write<Order>('POST', '/membership/orders', input),
   publicProfile: (id: number) => request<PublicUser>(`/users/${id}/profile`),
   conversations: (page = 1) =>
     request<components['schemas']['ConversationPage']>(`/chat/conversations?page=${page}&size=100`),
