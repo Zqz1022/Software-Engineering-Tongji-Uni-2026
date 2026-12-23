@@ -1,6 +1,6 @@
 # 开发接口契约
 
-[openapi.yaml](openapi.yaml) 是 HTTP 接口的唯一维护入口，当前版本为 `0.1.0-design`，对应 SRS 1.0。前端 `src/api/schema.d.ts` 由它生成，不手工维护。契约描述目标行为；`x-implementation: planned` 表示尚未实现，不能因为出现在类型文件中就直接调用或宣称验收完成。标为 `partial` 的共享端点以 `x-implementation-notes` 注明已实现范围。US-16 使用按公开对象聚合的接口和系统消息；按举报编号的私信接口仍为 planned，等待 US-17。
+[openapi.yaml](openapi.yaml) 是 HTTP 接口的唯一维护入口，当前版本为 `0.1.0-design`，对应 SRS 1.0。前端 `src/api/schema.d.ts` 由它生成，不手工维护。契约描述目标行为；`x-implementation: planned` 表示尚未实现，不能因为出现在类型文件中就直接调用或宣称验收完成。标为 `partial` 的共享端点以 `x-implementation-notes` 注明已实现范围。US-16 使用按公开对象聚合的接口和系统消息；US-17 已实现私信独立队列、分派、证据、处置及账号／板块／审计；会员运营接口仍为 planned。
 
 ## 阅读入口与当前状态
 
@@ -18,7 +18,7 @@ US-03 广场使用 `GET /boards`、`GET /campuses` 和 `GET /posts`。[US-09 搜
 
 [US-07 编辑本人帖子](../docs/development/us07-edit.md) 使用 `PUT /posts/{postId}` 提交完整的 `PostInput`，成功返回更新后的 `Post`。跨板块移动的治理联调见该故事的验收说明。
 
-[US-15 提交举报](../docs/development/us15-reports.md) 已实现 POST /reports、GET /reports、GET /reports/{reportId}、GET /reports/{reportId}/messages、POST /reports/{reportId}/withdrawal、DELETE /reports/{reportId}，接入帖子、评论和私聊选定消息，并提供本人举报记录页面、原内容定位、完整私信选择集及撤回／删除；删除只影响本人历史，保留后台证据。公开举报处理与当前板块处理记录由 US-16 提供；直接隐藏／评论开关会写审计，RESTORE 校验最近隐藏记录并追加审计；私信及平台运营接口仍由 US-17 完成。
+[US-15 提交举报](../docs/development/us15-reports.md) 已实现 POST /reports、GET /reports、GET /reports/{reportId}、GET /reports/{reportId}/messages、POST /reports/{reportId}/withdrawal、DELETE /reports/{reportId}，接入帖子、评论和私聊选定消息，并提供本人举报记录页面、原内容定位、完整私信选择集及撤回／删除；删除只影响本人历史，保留后台证据。公开举报处理与当前板块处理记录由 US-16 提供；直接隐藏／评论开关会写审计，RESTORE 校验最近隐藏记录并追加审计；私信及账号／板块／审计由 [US-17 第一阶段](../docs/development/us17-administration.md)提供，套餐和订单管理等待会员模块接入。
 
 在 frontend 目录执行：
 
@@ -66,6 +66,8 @@ pnpm typecheck
 | 500  | INTERNAL_ERROR                                                                                                | 提示失败或结果待确认；利用幂等键及查询恢复，不能直接当作未写入。                   |
 
 US-02 已将 requireActive 的受限错误改为 ACCOUNT_RESTRICTED，并补充接口测试；其余使用 ResponseStatusException 的兼容错误仍为 REQUEST_REJECTED。所有新业务操作要求通用 500 错误处理；原有 6 条契约保留其兼容定义。
+
+US-17 增加 `400 INVALID_ASSIGNEE`（分派目标不是正常管理员）和 `403 REPORT_NOT_ASSIGNED`（私信举报当前不归本人处理）。后者应清空该举报证据，但不据此撤销账号其他管理员权限；撤回的举报返回 404。部署初始化的 `ADMIN_BOOTSTRAP_UNAVAILABLE` 仅用于拒绝已有正常管理员或目标缺少真实身份的初始化命令，不提供对应 HTTP 入口。
 
 OAuth 回调固定跳转错误码为 AUTH_CANCELLED、AUTH_CONTEXT_INVALID、AUTH_CODE_INVALID、ACCOUNT_RESTRICTED、PROVIDER_UNAVAILABLE、FEATURE_UNAVAILABLE、LOGIN_FAILED。登录页给出可读提示；不得转发平台 error_description 原文。支付通知应答不采用本表，按 OpenAPI 中的渠道定义执行。
 

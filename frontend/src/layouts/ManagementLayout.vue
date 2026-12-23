@@ -74,6 +74,20 @@ watch(
           >
             <AppIcon name="book" />处理记录
           </RouterLink>
+          <template v-if="session.isAdministrator">
+            <RouterLink to="/admin/users" active-class="is-active"
+              ><AppIcon name="account" />用户与角色</RouterLink
+            >
+            <RouterLink to="/admin/message-reports" active-class="is-active"
+              ><AppIcon name="shield" />私信举报</RouterLink
+            >
+            <RouterLink to="/admin/boards" active-class="is-active"
+              ><AppIcon name="plaza" />板块管理</RouterLink
+            >
+            <RouterLink to="/admin/audit" active-class="is-active"
+              ><AppIcon name="book" />平台操作审计</RouterLink
+            >
+          </template>
         </nav>
         <section class="management-scope" aria-label="管理范围">
           <h2>管理范围</h2>

@@ -877,7 +877,7 @@ export interface paths {
         };
         /**
          * 读取获授权的指定举报证据
-         * @description US-17 规划接口：仅获分派管理员读取或处理指定私信举报。公开举报使用按对象聚合的接口。
+         * @description 仅获分派管理员读取或处理指定私信举报。公开举报使用按对象聚合的接口。
          */
         get: operations["getReportEvidence"];
         put?: never;
@@ -898,7 +898,7 @@ export interface paths {
         get?: never;
         /**
          * 由管理员分派私聊举报
-         * @description 仅管理员，目标必须为正常管理员。仅 OPEN 的 MESSAGE 举报可分派或撤销（null）；公开举报按板块范围处理，无需分派。记录操作审计。
+         * @description 仅管理员，目标必须为正常管理员。仅 OPEN 的 MESSAGE 举报可分派或撤销（null）；公开举报无需分派。分派理由保存在举报内，仅当前获分派者可读；全局审计只记录分派操作和目标管理员。
          */
         put: operations["assignReport"];
         post?: never;
@@ -919,7 +919,7 @@ export interface paths {
         put?: never;
         /**
          * 按权限处理举报并记录理由
-         * @description US-17 规划接口：仅获分派管理员读取或处理指定私信举报。公开举报使用按对象聚合的接口。
+         * @description 仅获分派管理员读取或处理指定私信举报。公开举报使用按对象聚合的接口。
          */
         post: operations["resolveReport"];
         delete?: never;
@@ -1297,6 +1297,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/message-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 管理员查询私信举报元数据
+         * @description 排除撤回记录；不返回举报人身份、正文、举报原因、分派理由和处置理由。按 createdAt、id 升序。个人删除结案记录不影响治理查询。
+         */
+        get: operations["listPrivateReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1360,7 +1380,7 @@ export interface components {
             /** Format: int64 */
             id: number;
             /** @enum {string} */
-            targetType: "POST" | "COMMENT";
+            targetType: "POST" | "COMMENT" | "MESSAGE";
             /** Format: int64 */
             targetId: number;
             targetLabel: string;
@@ -1863,7 +1883,7 @@ export interface components {
         };
         ReportResolution: {
             /** @enum {string} */
-            action: "HIDE_CONTENT" | "RESTRICT_ACCOUNT" | "DISMISS";
+            action: "RESTRICT_ACCOUNT" | "DISMISS";
             reason: string;
         };
         ContentAction: {
@@ -2135,6 +2155,53 @@ export interface components {
             targetUrl: string | null;
             /** Format: date-time */
             withdrawnAt: string | null;
+        };
+        PrivateReportSummary: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            targetType: "MESSAGE";
+            /** Format: int64 */
+            targetId: number;
+            /** @enum {string} */
+            status: "OPEN" | "RESOLVED" | "REJECTED";
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            resolvedAt: string | null;
+            /** @enum {string|null} */
+            outcome: "RESTRICT_ACCOUNT" | "DISMISS" | null;
+            /** Format: int64 */
+            assignedAdminId: number | null;
+            targetAuthorName: string;
+        };
+        PrivateReportPage: {
+            items: components["schemas"]["PrivateReportSummary"][];
+            /** Format: int64 */
+            page: number;
+            size: number;
+            /** Format: int64 */
+            total: number;
+        };
+        PrivateEvidenceMessage: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            conversationId: number;
+            /** Format: int64 */
+            senderId: number;
+            /** Format: int64 */
+            sequence: number;
+            body: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PrivateReportEvidence: {
+            report: components["schemas"]["Report"];
+            /** Format: int64 */
+            assignedAdminId: number | null;
+            assignmentReason: string | null;
+            messages: components["schemas"]["PrivateEvidenceMessage"][];
         };
     };
     responses: {
@@ -3781,7 +3848,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReportEvidence"];
+                    "application/json": components["schemas"]["PrivateReportEvidence"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -3815,7 +3882,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReportQueueItem"];
+                    "application/json": components["schemas"]["PrivateReportSummary"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -3850,7 +3917,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Report"];
+                    "application/json": components["schemas"]["PrivateReportEvidence"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -4506,6 +4573,35 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listPrivateReports: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+                status?: "OPEN" | "RESOLVED" | "REJECTED";
+                assignment?: "ALL" | "MINE" | "UNASSIGNED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivateReportPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalError"];
         };
     };

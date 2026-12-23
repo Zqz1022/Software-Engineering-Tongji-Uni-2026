@@ -120,7 +120,7 @@ paths:
                   type: integer
                   format: int64
                   minimum: 1001
-                  maximum: 1004
+                  maximum: 1006
       responses:
         "200":
           description: 会话已创建并更换会话标识
@@ -2038,8 +2038,8 @@ paths:
       tags:
         - Moderation
       summary: 读取获授权的指定举报证据
-      description: US-17 规划接口：仅获分派管理员读取或处理指定私信举报。公开举报使用按对象聚合的接口。
-      x-implementation: planned
+      description: 仅获分派管理员读取或处理指定私信举报。公开举报使用按对象聚合的接口。
+      x-implementation: implemented
       x-user-stories:
         - US-17
       responses:
@@ -2048,7 +2048,7 @@ paths:
           content:
             application/json:
               schema:
-                "$ref": "#/components/schemas/ReportEvidence"
+                "$ref": "#/components/schemas/PrivateReportEvidence"
         "400":
           "$ref": "#/components/responses/BadRequest"
         "500":
@@ -2068,15 +2068,15 @@ paths:
             format: int64
             minimum: 1
             maximum: 9007199254740991
-      x-access: scoped-moderator-or-administrator
+      x-access: assigned-administrator
   "/moderation/reports/{reportId}/assignment":
     put:
       operationId: assignReport
       tags:
         - Moderation
       summary: 由管理员分派私聊举报
-      description: 仅管理员，目标必须为正常管理员。仅 OPEN 的 MESSAGE 举报可分派或撤销（null）；公开举报按板块范围处理，无需分派。记录操作审计。
-      x-implementation: planned
+      description: 仅管理员，目标必须为正常管理员。仅 OPEN 的 MESSAGE 举报可分派或撤销（null）；公开举报无需分派。分派理由保存在举报内，仅当前获分派者可读；全局审计只记录分派操作和目标管理员。
+      x-implementation: implemented
       x-user-stories:
         - US-17
       responses:
@@ -2085,7 +2085,7 @@ paths:
           content:
             application/json:
               schema:
-                "$ref": "#/components/schemas/ReportQueueItem"
+                "$ref": "#/components/schemas/PrivateReportSummary"
         "400":
           "$ref": "#/components/responses/BadRequest"
         "500":
@@ -2121,8 +2121,8 @@ paths:
       tags:
         - Moderation
       summary: 按权限处理举报并记录理由
-      description: US-17 规划接口：仅获分派管理员读取或处理指定私信举报。公开举报使用按对象聚合的接口。
-      x-implementation: planned
+      description: 仅获分派管理员读取或处理指定私信举报。公开举报使用按对象聚合的接口。
+      x-implementation: implemented
       x-user-stories:
         - US-17
       responses:
@@ -2131,7 +2131,7 @@ paths:
           content:
             application/json:
               schema:
-                "$ref": "#/components/schemas/Report"
+                "$ref": "#/components/schemas/PrivateReportEvidence"
         "400":
           "$ref": "#/components/responses/BadRequest"
         "500":
@@ -2160,7 +2160,7 @@ paths:
           application/json:
             schema:
               "$ref": "#/components/schemas/ReportResolution"
-      x-access: scoped-moderator-or-administrator
+      x-access: assigned-administrator
   "/moderation/contents/{targetType}/{targetId}":
     "get":
       "operationId": "getManagedContent"
@@ -2315,7 +2315,7 @@ paths:
         - Moderation
       summary: 管理员读取全部板块
       description: 仅管理员，含停用板块；sortOrder ASC,id ASC。由 forum 服务提供。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-17
       responses:
@@ -2340,7 +2340,7 @@ paths:
         - Moderation
       summary: 管理员创建板块
       description: code 全局唯一且创建后不变；重复 code 返回 BOARD_CODE_CONFLICT。由 forum 保存，moderation 授权并记录审计。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-17
       responses:
@@ -2376,7 +2376,7 @@ paths:
         - Moderation
       summary: 管理员更新板块或停用
       description: 停用后旧内容在普通列表/搜索/详情隐藏且不能新发帖；重新启用只恢复未隐藏/未删除内容。授权范围仍保存。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-17
       responses:
@@ -2420,7 +2420,7 @@ paths:
         - Moderation
       summary: 管理员查询账号与权限
       description: 仅管理员；昵称字面子串匹配，id ASC；不返回外部凭据或身份映射。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-17
       responses:
@@ -2472,7 +2472,7 @@ paths:
         - Moderation
       summary: 管理员限制或恢复账号
       description: 账号受限后拒绝新的业务访问并关闭其 WebSocket；历史/会员期限保留，可信支付通知仍核对并发放。禁止限制本人及最后一个正常管理员，返回 LAST_ADMIN_PROTECTED。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-17
       responses:
@@ -2518,7 +2518,7 @@ paths:
         - Moderation
       summary: 管理员更新管理授权
       description: 完整替换 administrator 和板块范围，验证所有板块存在。禁止移除最后一个正常管理员；并发变更锁定管理授权协调行，角色不包含 VIP。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-17
       responses:
@@ -2725,7 +2725,7 @@ paths:
         - Moderation
       summary: 管理员查询治理操作记录
       description: createdAt DESC,id DESC；审计不可通过业务 API 修改或删除。私聊正文和认证凭据不进入审计。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-17
       responses:
@@ -3084,6 +3084,82 @@ paths:
         - "$ref": "#/components/parameters/CsrfHeader"
       "description": "本人已读消息重复操作返回原 readAt；其他人的消息和不存在的消息均返回 404。"
       "x-access": "active-session-owner"
+  "/admin/message-reports":
+    get:
+      {
+        "operationId": "listPrivateReports",
+        "tags": ["Moderation"],
+        "summary": "管理员查询私信举报元数据",
+        "description": "排除撤回记录；不返回举报人身份、正文、举报原因、分派理由和处置理由。按 createdAt、id 升序。个人删除结案记录不影响治理查询。",
+        "x-implementation": "implemented",
+        "x-user-stories": ["US-17"],
+        "x-access": "administrator",
+        "parameters":
+          [
+            {
+              "name": "page",
+              "in": "query",
+              "required": false,
+              "schema":
+                {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "default": 1,
+                },
+            },
+            {
+              "name": "size",
+              "in": "query",
+              "required": false,
+              "schema":
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100,
+                  "default": 20,
+                },
+            },
+            {
+              "name": "status",
+              "in": "query",
+              "required": false,
+              "schema":
+                { "type": "string", "enum": ["OPEN", "RESOLVED", "REJECTED"] },
+            },
+            {
+              "name": "assignment",
+              "in": "query",
+              "required": false,
+              "schema":
+                {
+                  "type": "string",
+                  "enum": ["ALL", "MINE", "UNASSIGNED"],
+                  "default": "ALL",
+                },
+            },
+          ],
+        "responses":
+          {
+            "200":
+              {
+                "description": "成功",
+                "content":
+                  {
+                    "application/json":
+                      {
+                        "schema":
+                          { "$ref": "#/components/schemas/PrivateReportPage" },
+                      },
+                  },
+              },
+            "400": { "$ref": "#/components/responses/BadRequest" },
+            "401": { "$ref": "#/components/responses/Unauthenticated" },
+            "403": { "$ref": "#/components/responses/Forbidden" },
+            "500": { "$ref": "#/components/responses/InternalError" },
+          },
+      }
 components:
   securitySchemes:
     sessionCookie:
@@ -3360,6 +3436,7 @@ components:
           "enum":
             - "POST"
             - "COMMENT"
+            - "MESSAGE"
         "targetId":
           "type": "integer"
           "format": "int64"
@@ -4857,7 +4934,6 @@ components:
         action:
           type: string
           enum:
-            - HIDE_CONTENT
             - RESTRICT_ACCOUNT
             - DISMISS
         reason:
@@ -5678,3 +5754,167 @@ components:
           type: string
           format: date-time
           nullable: true
+
+    PrivateReportSummary:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required":
+          [
+            "id",
+            "targetType",
+            "targetId",
+            "status",
+            "createdAt",
+            "resolvedAt",
+            "outcome",
+            "assignedAdminId",
+            "targetAuthorName",
+          ],
+        "properties":
+          {
+            "id":
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1,
+                "maximum": 9007199254740991,
+              },
+            "targetType": { "type": "string", "enum": ["MESSAGE"] },
+            "targetId":
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1,
+                "maximum": 9007199254740991,
+              },
+            "status":
+              { "type": "string", "enum": ["OPEN", "RESOLVED", "REJECTED"] },
+            "createdAt": { "type": "string", "format": "date-time" },
+            "resolvedAt":
+              { "type": "string", "format": "date-time", "nullable": true },
+            "outcome":
+              {
+                "type": "string",
+                "enum": ["RESTRICT_ACCOUNT", "DISMISS", null],
+                "nullable": true,
+              },
+            "assignedAdminId":
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1,
+                "maximum": 9007199254740991,
+                "nullable": true,
+              },
+            "targetAuthorName":
+              { "type": "string", "minLength": 1, "maxLength": 40 },
+          },
+      }
+
+    PrivateReportPage:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "page", "size", "total"],
+        "properties":
+          {
+            "items":
+              {
+                "type": "array",
+                "items":
+                  { "$ref": "#/components/schemas/PrivateReportSummary" },
+              },
+            "page":
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1,
+                "maximum": 9007199254740991,
+              },
+            "size": { "type": "integer", "minimum": 1, "maximum": 100 },
+            "total":
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+              },
+          },
+      }
+
+    PrivateEvidenceMessage:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required":
+          ["id", "conversationId", "senderId", "sequence", "body", "createdAt"],
+        "properties":
+          {
+            "id":
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1,
+                "maximum": 9007199254740991,
+              },
+            "conversationId":
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1,
+                "maximum": 9007199254740991,
+              },
+            "senderId":
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1,
+                "maximum": 9007199254740991,
+              },
+            "sequence":
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1,
+                "maximum": 9007199254740991,
+              },
+            "body": { "type": "string", "minLength": 1, "maxLength": 2000 },
+            "createdAt": { "type": "string", "format": "date-time" },
+          },
+      }
+
+    PrivateReportEvidence:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required":
+          ["report", "assignedAdminId", "assignmentReason", "messages"],
+        "properties":
+          {
+            "report": { "$ref": "#/components/schemas/Report" },
+            "assignedAdminId":
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1,
+                "maximum": 9007199254740991,
+                "nullable": true,
+              },
+            "assignmentReason":
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000,
+                "nullable": true,
+              },
+            "messages":
+              {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 20,
+                "items":
+                  { "$ref": "#/components/schemas/PrivateEvidenceMessage" },
+              },
+          },
+      }

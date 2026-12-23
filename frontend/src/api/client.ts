@@ -68,6 +68,51 @@ export type SystemNotification = components['schemas']['SystemNotification']
 export type SystemNotificationPage = components['schemas']['SystemNotificationPage']
 
 export const api = {
+  adminUsers: (page = 1, keyword = '') =>
+    request<components['schemas']['AdminUserPage']>(
+      '/admin/users?page=' + page + '&keyword=' + encodeURIComponent(keyword),
+    ),
+  adminRoles: (id: number, input: components['schemas']['RoleUpdate']) =>
+    write<components['schemas']['AdminUser']>('PUT', '/admin/users/' + id + '/roles', input),
+  adminRestriction: (id: number, input: components['schemas']['RestrictionUpdate']) =>
+    write<components['schemas']['AdminUser']>('PUT', '/admin/users/' + id + '/restriction', input),
+  adminBoards: () => request<components['schemas']['BoardAdminList']>('/admin/boards'),
+  createBoard: (input: components['schemas']['BoardCreate']) =>
+    write<components['schemas']['BoardAdmin']>('POST', '/admin/boards', input),
+  updateBoard: (id: number, input: components['schemas']['BoardUpdate']) =>
+    write<components['schemas']['BoardAdmin']>('PUT', '/admin/boards/' + id, input),
+  adminAudit: (
+    query: { page?: number; actorId?: number; targetType?: string; targetId?: string } = {},
+  ) =>
+    request<components['schemas']['AuditPage']>(
+      '/admin/audit-events?' +
+        new URLSearchParams(
+          Object.entries(query)
+            .filter(([, v]) => v !== undefined && v !== '')
+            .map(([k, v]) => [k, String(v)]),
+        ),
+    ),
+  privateReports: (page = 1, status = 'OPEN', assignment = 'ALL') =>
+    request<components['schemas']['PrivateReportPage']>(
+      '/admin/message-reports?' +
+        new URLSearchParams({ page: String(page), ...(status ? { status } : {}), assignment }),
+    ),
+  privateEvidence: (id: number) =>
+    request<components['schemas']['PrivateReportEvidence']>(
+      '/moderation/reports/' + id + '/evidence',
+    ),
+  assignPrivateReport: (id: number, input: components['schemas']['ReportAssignment']) =>
+    write<components['schemas']['PrivateReportSummary']>(
+      'PUT',
+      '/moderation/reports/' + id + '/assignment',
+      input,
+    ),
+  resolvePrivateReport: (id: number, input: components['schemas']['ReportResolution']) =>
+    write<components['schemas']['PrivateReportEvidence']>(
+      'POST',
+      '/moderation/reports/' + id + '/resolution',
+      input,
+    ),
   contentActions: (page = 1, target?: { targetType: 'POST' | 'COMMENT'; targetId: number }) =>
     request<ContentActivityPage>(
       '/moderation/content-actions?page=' +

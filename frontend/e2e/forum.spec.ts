@@ -2,6 +2,9 @@ import { expect, test, type Page } from '@playwright/test'
 import type { Board, CommentPage, Post, PostPage, User } from '../src/api/client'
 
 async function login(page: Page, userId = '1003') {
+  // Dispose the previous app before a fresh login. After clearCookies(), its background
+  // 401 redirect must not race this document navigation when switching test accounts.
+  await page.goto('about:blank')
   await page.goto('/login')
   await page.getByLabel('选择联调账号').selectOption(userId)
   await page.getByRole('button', { name: '进入论坛' }).click()
@@ -40,9 +43,17 @@ async function expectBoardFeed(page: Page, board: Board, navigate: () => Promise
 
 test('US-03 四个板块显示对应的帖子、校区和受保护的发帖与详情入口', async ({ page }, info) => {
   await login(page)
-  const boards: Board[] = (await (await page.request.get('/api/v1/boards')).json()).items
+  // Administrators may create boards in another browser test; exercise the four stable fixtures.
+  const boards: Board[] = (await (await page.request.get('/api/v1/boards')).json()).items.filter(
+    (board: Board) => ['team-up', 'study', 'campus', 'events'].includes(board.code),
+  )
   const nav = page.getByRole('navigation', { name: '校园板块' })
-  await expect(nav.getByRole('link')).toHaveText(['课程组队', '学习交流', '校园生活', '活动信息'])
+  expect(boards.map((board) => board.name)).toEqual([
+    '课程组队',
+    '学习交流',
+    '校园生活',
+    '活动信息',
+  ])
   for (const board of boards) {
     const tab = nav.getByRole('link', { name: board.name })
     await expectBoardFeed(page, board, () => tab.click())

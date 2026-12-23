@@ -1,0 +1,156 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { api } from '../../api/client'
+import type { components } from '../../api/schema'
+import { useSessionStore } from '../auth/session'
+import { useAdminData } from './useAdminData'
+import './admin.css'
+type User = components['schemas']['AdminUser']
+const route = useRoute(),
+  router = useRouter(),
+  session = useSessionStore()
+const keyword = ref(String(route.query.keyword ?? ''))
+const page = computed(() => Number(route.query.page ?? 1))
+const selected = ref<User>(),
+  mode = ref<'roles' | 'restriction'>('roles')
+const administrator = ref(false),
+  scopes = ref<number[]>([]),
+  reason = ref('')
+const { data, loading, error, saving, retry, run } = useAdminData(async () => {
+  const [users, boards] = await Promise.all([
+    api.adminUsers(page.value, String(route.query.keyword ?? '')),
+    api.adminBoards(),
+  ])
+  return { users, boards }
+})
+watch([() => route.fullPath, retry], () => {
+  selected.value = undefined
+  reason.value = ''
+})
+function edit(user: User, action: 'roles' | 'restriction') {
+  selected.value = user
+  mode.value = action
+  administrator.value = user.permissions.administrator
+  scopes.value = [...user.permissions.moderatedBoardIds]
+  reason.value = ''
+}
+async function save() {
+  const user = selected.value
+  if (!user || !reason.value.trim()) return
+  const result = await run(
+    () =>
+      mode.value === 'roles'
+        ? api.adminRoles(user.id, {
+            administrator: administrator.value,
+            moderatedBoardIds: scopes.value,
+            reason: reason.value,
+          })
+        : api.adminRestriction(user.id, {
+            restricted: user.status !== 'RESTRICTED',
+            reason: reason.value,
+          }),
+    '账号管理操作已保存。',
+  )
+  if (result) {
+    selected.value = undefined
+    if (user.id === session.user?.id) await session.restore()
+  }
+}
+</script>
+<template>
+  <section class="admin-page" :aria-busy="loading">
+    <header>
+      <div>
+        <h1>用户与角色</h1>
+        <p class="muted">管理账号状态和社区管理权限。</p>
+      </div>
+      <button :disabled="loading || saving" @click="retry++">刷新</button>
+    </header>
+    <form class="admin-tools" @submit.prevent="router.push({ query: { keyword, page: 1 } })">
+      <label>搜索昵称<input v-model="keyword" maxlength="40" /></label><button>搜索</button>
+    </form>
+    <p v-if="error" role="alert">{{ error }}</p>
+    <p v-if="loading" role="status">正在加载…</p>
+    <template v-else-if="data">
+      <form v-if="selected" class="admin-editor" @submit.prevent="save">
+        <h2>
+          {{
+            mode === 'roles'
+              ? '编辑管理授权'
+              : selected.status === 'RESTRICTED'
+                ? '恢复账号'
+                : '限制账号'
+          }}：{{ selected.displayName }}
+        </h2>
+        <template v-if="mode === 'roles'"
+          ><label class="check"><input v-model="administrator" type="checkbox" />管理员</label>
+          <fieldset>
+            <legend>版主管理板块</legend>
+            <label v-for="board in data.boards.items" :key="board.id" class="check"
+              ><input v-model="scopes" type="checkbox" :value="board.id" />{{ board.name
+              }}{{ board.enabled ? '' : '（已停用）' }}</label
+            >
+          </fieldset>
+          <p class="muted">VIP 权益独立于管理授权。取消自己的管理员授权后将离开后台。</p>
+        </template>
+        <p v-else-if="selected.status !== 'RESTRICTED'">
+          限制后该账号将无法访问论坛和私聊；历史内容与会员权益保留。
+        </p>
+        <label>操作理由<textarea v-model="reason" required maxlength="1000" /></label>
+        <div class="admin-actions">
+          <button class="primary" :disabled="saving || !reason.trim()">
+            {{ saving ? '正在保存…' : '确认保存' }}</button><button
+            type="button"
+            :disabled="saving"
+            @click="selected = undefined"
+          >
+            取消
+          </button>
+        </div>
+      </form>
+      <p v-if="!data.users.items.length" role="status">没有匹配的用户。</p>
+      <ul class="admin-cards">
+        <li v-for="user in data.users.items" :key="user.id" class="admin-card">
+          <h2>{{ user.displayName }}</h2>
+          <p>
+            {{ user.status === 'ACTIVE' ? '正常' : '已限制' }} ·
+            {{
+              user.permissions.administrator
+                ? '管理员'
+                : user.permissions.moderatedBoardIds.length
+                  ? '版主'
+                  : '普通用户'
+            }}
+          </p>
+          <p v-if="user.permissions.moderatedBoardIds.length" class="muted">
+            管理板块：{{
+              user.permissions.moderatedBoardIds
+                .map((id) => data?.boards.items.find((b) => b.id === id)?.name ?? id)
+                .join('、')
+            }}
+          </p>
+          <div class="admin-actions">
+            <button :disabled="saving" @click="edit(user, 'roles')">编辑授权</button
+            ><button
+              :disabled="saving || user.id === session.user?.id"
+              @click="edit(user, 'restriction')"
+            >
+              {{ user.status === 'RESTRICTED' ? '恢复账号' : '限制账号' }}
+            </button>
+          </div>
+        </li>
+      </ul>
+      <nav class="admin-pagination" aria-label="用户分页">
+        <RouterLink v-if="page > 1" :to="{ query: { ...route.query, page: page - 1 } }"
+          >上一页</RouterLink
+        ><span>第 {{ page }} 页 · 共 {{ data.users.total }} 个账号</span
+        ><RouterLink
+          v-if="page * data.users.size < data.users.total"
+          :to="{ query: { ...route.query, page: page + 1 } }"
+          >下一页</RouterLink
+        >
+      </nav>
+    </template>
+  </section>
+</template>

@@ -96,7 +96,7 @@ outbox 由单应用工作器每 200ms 轮询，事务提交后推送；投递前
 
 公开举报按 target_type＋target_id 聚合，状态优先 OPEN，再为存在成立结果的 RESOLVED，其余 REJECTED。只有 HIDE_CONTENT（成立并隐藏）或 DISMISS（驳回）两种处置；V10 将旧公开 NO_ACTION 归为驳回。请求 reportIds 须与当前全部 OPEN 集合完全一致，否则 REPORT_SET_CHANGED；同一 resolution_audit_id 对应批次的 action＋reason＋完整 reportIds 重试幂等。用户自己删除结案记录不移除管理历史，撤回则完全排除在管理响应之外。
 
-V10 新增 moderation_report.resolution_audit_id FK audit_event 和索引(target_type,target_id,status,id)；system_notification 含 id、recipient_id FK app_user、source_audit_id FK audit_event、target_type、target_id、target_label VARCHAR(120)、title VARCHAR(120)、content VARCHAR(2000)、created_at、read_at 可空；UNIQUE(recipient_id,source_audit_id)，索引(recipient_id,created_at,id)、(recipient_id,read_at)。成立通知与批量状态／审计／内容操作同事务，收件人只能由服务器已核验的作者身份确定，不包含举报者信息。私信分派和限制账号由 US-17 实施，复用管理员保护，不能通过公开对象接口处理。
+V10 新增 moderation_report.resolution_audit_id FK audit_event 和索引(target_type,target_id,status,id)；system_notification 含 id、recipient_id FK app_user、source_audit_id FK audit_event、target_type、target_id、target_label VARCHAR(120)、title VARCHAR(120)、content VARCHAR(2000)、created_at、read_at 可空；UNIQUE(recipient_id,source_audit_id)，索引(recipient_id,created_at,id)、(recipient_id,read_at)。成立通知与批量状态／审计／内容操作同事务，收件人只能由服务器已核验的作者身份确定，不包含举报者信息。私信分派和限制账号已由 [US-17 第一阶段](us17-administration.md)实施，不能通过公开对象接口处理。V11 新增 administration_guard 固定行、私信队列索引及 assignment_reason；system_notification.target_type 增加 MESSAGE。分派／处置自由文本仅在获授权证据响应中出现，全站审计与成立通知使用无证据正文的固定说明。
 
 处置业务效果、report 结束状态、audit 和成立系统消息必须同事务；任何一步失败全部回滚。读取私聊证据同样记录脱敏审计（action=VIEW_REPORT_EVIDENCE、reason=处理已分派举报），无须记录正文。拒绝尝试写安全日志（用户/操作/对象摘要/原因），不伪装为成功 audit_event。
 

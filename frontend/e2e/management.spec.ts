@@ -83,7 +83,7 @@ test('administrator overview and revoked-access navigation (permission response 
   await page.getByRole('button', { name: '账号菜单' }).click()
   await page.getByRole('menuitem', { name: '管理后台' }).click()
   await expect(page.getByRole('heading', { name: '管理概览' })).toBeVisible()
-  await expect(page.locator('.upcoming-tools li')).toHaveCount(6)
+  await expect(page.locator('.upcoming-tools li')).toHaveCount(2)
   await expect(page.locator('.upcoming-tools a, .upcoming-tools button')).toHaveCount(0)
   await page.screenshot({ path: info.outputPath('admin-desktop.png'), fullPage: true })
   await page

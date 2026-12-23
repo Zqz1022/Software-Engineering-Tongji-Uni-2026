@@ -55,5 +55,5 @@ public class DevSessionController {
         return user;
     }
 
-    public record LoginRequest(@NotNull @Min(1001) @Max(1004) Long userId) {}
+    public record LoginRequest(@NotNull @Min(1001) @Max(1006) Long userId) {}
 }

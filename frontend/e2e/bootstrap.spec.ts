@@ -15,13 +15,18 @@ test('application navigation preserves the session and logout protects every pag
   )
   const boards = await page.request.get('/api/v1/boards')
   expect(boards.ok()).toBe(true)
-  expect((await boards.json()).items).toHaveLength(4)
+  expect((await boards.json()).items.map((board: { code: string }) => board.code)).toEqual(
+    expect.arrayContaining(['team-up', 'study', 'campus', 'events']),
+  )
   await page.screenshot({
     path: testInfo.outputPath('plaza-desktop.png'),
     fullPage: true,
     animations: 'disabled',
   })
-  await page.getByRole('link', { name: '聊天', exact: true }).click()
+  await page
+    .getByRole('navigation', { name: '主要导航' })
+    .getByRole('link', { name: /^聊天(?:\s|$)/ })
+    .click()
   await expect(page).toHaveURL(new RegExp('/chat$'))
   await expect(page.getByRole('heading', { name: '校园私信' })).toBeVisible()
   await page.reload()
@@ -71,7 +76,10 @@ test('login, navigation and avatar menu work on a phone viewport', async ({ page
   })
   await page.getByRole('button', { name: '进入论坛' }).click()
   await expect(page.getByRole('heading', { name: '广场', exact: true })).toBeVisible()
-  await page.getByRole('link', { name: '聊天', exact: true }).click()
+  await page
+    .getByRole('navigation', { name: '主要导航' })
+    .getByRole('link', { name: /^聊天(?:\s|$)/ })
+    .click()
   await expect(page.getByRole('heading', { name: '校园私信' })).toBeVisible()
   await page.getByRole('link', { name: 'VIP', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'VIP正在开发中' })).toBeVisible()

@@ -123,7 +123,7 @@ describe('management workspace access', () => {
     await flushPromises()
     expect(wrapper!.get('h1').text()).toBe('管理概览')
     expect(wrapper!.get('.management-scope').text()).toContain('全站公开内容')
-    expect(wrapper!.findAll('.upcoming-tools li')).toHaveLength(6)
+    expect(wrapper!.findAll('.upcoming-tools li')).toHaveLength(2)
     expect(wrapper!.findAll('.upcoming-tools a, .upcoming-tools button')).toHaveLength(0)
     await router.push('/moderation')
     await flushPromises()

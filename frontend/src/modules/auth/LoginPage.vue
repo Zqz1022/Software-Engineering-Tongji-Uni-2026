@@ -56,9 +56,13 @@ async function login() {
           <option :value="1002">开发用户二</option>
           <option :value="1003">开发用户三</option>
           <option :value="1004">开发用户四</option>
+          <option :value="1005">开发管理员一</option>
+          <option :value="1006">开发管理员二</option>
         </select>
         <el-button type="primary" native-type="submit" :loading="busy">进入论坛</el-button>
-        <p class="small muted">这些账号供小组开发联调使用，拥有普通用户权限。</p>
+        <p class="small muted">
+          这些账号仅供本地联调；用户二、三为版主，管理员账号用于平台治理测试。
+        </p>
       </form>
       <p v-else-if="ready" class="muted">QQ／微信登录接入后开放使用。</p>
       <p v-else-if="!error" class="muted" role="status">正在连接服务…</p>
