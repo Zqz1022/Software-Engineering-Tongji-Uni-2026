@@ -72,7 +72,9 @@ const stateName = (value: string) =>
       <nav class="admin-pagination" aria-label="私信举报分页">
         <RouterLink v-if="page > 1" :to="{ query: { ...route.query, page: page - 1 } }"
           >上一页</RouterLink
-        ><span>第 {{ page }} 页 · 共 {{ data.queue.total }} 条</span
+        ><span
+          >第 {{ page }} 页 / 共 {{ Math.max(1, Math.ceil(data.queue.total / data.queue.size)) }} 页
+          · 共 {{ data.queue.total }} 条</span
         ><RouterLink
           v-if="page * data.queue.size < data.queue.total"
           :to="{ query: { ...route.query, page: page + 1 } }"

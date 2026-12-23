@@ -32,7 +32,17 @@ watch([() => route.fullPath, () => session.user?.id, retry], () => {
   selected.value = undefined
   reason.value = ''
 })
+function isOtherAdministrator(user: User) {
+  return user.permissions.administrator && user.id !== session.user?.id
+}
+const isLastAdministrator = computed(
+  () =>
+    selected.value?.id === session.user?.id &&
+    selected.value?.permissions.administrator &&
+    (data.value?.users.activeAdministratorCount ?? 0) <= 1,
+)
 function edit(user: User, action: 'roles' | 'restriction' | 'membership') {
+  if (isOtherAdministrator(user)) return
   selected.value = user
   mode.value = action
   administrator.value = user.permissions.administrator
@@ -43,30 +53,46 @@ function edit(user: User, action: 'roles' | 'restriction' | 'membership') {
 }
 async function save() {
   const user = selected.value
-  if (!user || !reason.value.trim() || (mode.value === 'membership' && !validExpiry.value)) return
+  if (
+    !user ||
+    isOtherAdministrator(user) ||
+    !reason.value.trim() ||
+    (mode.value === 'membership' && !validExpiry.value)
+  )
+    return
+  if (mode.value === 'roles' && isLastAdministrator.value && !administrator.value) return
+  const leaving = user.id === session.user?.id && mode.value === 'roles' && !administrator.value
+  let savedUser: User | undefined
   const result = await run(
-    () =>
-      mode.value === 'membership'
-        ? api.adminMembership(user.id, {
-            expectedExpiresAt: user.membership.expiresAt,
-            expiresAt: terminate.value ? null : expiryInstant(expiry.value),
-            reason: reason.value,
-          })
-        : mode.value === 'roles'
-          ? api.adminRoles(user.id, {
-              administrator: administrator.value,
-              moderatedBoardIds: scopes.value,
-              reason: reason.value,
-            })
-          : api.adminRestriction(user.id, {
-              restricted: user.status !== 'RESTRICTED',
-              reason: reason.value,
-            }),
+    async () => {
+      if (mode.value === 'membership')
+        return api.adminMembership(user.id, {
+          expectedExpiresAt: user.membership.expiresAt,
+          expiresAt: terminate.value ? null : expiryInstant(expiry.value),
+          reason: reason.value,
+        })
+      if (mode.value === 'roles') {
+        savedUser = await api.adminRoles(user.id, {
+          administrator: administrator.value,
+          moderatedBoardIds: scopes.value,
+          reason: reason.value,
+        })
+        return savedUser
+      }
+      return api.adminRestriction(user.id, {
+        restricted: user.status !== 'RESTRICTED',
+        reason: reason.value,
+      })
+    },
     '账号管理操作已保存。',
+    { refresh: !leaving },
   )
   if (result) {
     selected.value = undefined
-    if (user.id === session.user?.id) await session.restore()
+    if (leaving && savedUser) {
+      session.permissions = savedUser.permissions
+      await router.replace('/')
+    } else if (user.id === session.user?.id) await session.restore()
   }
 }
 </script>
@@ -113,15 +139,24 @@ async function save() {
             · 到期时间（北京时间）：{{ formatExpiry(user.membership.expiresAt) }}
           </p>
           <div v-if="selected?.id !== user.id" class="admin-actions">
-            <button :disabled="saving" @click="edit(user, 'membership')">调整 VIP</button>
-            <button :disabled="saving" @click="edit(user, 'roles')">编辑授权</button
+            <button
+              :disabled="saving || isOtherAdministrator(user)"
+              @click="edit(user, 'membership')"
+            >
+              调整 VIP
+            </button>
+            <button :disabled="saving || isOtherAdministrator(user)" @click="edit(user, 'roles')">
+              编辑授权</button
             ><button
-              :disabled="saving || user.id === session.user?.id"
+              :disabled="saving || user.id === session.user?.id || isOtherAdministrator(user)"
               @click="edit(user, 'restriction')"
             >
               {{ user.status === 'RESTRICTED' ? '恢复账号' : '限制账号' }}
             </button>
           </div>
+          <p v-if="isOtherAdministrator(user)" class="muted">
+            不能修改其他管理员的授权、账号状态或 VIP 期限。
+          </p>
           <form v-if="selected?.id === user.id" class="admin-editor" @submit.prevent="save">
             <h2>
               {{
@@ -135,7 +170,16 @@ async function save() {
               }}：{{ selected.displayName }}
             </h2>
             <template v-if="mode === 'roles'"
-              ><label class="check"><input v-model="administrator" type="checkbox" />管理员</label>
+              ><label class="check"
+                ><input
+                  v-model="administrator"
+                  type="checkbox"
+                  :disabled="saving || isLastAdministrator"
+                />管理员</label
+              >
+              <p v-if="isLastAdministrator" class="muted">
+                你是最后一名正常管理员，不能取消管理员身份。请先为其他账号授予管理员身份。
+              </p>
               <fieldset>
                 <legend>版主管理板块</legend>
                 <label v-for="board in data.boards.items" :key="board.id" class="check"
@@ -143,7 +187,7 @@ async function save() {
                   }}{{ board.enabled ? '' : '（已停用）' }}</label
                 >
               </fieldset>
-              <p class="muted">VIP 权益独立于管理授权。取消自己的管理员授权后将离开后台。</p>
+              <p class="muted">VIP 权益独立于管理授权。取消自己的管理员授权后将返回广场首页。</p>
             </template>
             <template v-else-if="mode === 'membership'">
               <p>当前到期时间（北京时间）：{{ formatExpiry(selected.membership.expiresAt) }}</p>
@@ -192,7 +236,9 @@ async function save() {
       <nav class="admin-pagination" aria-label="用户分页">
         <RouterLink v-if="page > 1" :to="{ query: { ...route.query, page: page - 1 } }"
           >上一页</RouterLink
-        ><span>第 {{ page }} 页 · 共 {{ data.users.total }} 个账号</span
+        ><span
+          >第 {{ page }} 页 / 共 {{ Math.max(1, Math.ceil(data.users.total / data.users.size)) }} 页
+          · 共 {{ data.users.total }} 个账号</span
         ><RouterLink
           v-if="page * data.users.size < data.users.total"
           :to="{ query: { ...route.query, page: page + 1 } }"

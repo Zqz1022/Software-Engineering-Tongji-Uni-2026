@@ -32,7 +32,7 @@
 
 | 服务及提供方 | 签名／返回约定 | 调用者 |
 | --- | --- | --- |
-| AccountPolicy（user，张启政） | lockUsers(Set<Long> ids): Map<Long,UserBasic>（事务内按ID升序锁行）；requireActive(long userId): void；requireAdministrator(long actorId): void；requireBoardModerator(long actorId,long boardId): void（管理员也通过） | 全部模块；重新读库，不从前端或持久会话中的旧角色推断 |
+| AccountPolicy（user，张启政） | lockUsers(Set<Long> ids): Map<Long,UserBasic>（事务内按ID升序锁行）；requireActive(long userId): void；requireAdministrator(long actorId): void；requireManageableAccount(actorId,targetId): void（账号锁内拒绝修改其他管理员的授权/状态/VIP期限）；requireBoardModerator(long actorId,long boardId): void（管理员也通过） | 全部模块；重新读库，不从前端或持久会话中的旧角色推断 |
 | UserDirectory（user，张启政） | get(long id): UserBasic；getBatch(Set<Long> ids): Map<Long,UserBasic>；UserBasic=(id,displayName,avatarUrl,campus,status) | forum/chat/membership；批量查询避免列表 N+1，不包含外部身份或会员 |
 | MembershipReader（membership，李灏文） | get(long userId,Instant now): MembershipView；getBatch(Set<Long> ids,Instant now): Map<Long,MembershipView> | user/forum/chat；DTO 字段与 OpenAPI MembershipView 相同；同一次列表共用 now |
 | ForumModeration（forum，刘笑云） | snapshotForReport(actorId,ContentRef): PublicEvidence；applyAction(actorId,ContentRef,action,reason): void（HIDE／RESTORE／评论开关）；inspectContent(actorId,ContentRef): ManagedContent（授权范围内当前状态与正文）；PublicEvidence=(targetType,targetId,authorId,boardId,text,createdAt)；locateForReport(actorId,ContentRef): ContentLocation(label,url) | moderation；内部再次验证可访问性/板块范围。ContentRef 仅 POST/COMMENT，评论 snapshot 含选中评论而非整帖评论 |

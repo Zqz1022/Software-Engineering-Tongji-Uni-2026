@@ -86,6 +86,12 @@ test('private report direct handling, all selected evidence, restriction and rec
   const sender = await client(browser, 1006)
   const reporter = await client(browser, 1004)
   try {
+    // This dedicated fixture acts as an ordinary sender; peer administrators are protected.
+    await write(sender.page, 'PUT', '/admin/users/1006/roles', {
+      administrator: false,
+      moderatedBoardIds: [],
+      reason: '作为普通账号验证举报处置',
+    })
     const conversation = await write(sender.page, 'POST', '/chat/conversations', {
       targetUserId: 1004,
     })
@@ -132,7 +138,7 @@ test('private report direct handling, all selected evidence, restriction and rec
       (
         await sender.page.request.get('/api/v1/moderation/reports/' + report.id + '/evidence')
       ).status(),
-    ).toBe(200)
+    ).toBe(403)
     let closed = false
     let opened = false
     sender.page.on('websocket', (socket) => {
@@ -178,6 +184,11 @@ test('private report direct handling, all selected evidence, restriction and rec
     await write(admin.page, 'PUT', '/admin/users/1006/restriction', {
       restricted: false,
       reason: '浏览器测试清理',
+    })
+    await write(admin.page, 'PUT', '/admin/users/1006/roles', {
+      administrator: true,
+      moderatedBoardIds: [],
+      reason: '恢复测试前的管理员授权',
     })
     await Promise.all([admin.context.close(), sender.context.close(), reporter.context.close()])
   }
@@ -236,5 +247,82 @@ test('administrator adjusts and terminates VIP with Beijing dates and visible au
       expiresAt: original,
       reason: '浏览器验收结束，恢复原期限或结束临时权益',
     })
+  }
+})
+
+test('peer protection, total pages, aligned filters and voluntary admin handover', async ({
+  browser,
+}, info) => {
+  const admin = await client(browser, 1005)
+  const other = await client(browser, 1006)
+  try {
+    for (const path of ['/admin/users', '/admin/message-reports', '/admin/audit']) {
+      await admin.page.goto(path)
+      await expect(admin.page.locator('.admin-pagination')).toContainText(/共 \d+ 页/)
+      const input = await admin.page
+        .locator('.admin-tools input, .admin-tools select')
+        .last()
+        .boundingBox()
+      const button = await admin.page.locator('.admin-tools > button').boundingBox()
+      expect(input).not.toBeNull()
+      expect(button).not.toBeNull()
+      expect(Math.abs(input!.y - button!.y)).toBeLessThanOrEqual(1)
+      expect(Math.abs(input!.height - button!.height)).toBeLessThanOrEqual(1)
+    }
+    await admin.page.goto('/admin/users')
+    const peer = admin.page
+      .locator('.admin-card')
+      .filter({ has: admin.page.getByRole('heading', { name: '开发管理员二', exact: true }) })
+    for (const name of ['编辑授权', '调整 VIP', '限制账号'])
+      await expect(peer.getByRole('button', { name, exact: true })).toBeDisabled()
+    await admin.page.goto('/admin/users?keyword=开发管理员一')
+    await admin.page.getByRole('button', { name: '编辑授权', exact: true }).click()
+    await expect(admin.page.getByLabel('管理员', { exact: true })).toBeEnabled()
+    await admin.page.getByRole('button', { name: '取消', exact: true }).click()
+
+    await other.page.goto('/admin/users?keyword=开发管理员二')
+    await other.page.getByRole('button', { name: '编辑授权', exact: true }).click()
+    await other.page.getByLabel('管理员', { exact: true }).uncheck()
+    await other.page.getByLabel('操作理由').fill('主动交接管理员权限')
+    const adminReads: string[] = []
+    other.page.on('request', (request) => {
+      if (request.method() === 'GET' && /\/api\/v1\/admin\//.test(request.url()))
+        adminReads.push(request.url())
+    })
+    await other.page.getByRole('button', { name: '确认保存', exact: true }).click()
+    await expect(other.page).toHaveURL(/\/$/)
+    await expect(other.page.getByRole('navigation', { name: '主要导航' })).toBeVisible()
+    await expect(other.page.locator('.management-layout')).toHaveCount(0)
+    expect(adminReads).toEqual([])
+    expect((await other.page.request.get('/api/v1/admin/users')).status()).toBe(403)
+
+    await admin.page.reload()
+    await admin.page.getByRole('button', { name: '编辑授权', exact: true }).click()
+    await expect(admin.page.getByLabel('管理员', { exact: true })).toBeChecked()
+    await expect(admin.page.getByLabel('管理员', { exact: true })).toBeDisabled()
+    await expect(admin.page.getByText('你是最后一名正常管理员', { exact: false })).toBeVisible()
+    await admin.page.screenshot({ path: info.outputPath('last-admin-desktop.png'), fullPage: true })
+    await admin.page.setViewportSize({ width: 390, height: 844 })
+    await expect(admin.page.locator('.management-layout')).toHaveCount(1)
+    await expect(admin.page.locator('.management-header')).toHaveCount(1)
+    await admin.page.getByLabel('管理员', { exact: true }).scrollIntoViewIfNeeded()
+    await expect(admin.page.getByLabel('管理员', { exact: true })).toBeDisabled()
+    expect(
+      await admin.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    ).toBe(true)
+    await admin.page.evaluate(() => window.scrollTo(0, 0))
+    await admin.page.screenshot({ path: info.outputPath('last-admin-mobile.png'), fullPage: true })
+  } finally {
+    const current = await (
+      await admin.page.request.get('/api/v1/admin/users?keyword=开发管理员二')
+    ).json()
+    if (!current.items.find((u: { id: number }) => u.id === 1006)?.permissions.administrator) {
+      await write(admin.page, 'PUT', '/admin/users/1006/roles', {
+        administrator: true,
+        moderatedBoardIds: [],
+        reason: '恢复测试前的管理员授权',
+      })
+    }
+    await Promise.all([admin.context.close(), other.context.close()])
   }
 })

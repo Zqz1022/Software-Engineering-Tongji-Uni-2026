@@ -12,21 +12,25 @@
 
 | 页面 | 能力 |
 | --- | --- |
-| /admin/users | 按昵称字面子串搜索；查看 VIP；管理授权；限制和恢复账号；调整 VIP 到期时间 |
+| /admin/users | 按昵称字面子串搜索；查看 VIP；管理本人及非管理员账号，其他管理员只读 |
 | /admin/boards | 创建、原位编辑、排序、停用及启用；删除已停用板块 |
 | /admin/message-reports | 私信举报元数据队列；按状态筛选；进入详情直接处理 |
 | /admin/message-reports/:reportId | 正常管理员核查选中证据；成立并限制账号，或驳回 |
 | /admin/audit | 按操作人角色及昵称、实际对象类型及举报关联查询 |
 
-用户与角色的授权、限制及 VIP 表单在当前账号卡片内展开，取消恢复原卡片；板块编辑和删除同样在原位展开。私信列表只提供详情入口，详情页没有原列表混排。
+用户与角色的授权、限制及 VIP 表单在当前账号卡片内展开，取消恢复原卡片；其他管理员的三个操作按钮均禁用。板块编辑和删除同样在原位展开。私信列表只提供详情入口，详情页没有原列表混排。
 
 ## 账号与并发保护
 
-角色变更完整替换 administrator 和 moderatedBoardIds，VIP 不属于管理授权。板块必须存在；可维护已停用板块的管理范围。禁止限制本人；禁止撤销或限制最后一个 ACTIVE 管理员。账号受限后拒绝旧 Cookie 的业务读写，恢复后保留历史内容及既有会员权益。
+角色变更完整替换 administrator 和 moderatedBoardIds，VIP 不属于管理授权。板块必须存在；可维护已停用板块的管理范围。其他管理员的角色、版主范围、账号限制/恢复及 VIP 改期一律返回 409 ADMIN_PEER_PROTECTED（含受限管理员）；私信处置不能绕过账号状态保护。禁止限制本人；禁止撤销或限制最后一个 ACTIVE 管理员。账号受限后拒绝旧 Cookie 的业务读写，恢复后保留历史内容及既有会员权益。
 
 AccountAdministration 由 user 提供，BoardAdministration 由 forum 提供；moderation 的 AdminService 编排事务及审计，不引用其他模块 Mapper。角色／限制操作遵循 administration_guard → 按 ID 升序的账号 → 板块 → 举报 → 审计／通知的锁顺序。写操作与审计同事务；瞬时数据库异常最多尝试三次。
 
 限制账号在事务内发布 AccountRestricted，聊天模块 AFTER_COMMIT 关闭该用户所有现存 WebSocket（4403）。事务失败不关闭连接；建立连接、发送事件及心跳仍检查当前账号状态。角色变更以服务端实时授权为准，前端后续导航刷新权限；401／403 清理无效授权及敏感内容。
+
+GET /admin/users 返回全站 activeAdministratorCount，不受昵称筛选、页码或每页数量影响，仅统计 ACTIVE 管理员。最后一名正常管理员编辑本人授权时，管理员复选框保持勾选且禁用；仍可修改本人的版主范围。页面数据过期时，服务端锁内校验和 409 LAST_ADMIN_PROTECTED 仍阻止取消，前端刷新计数。两名管理员同时自我撤权只能一人成功。
+
+主动撤销本人管理员身份成功后，更新会话权限并 replace 到广场首页，不刷新已无权读取的管理员列表；普通权限拒绝仍显示无权访问。用户、私信举报及审计页统一显示当前页、总页数及总条数（空列表按 1 页展示），查询按钮和输入/选择控件按底部对齐且同高。
 
 ## 私信举报
 
@@ -42,7 +46,7 @@ AccountAdministration 由 user 提供，BoardAdministration 由 forum 提供；m
 
 ## VIP 到期时间管理
 
-管理员在“用户与角色”中为任意已有账号设置到期时间，包括未开通、有效和已过期账号；VIP 独立于账号限制及管理授权，调整期限不恢复受限账号，也不授予管理权限。界面明确显示北京时间，可开通、延长、缩短，或选择“立即终止 VIP”。未设置时间或未填写理由时不能保存。
+管理员在“用户与角色”中为本人及非管理员账号设置到期时间，包括未开通、有效和已过期账号；VIP 独立于账号限制及管理授权，调整期限不恢复受限账号，也不授予管理权限。界面明确显示北京时间，可开通、延长、缩短，或选择“立即终止 VIP”。未设置时间或未填写理由时不能保存。
 
 - GET /admin/users 批量读取 MembershipReader，在每个账号的 membership 字段返回当前权益。PUT /admin/users/{id}/membership 接收 expectedExpiresAt、expiresAt、reason，两个时间字段必须显式提交。expectedExpiresAt 为读取的旧期限，无期限时为 null；expiresAt 为带时区的新绝对期限，null 表示以服务端当前时间立即终止。时间精度最多毫秒，合法范围为 1970—9999 年。
 - AdminService 先按 ID 升序锁账号并重新核对管理员权限，再调用 membership 提供的 MembershipAdministration.adjustExpiry；会员模块同样核验权限，并按账号 → 权益顺序锁定，与支付发放兼容。旧期限不一致返回 409 MEMBERSHIP_STATE_CHANGED，前端关闭旧表单、刷新账号并用短暂提示要求重新确认。两名管理员同时改期只能有一个基于旧期限成功；与续费并发时不会静默覆盖已到账的新期限。
@@ -130,3 +134,10 @@ java -jar backend/target/campus-forum-0.0.1-SNAPSHOT.jar \
 - 浏览器：42 项 Chrome 用例通过（2 workers，无重试），覆盖原卡片编辑、停用后删除、审计条件组合、直接核查完整私信证据与处理、VIP 改期；检查了桌面和 390px 截图。
 - 数据库：使用独立 campus_forum_us17_refinement_test 与浏览器隔离库，空库迁移至 V15；另使用上一轮 campus_forum_us17_vip_test 验证 V14→V15，仅应用 1 条新增迁移并通过 20 项管理集成测试。原迁移 SQL 未改写，日常开发库未操作。
 - 临时环境：后端 8082、前端 5183，APP_PUBLIC_ORIGIN=http://127.0.0.1:5183；本次首次浏览器运行因未设置这一来源导致两条聊天用例失败，修正启动配置后完整复测通过。
+
+## 管理员保护与分页修复验证（2026-12-23）
+
+- 后端：独立库 campus_forum_us17_refinement_test 执行 `./mvnw -q -Djava.awt.headless=true verify`，并在会员测试适配新保护规则后执行 `./mvnw -q -Djava.awt.headless=true -Dit.test=MembershipAdministrationIT verify`。最终报告为 39 项单元测试、221 项集成测试通过，无跳过；覆盖其他管理员（含受限账号）的授权、限制和 VIP 修改被拒绝，全站管理员计数、最后管理员保护、并发交接及自我撤权后的访问控制。
+- 前端：`pnpm test` 的 21 个文件、187 项测试通过；类型检查、OpenAPI 生成类型一致性、Prettier 和生产构建通过。覆盖总页数、同行控件对齐、禁用操作、自我撤权不刷新后台列表，以及权限更新后的路由跳转不产生重复会话请求。
+- 浏览器：完整 Chrome 套件 43 项通过（2 workers、无重试）；移动端截图检查完善后，单独复测管理员交接用例通过。真实页面验证三个分页总数、控件位置与高度、其他管理员按钮禁用、最后管理员复选框禁用及撤权后返回广场，桌面和 390px 手机页面无横向溢出。
+- 使用隔离浏览器库 campus_forum_us17_guard_browser 和临时 8082/5183 端口；测试账号授权在用例结束后恢复。本次不新增迁移，日常开发库未操作。

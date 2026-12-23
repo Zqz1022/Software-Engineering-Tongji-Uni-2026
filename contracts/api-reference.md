@@ -255,10 +255,12 @@ US-17 已实现 GET /admin/message-reports（page、size、status；PrivateRepor
 
 ### 管理员调整会员期限（US-17）
 
-PUT /admin/users/{id}/membership，正常管理员 + CSRF；请求 {expectedExpiresAt, expiresAt, reason}，返回 200 MembershipView。两个时间字段均须显式提交，支持带时区的 RFC3339 字符串，最多毫秒，范围 1970—9999 年。expectedExpiresAt=null 表示账号原来无期限；expiresAt=null 表示按服务端当前时间立即终止。旧期限不符为 409 MEMBERSHIP_STATE_CHANGED，客户端重新读取 GET /admin/users 的 membership 并再次确认。未认证 401、越权/受限/CSRF 403、账号不存在 404、输入不合法 400。
+PUT /admin/users/{id}/membership，正常管理员 + CSRF，仅本人或非管理员目标，其他管理员返回 409 ADMIN_PEER_PROTECTED；请求 {expectedExpiresAt, expiresAt, reason}，返回 200 MembershipView。两个时间字段均须显式提交，支持带时区的 RFC3339 字符串，最多毫秒，范围 1970—9999 年。expectedExpiresAt=null 表示账号原来无期限；expiresAt=null 表示按服务端当前时间立即终止。旧期限不符为 409 MEMBERSHIP_STATE_CHANGED，客户端重新读取 GET /admin/users 的 membership 并再次确认。未认证 401、越权/受限/CSRF 403、账号不存在 404、输入不合法 400。
 
 审计 ADJUST_MEMBERSHIP_EXPIRY 的 previousExpiresAt/newExpiresAt 保存调整前后时间，其他审计两字段为空。更新与审计原子提交，不改动订单或支付发放历史，保留装扮选择和管理权限；与新支付发放按账号 → 权益锁顺序串行。
 
 US-17 管理交互调整：DELETE /admin/boards/{boardId} 接收 {reason}，CSRF 必需；成功 204，启用中 409 BOARD_NOT_DISABLED。以 V15 的 deleted_at 移除已停用板块，禁止重新启用、授权及复用代码，保留历史内容与审计；重复删除不重复审计。删除、清理该板块版主范围和审计同事务。
 
 审计筛选按当前操作人角色（ADMINISTRATOR／MODERATOR）及昵称字面子串，兼任者归管理员，失去管理授权者可用“全部”与昵称查询。对象类型 USER／BOARD／POST／COMMENT／MESSAGE 与 reportRelated=true／false 独立取交集，各参数省略表示全部。移除 actorId、targetId 搜索；响应保留原始引用，新增 actorName、actorRole、objectType、reportRelated。历史 REPORT 引用解析为实际被举报对象；公开举报核查/处置亦归为举报类，直接隐藏/恢复等归非举报。不改写旧审计。
+
+管理员保护补充：GET /admin/users 的 activeAdministratorCount 为全站 ACTIVE 管理员总数，不受搜索及分页影响。PUT /admin/users/{userId}/roles 和 /restriction 均拒绝修改其他管理员（含受限管理员），与 VIP 改期共用 ADMIN_PEER_PROTECTED。限制本人或撤销最后一名正常管理员仍为 LAST_ADMIN_PROTECTED。本人成功撤销授权后，前端更新权限并返回广场，不继续读取管理员列表；冲突则重新读取计数。权限必须在账号锁内实时核验，前端按钮及计数仅用于交互提示。

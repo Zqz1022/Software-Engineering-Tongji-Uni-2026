@@ -12,6 +12,15 @@
   gap: 0.8rem;
   margin-bottom: 1rem;
 }
+.admin-tools {
+  align-items: flex-end;
+}
+.admin-tools input,
+.admin-tools select,
+.admin-tools > button {
+  box-sizing: border-box;
+  height: 2.75rem;
+}
 .admin-page header {
   justify-content: space-between;
 }

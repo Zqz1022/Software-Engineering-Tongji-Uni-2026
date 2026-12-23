@@ -166,6 +166,19 @@ describe('management workspace access', () => {
     expect(useSessionStore().canModerate).toBe(false)
   })
 
+  it('returns to the plaza once after confirmed self revocation without looping session restores', async () => {
+    roles.administrator = true
+    const router = await open('/admin')
+    const previousReads = vi.mocked(api.me).mock.calls.length
+    roles = { administrator: false, moderatedBoardIds: [] }
+    useSessionStore().permissions = { ...roles }
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(wrapper!.find('.management-layout').exists()).toBe(false)
+    expect(wrapper!.text()).toContain('广场')
+    expect(vi.mocked(api.me).mock.calls.length - previousReads).toBe(1)
+  })
+
   it('rechecks a revoked administrator grant before navigation', async () => {
     roles.administrator = true
     const router = await open('/admin')

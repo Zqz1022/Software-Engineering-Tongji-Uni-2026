@@ -14,7 +14,7 @@ public interface AccountAdministration {
     void removeBoardScope(long actorId,long boardId);
     void initialize(long userId);
     record AdminUser(long id,String displayName,String status,PermissionSet permissions) {}
-    record UserPage(List<AdminUser> items,long page,int size,long total) {}
+    record UserPage(List<AdminUser> items,long page,int size,long total,long activeAdministratorCount) {}
     record RestrictionUpdate(Boolean restricted,String reason) {
         public void validate() { if(restricted==null) throw AdminQuery.invalid(); ActionReason.validate(reason); }
     }

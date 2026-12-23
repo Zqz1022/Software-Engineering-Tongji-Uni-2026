@@ -1030,7 +1030,7 @@ export interface paths {
         get?: never;
         /**
          * 管理员限制或恢复账号
-         * @description 账号受限后拒绝新的业务访问并关闭其 WebSocket；历史/会员期限保留，可信支付通知仍核对并发放。禁止限制本人及最后一个正常管理员，返回 LAST_ADMIN_PROTECTED。
+         * @description 账号受限后拒绝新的业务访问并关闭其 WebSocket；历史/会员期限保留，可信支付通知仍核对并发放。禁止限制本人及最后一个正常管理员，返回 LAST_ADMIN_PROTECTED；其他管理员的限制/恢复均拒绝，返回 409 ADMIN_PEER_PROTECTED，私信处置调用同一保护。
          */
         put: operations["updateRestriction"];
         post?: never;
@@ -1050,7 +1050,7 @@ export interface paths {
         get?: never;
         /**
          * 管理员更新管理授权
-         * @description 完整替换 administrator 和板块范围，验证所有板块存在。禁止移除最后一个正常管理员；并发变更锁定管理授权协调行，角色不包含 VIP。
+         * @description 完整替换 administrator 和板块范围，验证所有板块存在且未删除。不能修改其他管理员的任何管理授权，返回 409 ADMIN_PEER_PROTECTED。本人可在另有 ACTIVE 管理员时撤销自己的身份，最后一个正常管理员返回 409 LAST_ADMIN_PROTECTED；成功后前端更新权限并返回广场，不再刷新后台列表。并发变更锁定管理授权协调行，角色不包含 VIP。
          */
         put: operations["updateRoles"];
         post?: never;
@@ -1070,7 +1070,7 @@ export interface paths {
         get?: never;
         /**
          * 管理员调整账号 VIP 到期时间
-         * @description 仅正常管理员；适用于已有账号，包括未开通或已过期账号。expectedExpiresAt 必须与当前期限一致（无期限时显式 null），否则返回 409 MEMBERSHIP_STATE_CHANGED。expiresAt 为新绝对期限，null 表示按服务端当前时间立即终止。写入与前后期限审计同事务，不改变管理授权、装扮选择、支付订单及历史发放记录。相同期限不重复写审计。时间精度最多毫秒，范围为 1970—9999 年，展示采用北京时间。
+         * @description 仅正常管理员；可调整本人及非管理员账号，包括未开通或已过期账号；不能调整其他管理员（含受限者），返回 409 ADMIN_PEER_PROTECTED。expectedExpiresAt 必须与当前期限一致（无期限时显式 null），否则返回 409 MEMBERSHIP_STATE_CHANGED。expiresAt 为新绝对期限，null 表示按服务端当前时间立即终止。写入与前后期限审计同事务，不改变管理授权、装扮选择、支付订单及历史发放记录。相同期限不重复写审计。时间精度最多毫秒，范围为 1970—9999 年，展示采用北京时间。
          */
         put: operations["adjustMembershipExpiry"];
         post?: never;
@@ -2049,6 +2049,11 @@ export interface components {
             permissions: components["schemas"]["PermissionSet"];
         };
         AdminUserPage: {
+            /**
+             * Format: int64
+             * @description 全站 ACTIVE 管理员数量，不受当前昵称筛选或分页影响；前端用来禁用最后一名管理员的身份取消，写入仍以后端实时校验为准。
+             */
+            activeAdministratorCount: number;
             items: components["schemas"]["AdminUser"][];
             /** Format: int64 */
             page: number;

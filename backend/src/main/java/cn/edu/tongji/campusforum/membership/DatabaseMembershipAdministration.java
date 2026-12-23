@@ -38,7 +38,7 @@ public class DatabaseMembershipAdministration implements MembershipAdministratio
         input.validate();
         // Same account -> entitlement order as payment grants, even before the first entitlement exists.
         accounts.lockUsers(Set.copyOf(List.of(actorId, userId)));
-        accounts.requireAdministrator(actorId);
+        accounts.requireManageableAccount(actorId, userId);
         var stored = renewals.lockExpiry(userId);
         var previous = stored == null ? null : stored.toInstant(ZoneOffset.UTC);
         if (!Objects.equals(previous, input.expectedExpiresAt())) {

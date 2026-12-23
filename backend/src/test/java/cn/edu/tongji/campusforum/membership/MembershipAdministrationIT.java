@@ -102,6 +102,14 @@ class MembershipAdministrationIT {
         assertThat(reader.get(1001, NOW).expiresAt()).isNull();
         assertThat(auditCount(1001)).isZero();
     }
+    @Test void anAdministratorCanStillAdjustTheirOwnVipDeadline() throws Exception {
+        db.update("DELETE FROM membership_entitlement WHERE user_id=1005");
+        mvc.perform(put("/api/v1/admin/users/1005/membership").with(user("1005")).with(csrf()).contentType("application/json")
+            .content(json.writeValueAsString(new ExpiryUpdate(null, UNTIL, "调整本人期限"))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.expiresAt").value(UNTIL.toString()));
+        assertThat(auditCount(1005)).isEqualTo(1);
+    }
+
     @Test void rejectsMissingFieldsInvalidDatesAndUnknownTargets() throws Exception {
         for (String body : List.of(
                 "{}", "{\"expiresAt\":null,\"reason\":\"missing expected\"}",
@@ -126,11 +134,11 @@ class MembershipAdministrationIT {
         db.update("UPDATE app_user SET administrator=TRUE WHERE id=1001");
         var order = orders.createOrder(1001, new OrderInput(1L, PaymentChannel.ALIPAY, UUID.randomUUID().toString()));
         var before = db.queryForMap("SELECT * FROM membership_order WHERE id=?", order.id());
-        mvc.perform(update("1005", null, UNTIL)).andExpect(status().isConflict())
+        mvc.perform(update("1001", null, UNTIL)).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("MEMBERSHIP_STATE_CHANGED"));
-        mvc.perform(update("1005", UNTIL, NOW.minusSeconds(1))).andExpect(status().isOk())
+        mvc.perform(update("1001", UNTIL, NOW.minusSeconds(1))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.goldName").value(false)).andExpect(jsonPath("$.decorationCode").isEmpty());
-        mvc.perform(update("1005", NOW.minusSeconds(1), UNTIL)).andExpect(status().isOk())
+        mvc.perform(update("1001", NOW.minusSeconds(1), UNTIL)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.decorationCode").value("admin-test"));
         assertThat(db.queryForMap("SELECT * FROM membership_order WHERE id=?", order.id())).isEqualTo(before);
         assertThat(db.queryForObject("SELECT COUNT(*) FROM payment_transaction WHERE order_id=?", Integer.class, order.id())).isZero();

@@ -52,7 +52,11 @@ export function useAdminData<T>(fetchData: () => Promise<T>) {
     },
     { immediate: true },
   )
-  async function run(task: () => Promise<unknown>, message: string) {
+  async function run(
+    task: () => Promise<unknown>,
+    message: string,
+    options: { refresh?: boolean } = {},
+  ) {
     if (saving.value) return false
     const current = version
     saving.value = true
@@ -61,7 +65,7 @@ export function useAdminData<T>(fetchData: () => Promise<T>) {
       await task()
       if (current !== version) return false
       ElMessage.success({ message, duration: 3000 })
-      retry.value++
+      if (options.refresh !== false) retry.value++
       return true
     } catch (cause) {
       if (current === version) {

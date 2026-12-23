@@ -51,7 +51,7 @@ public class AdminService {
             var ids=new HashSet<Long>();
             page.items().forEach(user -> ids.add(user.id()));
             var views=memberships.getBatch(ids,clock.instant());
-            return new ManagedUserPage(page.items().stream().map(user -> managed(user,views.get(user.id()))).toList(),page.page(),page.size(),page.total());
+            return new ManagedUserPage(page.items().stream().map(user -> managed(user,views.get(user.id()))).toList(),page.page(),page.size(),page.total(),page.activeAdministratorCount());
         });
     }
     private ManagedUser managed(AdminUser user,MembershipView membership) {
@@ -134,7 +134,7 @@ public class AdminService {
         return value==null?null:value.toInstant(ZoneOffset.UTC);
     }
     public record ManagedUser(long id,String displayName,String status,PermissionSet permissions,MembershipView membership) {}
-    public record ManagedUserPage(List<ManagedUser> items,long page,int size,long total) {}
+    public record ManagedUserPage(List<ManagedUser> items,long page,int size,long total,long activeAdministratorCount) {}
     public record AuditEntry(long id,long actorId,String actorName,String actorRole,String action,String targetType,String targetId,
             String objectType,boolean reportRelated,String reason,Instant createdAt,String result,Instant previousExpiresAt,Instant newExpiresAt) {}
     public record AuditPage(List<AuditEntry> items,long page,int size,long total) {}

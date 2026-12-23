@@ -73,6 +73,7 @@ beforeEach(() => {
     page: 1,
     size: 20,
     total: 1,
+    activeAdministratorCount: 2,
   })
   vi.spyOn(api, 'adminBoards').mockResolvedValue({ items: [board] })
 })
@@ -90,6 +91,7 @@ async function open(path: string, component = PrivateReports) {
       { path: '/admin/audit', component: Audit },
       { path: '/forbidden', component: { template: '<p>无权访问</p>' } },
       { path: '/login', component: { template: '<p>登录</p>' } },
+      { path: '/', component: { template: '<p>广场</p>' } },
     ],
   })
   await router.push(path)
@@ -224,6 +226,7 @@ test('VIP termination keeps the exact original deadline and delegates the termin
     page: 1,
     size: 20,
     total: 1,
+    activeAdministratorCount: 2,
   })
   await open('/admin/users', Users as typeof PrivateReports)
   await button('调整 VIP').trigger('click')
@@ -264,6 +267,7 @@ test('concurrent renewal conflict refreshes the account and discards the obsolet
     page: 1,
     size: 20,
     total: 1,
+    activeAdministratorCount: 2,
   })
   await wrapper!.get('input[type="datetime-local"]').setValue('2028-03-01T08:00')
   await wrapper!.get('textarea').setValue('修改期限')
@@ -283,6 +287,7 @@ test('selecting a later user opens the editor inside that card and cancel leaves
     page: 1,
     size: 20,
     total: 2,
+    activeAdministratorCount: 2,
   })
   await open('/admin/users', Users as typeof PrivateReports)
   const cards = wrapper!.findAll('.admin-card')
@@ -385,4 +390,118 @@ test('audit combines name role object and report filters without exposing numeri
     targetType: '',
     reportRelated: '',
   })
+})
+
+test('all actions on another administrator are disabled including VIP expiry', async () => {
+  vi.mocked(api.adminUsers).mockResolvedValue({
+    items: [{ ...user, id: 1006, permissions: { administrator: true, moderatedBoardIds: [1] } }],
+    page: 1,
+    size: 20,
+    total: 1,
+    activeAdministratorCount: 2,
+  })
+  await open('/admin/users', Users as typeof PrivateReports)
+  for (const action of ['调整 VIP', '编辑授权', '限制账号'])
+    expect(button(action).attributes('disabled')).toBeDefined()
+  expect(wrapper!.text()).toContain('不能修改其他管理员')
+})
+
+test('the final active administrator checkbox is locked using the global count even on a filtered page', async () => {
+  vi.mocked(api.adminUsers).mockResolvedValue({
+    items: [{ ...user, id: 1005, permissions: { administrator: true, moderatedBoardIds: [] } }],
+    page: 1,
+    size: 20,
+    total: 1,
+    activeAdministratorCount: 1,
+  })
+  await open('/admin/users?keyword=管理员', Users as typeof PrivateReports)
+  await button('编辑授权').trigger('click')
+  const checkbox = wrapper!.get('.admin-editor input[type="checkbox"]')
+  expect((checkbox.element as HTMLInputElement).checked).toBe(true)
+  expect(checkbox.attributes('disabled')).toBeDefined()
+  expect(wrapper!.text()).toContain('你是最后一名正常管理员')
+})
+
+test('self revocation returns to the plaza without refetching forbidden admin data', async () => {
+  vi.mocked(api.adminUsers).mockResolvedValue({
+    items: [{ ...user, id: 1005, permissions: { administrator: true, moderatedBoardIds: [] } }],
+    page: 1,
+    size: 20,
+    total: 1,
+    activeAdministratorCount: 2,
+  })
+  const router = await open('/admin/users?keyword=管理员', Users as typeof PrivateReports)
+  await button('编辑授权').trigger('click')
+  const checkbox = wrapper!.get('.admin-editor input[type="checkbox"]')
+  expect(checkbox.attributes('disabled')).toBeUndefined()
+  await checkbox.setValue(false)
+  await wrapper!.get('textarea').setValue('交接给另一名管理员')
+  vi.spyOn(api, 'adminRoles').mockResolvedValue({ ...user, id: 1005 })
+  const paths: string[] = []
+  router.afterEach((to) => {
+    paths.push(to.path)
+  })
+  // In the application RouterView unmounts the page on navigation.
+  router.beforeEach((to) => {
+    if (to.path === '/') wrapper?.unmount()
+  })
+  await wrapper!.get('.admin-editor').trigger('submit')
+  await flushPromises()
+  expect(router.currentRoute.value.path).toBe('/')
+  expect(paths).not.toContain('/forbidden')
+  expect(useSessionStore().permissions?.administrator).toBe(false)
+  expect(api.adminUsers).toHaveBeenCalledTimes(1)
+  expect(api.adminBoards).toHaveBeenCalledTimes(1)
+})
+
+test('a concurrent final-administrator conflict refreshes the global count and locks the next editor', async () => {
+  const self = { ...user, id: 1005, permissions: { administrator: true, moderatedBoardIds: [] } }
+  vi.mocked(api.adminUsers).mockResolvedValue({
+    items: [self],
+    page: 1,
+    size: 20,
+    total: 1,
+    activeAdministratorCount: 2,
+  })
+  const router = await open('/admin/users', Users as typeof PrivateReports)
+  await button('编辑授权').trigger('click')
+  await wrapper!.get('.admin-editor input[type="checkbox"]').setValue(false)
+  await wrapper!.get('textarea').setValue('交接')
+  vi.mocked(api.adminUsers).mockResolvedValue({
+    items: [self],
+    page: 1,
+    size: 20,
+    total: 1,
+    activeAdministratorCount: 1,
+  })
+  vi.spyOn(api, 'adminRoles').mockRejectedValue(
+    new ApiError(409, 'LAST_ADMIN_PROTECTED', '不能移除最后一名正常管理员'),
+  )
+  await wrapper!.get('.admin-editor').trigger('submit')
+  await flushPromises()
+  expect(router.currentRoute.value.path).toBe('/admin/users')
+  expect(useSessionStore().permissions?.administrator).toBe(true)
+  await button('编辑授权').trigger('click')
+  expect(wrapper!.get('.admin-editor input[type="checkbox"]').attributes('disabled')).toBeDefined()
+})
+
+test('user, private-report and audit pagination displays total pages including empty results', async () => {
+  vi.mocked(api.adminUsers).mockResolvedValue({
+    items: [],
+    page: 2,
+    size: 20,
+    total: 41,
+    activeAdministratorCount: 2,
+  })
+  await open('/admin/users?page=2', Users as typeof PrivateReports)
+  expect(wrapper!.get('[aria-label="用户分页"]').text()).toContain('共 3 页')
+  wrapper!.unmount()
+  vi.mocked(api.privateReports).mockResolvedValue({ items: [], page: 1, size: 20, total: 21 })
+  await open('/admin/message-reports')
+  expect(wrapper!.get('[aria-label="私信举报分页"]').text()).toContain('共 2 页')
+  wrapper!.unmount()
+  vi.spyOn(api, 'adminAudit').mockResolvedValue({ items: [], page: 1, size: 20, total: 0 })
+  await open('/admin/audit', Audit as typeof PrivateReports)
+  expect(wrapper!.get('[aria-label="审计分页"]').text()).toContain('共 1 页')
+  expect(wrapper!.get('[aria-label="审计分页"]').text()).toContain('共 0 条')
 })

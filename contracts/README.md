@@ -96,4 +96,6 @@ GET /posts?page=1&size=20&boardId=1&campus=JIADING&keyword=组队；三个筛选
 
 头像上传使用 multipart/form-data，仅 file 一项，浏览器自动设置 boundary；仍需当前会话的 X-CSRF-TOKEN。400 INVALID_AVATAR 表示图片格式/内容/尺寸不合法，413 AVATAR_TOO_LARGE 表示超出文件或请求上限。保存成功返回版本化同源相对 URL，PublicUser.avatarUrl 可为可信外部 HTTPS 或本站相对地址。图像 GET 仍需正常账号，返回 PNG 与 Cache-Control: no-store。
 
+US-17 管理员保护新增 409 ADMIN_PEER_PROTECTED：角色授权、账号限制/恢复、VIP 改期均不能操作其他管理员；这是目标保护冲突，不应清除操作者仍有效的管理员身份。用户列表额外返回全站 activeAdministratorCount；最后一名正常管理员的身份复选框禁用，自我撤权成功返回广场。
+
 US-17 人工改期新增 409 MEMBERSHIP_STATE_CHANGED，表示表单中的旧期限与数据库不符，应刷新后重新确认。PUT /admin/users/{id}/membership 只调整权益并记录前后值，不改写订单支付状态；详见 [接口说明](api-reference.md)。

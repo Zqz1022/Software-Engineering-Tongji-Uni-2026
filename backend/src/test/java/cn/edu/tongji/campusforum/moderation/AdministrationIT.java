@@ -111,6 +111,61 @@ class AdministrationIT {
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("LAST_ADMIN_PROTECTED"));
     }
 
+    @Test void peersCannotChangeAdministratorRolesBoardScopesRestrictionsOrVip() throws Exception {
+        long auditCount=db.queryForObject("SELECT COUNT(*) FROM audit_event",Long.class);
+        for(boolean administrator:List.of(true,false))
+            mvc.perform(putAs("/admin/users/1006/roles","1005",Map.of("administrator",administrator,"moderatedBoardIds",List.of(1),"reason","修改其他管理员")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ADMIN_PEER_PROTECTED"));
+        for(boolean restricted:List.of(true,false))
+            mvc.perform(putAs("/admin/users/1006/restriction","1005",Map.of("restricted",restricted,"reason","修改其他管理员状态")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ADMIN_PEER_PROTECTED"));
+        for(String state:List.of("ACTIVE","RESTRICTED")) {
+            db.update("UPDATE app_user SET status=? WHERE id=1006",state); sql.clearCache();
+            mvc.perform(put("/api/v1/admin/users/1006/membership").with(user("1005")).with(csrf()).contentType("application/json")
+                .content("{\"expectedExpiresAt\":null,\"expiresAt\":\"2090-01-01T00:00:00Z\",\"reason\":\"修改他人期限\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ADMIN_PEER_PROTECTED"));
+        }
+        assertThat(db.queryForObject("SELECT administrator FROM app_user WHERE id=1006",Boolean.class)).isTrue();
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM user_board_role WHERE user_id=1006",Long.class)).isZero();
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM audit_event",Long.class)).isEqualTo(auditCount);
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM membership_entitlement WHERE user_id=1006",Long.class)).isZero();
+    }
+
+    @Test void administratorCountsIgnoreSearchAndPaginationAndSelfRevocationImmediatelyRemovesAccess() throws Exception {
+        mvc.perform(get("/api/v1/admin/users?keyword=不存在&size=1&page=2").with(user("1005")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0)).andExpect(jsonPath("$.activeAdministratorCount").value(2));
+        mvc.perform(putAs("/admin/users/1006/roles","1006",Map.of("administrator",false,"moderatedBoardIds",List.of(1),"reason","主动交接管理员")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.permissions.administrator").value(false)).andExpect(jsonPath("$.permissions.moderatedBoardIds[0]").value(1));
+        sql.clearCache();
+        mvc.perform(get("/api/v1/admin/users").with(user("1006"))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/posts").with(user("1006"))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/admin/users?keyword=不存在&size=1&page=2").with(user("1005")))
+            .andExpect(jsonPath("$.activeAdministratorCount").value(1));
+        mvc.perform(putAs("/admin/users/1005/roles","1005",Map.of("administrator",false,"moderatedBoardIds",List.of(),"reason","不能留下空缺")))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("LAST_ADMIN_PROTECTED"));
+        // Board-scope changes on one's own account still work while retaining the final admin grant.
+        mvc.perform(putAs("/admin/users/1005/roles","1005",Map.of("administrator",true,"moderatedBoardIds",List.of(1),"reason","维护本人板块范围"))).andExpect(status().isOk());
+    }
+
+    @Test void aRestrictedPeerDoesNotPermitTheLastActiveAdministratorToResign() throws Exception {
+        db.update("UPDATE app_user SET status='RESTRICTED' WHERE id=1006"); sql.clearCache();
+        mvc.perform(get("/api/v1/admin/users?keyword=开发管理员一").with(user("1005"))).andExpect(jsonPath("$.activeAdministratorCount").value(1));
+        mvc.perform(putAs("/admin/users/1005/roles","1005",Map.of("administrator",false,"moderatedBoardIds",List.of(),"reason","仍是唯一正常管理员")))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("LAST_ADMIN_PROTECTED"));
+    }
+
+    @Test void promotionInvalidatesOldUserEditorsAndPrivateReportsCannotBypassPeerProtection() throws Exception {
+        long id=report();
+        mvc.perform(putAs("/admin/users/1001/roles","1006",Map.of("administrator",true,"moderatedBoardIds",List.of(),"reason","授权新管理员"))).andExpect(status().isOk());
+        sql.clearCache();
+        mvc.perform(putAs("/admin/users/1001/roles","1005",Map.of("administrator",false,"moderatedBoardIds",List.of(1),"reason","旧表单")))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ADMIN_PEER_PROTECTED"));
+        mvc.perform(resolve(id,"1005","RESTRICT_ACCOUNT")).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ADMIN_PEER_PROTECTED"));
+        assertThat(state(id)).isEqualTo("OPEN");
+        assertThat(db.queryForObject("SELECT status FROM app_user WHERE id=1001",String.class)).isEqualTo("ACTIVE");
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM system_notification",Integer.class)).isZero();
+    }
+
     @Test void boardCrudPreservesVisibilityAndAuditsAndRejectsDuplicateCode() throws Exception {
         Map<String,Object> input=Map.of("code","us17-board","name","验收板块","description","介绍","sortOrder",0,"enabled",true,"reason","新增板块");
         mvc.perform(postAs("/admin/boards","1005",input)).andExpect(status().isCreated());
@@ -143,7 +198,7 @@ class AdministrationIT {
     @Test void withdrawalAndRoleRevocationRemoveEvidenceAccess() throws Exception {
         long id=report();
         mvc.perform(get("/api/v1"+path(id)+"/evidence").with(user("1005"))).andExpect(status().isOk());
-        mvc.perform(putAs("/admin/users/1006/roles","1005",Map.of("administrator",false,"moderatedBoardIds",List.of(),"reason","撤销管理员"))).andExpect(status().isOk());
+        mvc.perform(putAs("/admin/users/1006/roles","1006",Map.of("administrator",false,"moderatedBoardIds",List.of(),"reason","撤销管理员"))).andExpect(status().isOk());
         sql.clearCache();
         mvc.perform(get("/api/v1"+path(id)+"/evidence").with(user("1006"))).andExpect(status().isForbidden());
         mvc.perform(post("/api/v1/reports/"+id+"/withdrawal").with(user("1004")).with(csrf())).andExpect(status().isOk());

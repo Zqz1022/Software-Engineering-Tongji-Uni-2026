@@ -15,7 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class DatabaseAccountAdministration implements AccountAdministration {
     private final JdbcTemplate db;
     private final ApplicationEventPublisher events;
-    public DatabaseAccountAdministration(JdbcTemplate db,ApplicationEventPublisher events) { this.db=db; this.events=events; }
+    private final AccountPolicy accounts;
+    public DatabaseAccountAdministration(JdbcTemplate db,ApplicationEventPublisher events,AccountPolicy accounts) { this.db=db; this.events=events; this.accounts=accounts; }
     @Override public void lockAdministration() { db.queryForObject("SELECT id FROM administration_guard WHERE id=1 FOR UPDATE",Integer.class); }
     @Override public AdminUser get(long id) {
         AdminQuery.id(id);
@@ -34,7 +35,8 @@ public class DatabaseAccountAdministration implements AccountAdministration {
         String keyword=query.keyword()==null?"":query.keyword();
         long total=db.queryForObject("SELECT COUNT(*) FROM app_user WHERE LOCATE(?,display_name)>0",Long.class,keyword);
         var ids=query.offset()>=total?List.<Long>of():db.queryForList("SELECT id FROM app_user WHERE LOCATE(?,display_name)>0 ORDER BY id LIMIT ? OFFSET ?",Long.class,keyword,query.size(),query.offset());
-        return new UserPage(ids.stream().map(this::get).toList(),query.page(),query.size(),total);
+        long activeAdministrators=db.queryForObject("SELECT COUNT(*) FROM app_user WHERE administrator=TRUE AND status='ACTIVE'",Long.class);
+        return new UserPage(ids.stream().map(this::get).toList(),query.page(),query.size(),total,activeAdministrators);
     }
     private void protect(AdminUser target) {
         if(target.permissions().administrator() && "ACTIVE".equals(target.status())
@@ -42,7 +44,7 @@ public class DatabaseAccountAdministration implements AccountAdministration {
     }
     private BusinessException protectedAdmin() { return new BusinessException(409,"LAST_ADMIN_PROTECTED","不能限制本人或移除最后一名正常管理员"); }
     @Override public AdminUser setRestriction(long actorId,long targetId,boolean restricted) {
-        requireAdmin(actorId);
+        accounts.requireManageableAccount(actorId,targetId);
         var target=get(targetId);
         if(restricted) { if(actorId==targetId) throw protectedAdmin(); protect(target); }
         db.update("UPDATE app_user SET status=? WHERE id=?",restricted?"RESTRICTED":"ACTIVE",targetId);
@@ -50,7 +52,7 @@ public class DatabaseAccountAdministration implements AccountAdministration {
         return get(targetId);
     }
     @Override public AdminUser replaceRoles(long actorId,long targetId,RoleUpdate input) {
-        input.validate(); requireAdmin(actorId); var target=get(targetId);
+        input.validate(); accounts.requireManageableAccount(actorId,targetId); var target=get(targetId);
         if(!input.administrator()) protect(target);
         // Board identifiers are immutable; lock sorted rows before updating scope.
         for(long id:input.moderatedBoardIds().stream().sorted().toList()) {
