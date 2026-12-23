@@ -114,3 +114,11 @@
     padding: 1rem;
   }
 }
+
+.admin-card > .admin-editor {
+  margin: 1rem 0 0;
+  background: #f7fafb;
+}
+.admin-page button.danger {
+  color: #a53630;
+}

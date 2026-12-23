@@ -7,6 +7,7 @@ import { useSessionStore } from '../auth/session'
 import PrivateReports from './AdminPrivateReportsPage.vue'
 import Users from './AdminUsersPage.vue'
 import Boards from './AdminBoardsPage.vue'
+import Audit from './AdminAuditPage.vue'
 import type { components } from '../../api/schema'
 
 vi.mock('element-plus', () => ({ ElMessage: { success: vi.fn(), warning: vi.fn() } }))
@@ -42,8 +43,6 @@ const evidence: components['schemas']['PrivateReportEvidence'] = {
     targetUrl: null,
     targetAuthorName: '发送者',
   },
-  assignedAdminId: 1005,
-  assignmentReason: '分派核查',
   messages: [
     {
       id: 7,
@@ -88,6 +87,7 @@ async function open(path: string, component = PrivateReports) {
       { path: '/admin/message-reports/:reportId?', component: PrivateReports },
       { path: '/admin/users', component: Users },
       { path: '/admin/boards', component: Boards },
+      { path: '/admin/audit', component: Audit },
       { path: '/forbidden', component: { template: '<p>无权访问</p>' } },
       { path: '/login', component: { template: '<p>登录</p>' } },
     ],
@@ -118,17 +118,15 @@ test('private evidence displays every selected message as text and only the two 
   expect(save).toHaveBeenCalledWith(31, { action: 'DISMISS', reason: '核查完成' })
 })
 
-test('revoked assignment clears evidence while retaining unrelated admin authorization', async () => {
-  await open('/admin/message-reports/31')
-  vi.mocked(api.privateEvidence).mockRejectedValue(
-    new ApiError(403, 'REPORT_NOT_ASSIGNED', '该举报当前未分派给你'),
-  )
+test('revoked administrator permission clears evidence and management access', async () => {
+  const router = await open('/admin/message-reports/31')
+  vi.mocked(api.privateEvidence).mockRejectedValue(new ApiError(403, 'FORBIDDEN', '需要管理员权限'))
   await button('刷新').trigger('click')
   await flushPromises()
   expect(wrapper!.text()).not.toContain('第二条已选消息')
   expect(wrapper!.text()).not.toContain('私密举报原因')
-  expect(wrapper!.find('[role="alert"]').text()).toContain('未分派给你')
-  expect(useSessionStore().permissions?.administrator).toBe(true)
+  expect(router.currentRoute.value.path).toBe('/forbidden')
+  expect(useSessionStore().permissions).toBeNull()
 })
 
 test('withdrawn evidence disappears and no resolution form survives a 404', async () => {
@@ -149,20 +147,19 @@ test('old evidence response cannot repopulate a different report page', async ()
       }),
   )
   const router = await open('/admin/message-reports/31')
-  vi.mocked(api.privateEvidence).mockRejectedValue(
-    new ApiError(403, 'REPORT_NOT_ASSIGNED', '未分派'),
-  )
+  vi.mocked(api.privateEvidence).mockRejectedValue(new ApiError(404, 'NOT_FOUND', '举报已撤回'))
   await router.push('/admin/message-reports/32')
   await flushPromises()
   finish(evidence)
   await flushPromises()
   expect(wrapper!.text()).not.toContain('私密举报原因')
-  expect(wrapper!.text()).toContain('未分派')
+  expect(wrapper!.text()).toContain('举报已撤回')
 })
 
 test('role editor saves complete selected scope and requires a reason', async () => {
   await open('/admin/users', Users as typeof PrivateReports)
   await button('编辑授权').trigger('click')
+  expect(wrapper!.find('.admin-card .admin-editor').exists()).toBe(true)
   expect(button('确认保存').attributes('disabled')).toBeDefined()
   const save = vi.spyOn(api, 'adminRoles').mockResolvedValue(user)
   await wrapper!.get('input[type="checkbox"][value="1"]').setValue(true)
@@ -179,6 +176,7 @@ test('role editor saves complete selected scope and requires a reason', async ()
 test('board edit preserves fixed code and submits disabled state without deleting data', async () => {
   await open('/admin/boards', Boards as typeof PrivateReports)
   await button('编辑板块').trigger('click')
+  expect(wrapper!.find('.admin-card .admin-editor').exists()).toBe(true)
   expect(wrapper!.get('input[pattern]').attributes('disabled')).toBeDefined()
   const save = vi.spyOn(api, 'updateBoard').mockResolvedValue(board)
   await wrapper!.get('input[type="checkbox"]').setValue(false)
@@ -277,4 +275,114 @@ test('concurrent renewal conflict refreshes the account and discards the obsolet
   expect(ElMessage.warning).toHaveBeenCalledWith(
     expect.objectContaining({ message: '会员期限已变化，请刷新后重新确认' }),
   )
+})
+
+test('selecting a later user opens the editor inside that card and cancel leaves data unchanged', async () => {
+  vi.mocked(api.adminUsers).mockResolvedValue({
+    items: [user, { ...user, id: 1007, displayName: '后面的用户' }],
+    page: 1,
+    size: 20,
+    total: 2,
+  })
+  await open('/admin/users', Users as typeof PrivateReports)
+  const cards = wrapper!.findAll('.admin-card')
+  await cards[1]!
+    .findAll('button')
+    .find((b) => b.text() === '编辑授权')!
+    .trigger('click')
+  expect(cards[0]!.find('form').exists()).toBe(false)
+  expect(cards[1]!.get('form').text()).toContain('后面的用户')
+  expect(wrapper!.findAll('.admin-editor')).toHaveLength(1)
+  await button('取消').trigger('click')
+  expect(wrapper!.find('.admin-editor').exists()).toBe(false)
+})
+
+test('private queue goes directly to evidence and offers no assignment controls', async () => {
+  vi.mocked(api.privateReports).mockResolvedValue({
+    items: [
+      {
+        id: 31,
+        targetType: 'MESSAGE',
+        targetId: 7,
+        status: 'OPEN',
+        createdAt: evidence.report.createdAt,
+        resolvedAt: null,
+        outcome: null,
+        targetAuthorName: '发送者',
+      },
+    ],
+    page: 1,
+    size: 20,
+    total: 1,
+  })
+  const router = await open('/admin/message-reports')
+  expect(wrapper!.text()).not.toContain('分派')
+  expect(wrapper!.text()).not.toContain('搜索管理员')
+  await wrapper!.get('a[href="/admin/message-reports/31"]').trigger('click')
+  await flushPromises()
+  expect(router.currentRoute.value.path).toBe('/admin/message-reports/31')
+  expect(wrapper!.text()).toContain('第二条已选消息')
+  expect(wrapper!.find('.admin-cards').exists()).toBe(false)
+})
+
+test('only disabled boards offer inline deletion with required reason and cancel', async () => {
+  vi.mocked(api.adminBoards).mockResolvedValue({
+    items: [board, { ...board, id: 2, name: '旧板块', enabled: false }],
+  })
+  const remove = vi.spyOn(api, 'deleteBoard').mockResolvedValue(undefined)
+  await open('/admin/boards', Boards as typeof PrivateReports)
+  expect(wrapper!.findAll('.admin-card')[0]!.text()).not.toContain('删除板块')
+  await button('删除板块').trigger('click')
+  expect(wrapper!.findAll('.admin-card')[1]!.get('.admin-editor').text()).toContain('历史帖子')
+  expect(button('确认删除').attributes('disabled')).toBeDefined()
+  await button('取消').trigger('click')
+  expect(remove).not.toHaveBeenCalled()
+  await button('删除板块').trigger('click')
+  await wrapper!.get('textarea').setValue('迁移结束')
+  vi.mocked(api.adminBoards).mockResolvedValue({ items: [board] })
+  await wrapper!.get('.admin-editor').trigger('submit')
+  await flushPromises()
+  expect(remove).toHaveBeenCalledWith(2, { reason: '迁移结束' })
+  expect(wrapper!.text()).not.toContain('旧板块')
+})
+
+test('audit combines name role object and report filters without exposing numeric search', async () => {
+  const search = vi
+    .spyOn(api, 'adminAudit')
+    .mockResolvedValue({ items: [], page: 1, size: 20, total: 0 })
+  const router = await open('/admin/audit', Audit as typeof PrivateReports)
+  expect(wrapper!.find('input[type="number"]').exists()).toBe(false)
+  expect(wrapper!.text()).not.toContain('对象编号')
+  const selects = wrapper!.findAll('select')
+  await selects[0]!.setValue('MODERATOR')
+  await wrapper!.get('input').setValue('笑云')
+  await selects[1]!.setValue('POST')
+  await selects[2]!.setValue('true')
+  await wrapper!.get('form').trigger('submit')
+  await flushPromises()
+  expect(search).toHaveBeenLastCalledWith({
+    page: 1,
+    actorRole: 'MODERATOR',
+    actorName: '笑云',
+    targetType: 'POST',
+    reportRelated: 'true',
+  })
+  expect(router.currentRoute.value.query).toMatchObject({
+    actorName: '笑云',
+    targetType: 'POST',
+    reportRelated: 'true',
+  })
+  await selects[0]!.setValue('')
+  await selects[1]!.setValue('')
+  await selects[2]!.setValue('')
+  await wrapper!.get('input').setValue('')
+  await wrapper!.get('form').trigger('submit')
+  await flushPromises()
+  expect(search).toHaveBeenLastCalledWith({
+    page: 1,
+    actorRole: '',
+    actorName: '',
+    targetType: '',
+    reportRelated: '',
+  })
 })

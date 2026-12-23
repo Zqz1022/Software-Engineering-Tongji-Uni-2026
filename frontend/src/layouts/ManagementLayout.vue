@@ -98,7 +98,7 @@ watch(
           <p class="scope-note">
             {{
               session.isAdministrator
-                ? '私信举报证据需按举报单独授权。'
+                ? '可核查举报中选定的私信证据。'
                 : '仅可处理授权板块内的帖子和评论。'
             }}
           </p>

@@ -23,7 +23,7 @@ async function write(page: Page, method: 'POST' | 'PUT', path: string, data: unk
   return response.json()
 }
 
-test('real administrator creates and disables a board, then verifies the audit trail', async ({
+test('real administrator edits in place, deletes a disabled board and filters its audit trail', async ({
   page,
 }, info) => {
   await login(page, 1005)
@@ -48,15 +48,26 @@ test('real administrator creates and disables a board, then verifies the audit t
     .filter({ has: page.getByRole('heading', { name, exact: true }) })
   await expect(card).toBeVisible()
   await card.getByRole('button', { name: '编辑板块' }).click()
+  await expect(card.locator('.admin-editor')).toBeVisible()
   await page.getByLabel('启用板块').uncheck()
   await page.getByLabel('操作理由').fill('验收完成，停用板块 ' + code)
   await page.getByRole('button', { name: '确认保存' }).click()
   await expect(card).toContainText('已停用')
+  await card.getByRole('button', { name: '删除板块', exact: true }).click()
+  await expect(card.locator('.admin-editor')).toBeVisible()
+  await card.getByLabel('删除理由').fill('删除验收板块 ' + code)
+  await card.getByRole('button', { name: '确认删除' }).click()
+  await expect(card).toHaveCount(0)
   const boards = await (await page.request.get('/api/v1/boards')).json()
   expect(boards.items.some((b: { code: string }) => b.code === code)).toBe(false)
   await page.getByRole('link', { name: '平台操作审计', exact: true }).click()
+  await page.getByLabel('操作人角色').selectOption('ADMINISTRATOR')
+  await page.getByLabel('操作人昵称').fill('开发管理员一')
+  await page.getByLabel('对象类型').selectOption('BOARD')
+  await page.getByLabel('举报关联').selectOption('false')
+  await page.getByRole('button', { name: '筛选', exact: true }).click()
   await expect(
-    page.locator('.admin-card').filter({ hasText: '验收完成，停用板块 ' + code }),
+    page.locator('.admin-card').filter({ hasText: '删除验收板块 ' + code }),
   ).toBeVisible()
   await expect(page.locator('.el-message')).toHaveCount(0)
   await page.evaluate(() => window.scrollTo(0, 0))
@@ -68,7 +79,7 @@ test('real administrator creates and disables a board, then verifies the audit t
   await page.screenshot({ path: info.outputPath('admin-audit-mobile.png'), fullPage: true })
 })
 
-test('private report assignment, all selected evidence, restriction and recovery use real backend roles', async ({
+test('private report direct handling, all selected evidence, restriction and recovery use real backend roles', async ({
   browser,
 }, info) => {
   const admin = await client(browser, 1005)
@@ -106,10 +117,6 @@ test('private report assignment, all selected evidence, restriction and recovery
       .filter({ hasText: '对开发管理员二的私信的举报' })
       .last()
     await expect(card).not.toContainText('私信核查选中消息一')
-    await card.getByRole('button', { name: '分派举报' }).click()
-    await admin.page.getByLabel('处理管理员').selectOption('1005')
-    await admin.page.getByLabel('分派理由').fill('本人核查此举报')
-    await admin.page.getByRole('button', { name: '确认分派' }).click()
     await card.getByRole('link', { name: '核查详情' }).click()
     await expect(admin.page).toHaveURL(new RegExp('/admin/message-reports/' + report.id + '$'))
     await expect(admin.page.getByText('私信核查选中消息一', { exact: true })).toBeVisible()
@@ -125,7 +132,7 @@ test('private report assignment, all selected evidence, restriction and recovery
       (
         await sender.page.request.get('/api/v1/moderation/reports/' + report.id + '/evidence')
       ).status(),
-    ).toBe(403)
+    ).toBe(200)
     let closed = false
     let opened = false
     sender.page.on('websocket', (socket) => {
@@ -189,6 +196,7 @@ test('administrator adjusts and terminates VIP with Beijing dates and visible au
       .locator('.admin-card')
       .filter({ has: page.getByRole('heading', { name: '开发管理员一', exact: true }) })
     await card.getByRole('button', { name: '调整 VIP', exact: true }).click()
+    await expect(card.locator('.admin-editor')).toBeVisible()
     await page.getByLabel('新到期时间（北京时间）').fill('2090-02-01T08:30:00.123')
     await page.getByLabel('操作理由').fill(note)
     await page.getByRole('button', { name: '确认保存', exact: true }).click()
@@ -203,6 +211,7 @@ test('administrator adjusts and terminates VIP with Beijing dates and visible au
     await page.screenshot({ path: info.outputPath('vip-admin-desktop.png'), fullPage: true })
     await page.setViewportSize({ width: 390, height: 844 })
     await card.getByRole('button', { name: '调整 VIP', exact: true }).click()
+    await expect(card.locator('.admin-editor')).toBeVisible()
     await expect(page.getByLabel('新到期时间（北京时间）')).toHaveValue('2090-02-01T08:30:00.123')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: info.outputPath('vip-admin-mobile.png'), fullPage: true })
@@ -214,7 +223,7 @@ test('administrator adjusts and terminates VIP with Beijing dates and visible au
       active: false,
       goldName: false,
     })
-    await page.goto('/admin/audit?targetType=USER&targetId=1005')
+    await page.goto('/admin/audit?targetType=USER&reportRelated=false')
     const audit = page.locator('.admin-card').filter({ hasText: note + ' 终止' })
     await expect(audit.getByRole('heading', { name: '调整 VIP 到期时间' })).toBeVisible()
     await expect(audit).toContainText('到期时间（北京时间）')

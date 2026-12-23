@@ -8,6 +8,10 @@ public interface BoardAdministration {
     BoardList list(long actorId);
     BoardAdmin create(long actorId,BoardCreate input);
     BoardAdmin update(long actorId,long id,BoardUpdate input);
+    boolean delete(long actorId,long id);
+    record BoardDelete(String reason) {
+        public void validate() { ActionReason.validate(reason); }
+    }
     record BoardAdmin(long id,String code,String name,String description,int sortOrder,boolean enabled) {}
     record BoardList(List<BoardAdmin> items) {}
     record BoardCreate(String code,String name,String description,Integer sortOrder,Boolean enabled,String reason) {

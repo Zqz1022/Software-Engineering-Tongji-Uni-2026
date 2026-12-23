@@ -5,20 +5,21 @@ import java.util.Set;
 import org.springframework.util.MultiValueMap;
 
 /** Strict, bounded admin filters; user text is always a bound SQL parameter. */
-public record AdminQuery(long page, int size, String keyword, String status, String assignment,
-        Long actorId, String targetType, String targetId) {
+public record AdminQuery(long page, int size, String keyword, String status, String actorRole,
+        String actorName, String targetType, String reportRelated) {
     public static AdminQuery parse(MultiValueMap<String,String> params, Set<String> allowed) {
         if (params.keySet().stream().anyMatch(k -> !allowed.contains(k) && !Set.of("page","size").contains(k))) throw invalid();
-        String keyword=one(params,"keyword"), status=one(params,"status"), assignment=one(params,"assignment");
+        String keyword=one(params,"keyword"), status=one(params,"status");
         if (keyword!=null && keyword.codePointCount(0,keyword.length())>40) throw invalid();
         if (status!=null && !Set.of("OPEN","RESOLVED","REJECTED").contains(status)) throw invalid();
-        if (assignment!=null && !Set.of("ALL","MINE","UNASSIGNED").contains(assignment)) throw invalid();
-        String type=one(params,"targetType"), target=one(params,"targetId");
-        if (type!=null && (type.isBlank() || type.length()>40) || target!=null && (target.isBlank() || target.length()>80)) throw invalid();
-        String actor=one(params,"actorId");
+        String type=one(params,"targetType"), related=one(params,"reportRelated");
+        String role=one(params,"actorRole"), name=one(params,"actorName");
+        if (type!=null && !Set.of("USER","BOARD","POST","COMMENT","MESSAGE").contains(type)) throw invalid();
+        if (related!=null && !Set.of("true","false").contains(related)) throw invalid();
+        if (role!=null && !Set.of("ADMINISTRATOR","MODERATOR").contains(role)) throw invalid();
+        if (name!=null && name.codePointCount(0,name.length())>40) throw invalid();
         return new AdminQuery(number(one(params,"page"),1,9007199254740991L),
-                (int)number(one(params,"size"),20,100),keyword,status,assignment,
-                actor==null?null:number(actor,1,9007199254740991L),type,target);
+                (int)number(one(params,"size"),20,100),keyword,status,role,name,type,related);
     }
     private static String one(MultiValueMap<String,String> params,String name) {
         List<String> values=params.get(name);

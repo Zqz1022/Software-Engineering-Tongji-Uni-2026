@@ -23,7 +23,7 @@ export function useAdminData<T>(fetchData: () => Promise<T>) {
         session.permissions = null
         session.profile = null
         void router.replace('/login')
-      } else if (cause.status === 403 && cause.code !== 'REPORT_NOT_ASSIGNED') {
+      } else if (cause.status === 403) {
         session.permissions = null
         void router.replace('/forbidden')
       }

@@ -85,71 +85,6 @@ async function save() {
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="loading" role="status">正在加载…</p>
     <template v-else-if="data">
-      <form v-if="selected" class="admin-editor" @submit.prevent="save">
-        <h2>
-          {{
-            mode === 'membership'
-              ? '调整 VIP 到期时间'
-              : mode === 'roles'
-                ? '编辑管理授权'
-                : selected.status === 'RESTRICTED'
-                  ? '恢复账号'
-                  : '限制账号'
-          }}：{{ selected.displayName }}
-        </h2>
-        <template v-if="mode === 'roles'"
-          ><label class="check"><input v-model="administrator" type="checkbox" />管理员</label>
-          <fieldset>
-            <legend>版主管理板块</legend>
-            <label v-for="board in data.boards.items" :key="board.id" class="check"
-              ><input v-model="scopes" type="checkbox" :value="board.id" />{{ board.name
-              }}{{ board.enabled ? '' : '（已停用）' }}</label
-            >
-          </fieldset>
-          <p class="muted">VIP 权益独立于管理授权。取消自己的管理员授权后将离开后台。</p>
-        </template>
-        <template v-else-if="mode === 'membership'">
-          <p>当前到期时间（北京时间）：{{ formatExpiry(selected.membership.expiresAt) }}</p>
-          <label
-            >调整方式<select v-model="terminate">
-              <option :value="false">设置到期时间</option>
-              <option :value="true">立即终止 VIP</option>
-            </select></label
-          >
-          <label v-if="!terminate"
-            >新到期时间（北京时间）<input
-              v-model="expiry"
-              type="datetime-local"
-              step="0.001"
-              min="1970-01-01T08:00"
-              max="9999-12-31T23:59:59.999"
-              required
-          /></label>
-          <p v-if="terminate">保存后立即停止 VIP 权益。</p>
-          <p v-else-if="validExpiry">
-            将调整至 {{ formatExpiry(expiryInstant(expiry)) }}（北京时间）。过去的时间会使 VIP
-            失效。
-          </p>
-          <p class="muted">管理权限与已保存的装扮选择保留。请填写调整理由。</p>
-        </template>
-        <p v-else-if="selected.status !== 'RESTRICTED'">
-          限制后该账号将无法访问论坛和私聊；历史内容与会员权益保留。
-        </p>
-        <label>操作理由<textarea v-model="reason" required maxlength="1000" /></label>
-        <div class="admin-actions">
-          <button
-            class="primary"
-            :disabled="saving || !reason.trim() || (mode === 'membership' && !validExpiry)"
-          >
-            {{ saving ? '正在保存…' : '确认保存' }}</button><button
-            type="button"
-            :disabled="saving"
-            @click="selected = undefined"
-          >
-            取消
-          </button>
-        </div>
-      </form>
       <p v-if="!data.users.items.length" role="status">没有匹配的用户。</p>
       <ul class="admin-cards">
         <li v-for="user in data.users.items" :key="user.id" class="admin-card">
@@ -177,7 +112,7 @@ async function save() {
             }}
             · 到期时间（北京时间）：{{ formatExpiry(user.membership.expiresAt) }}
           </p>
-          <div class="admin-actions">
+          <div v-if="selected?.id !== user.id" class="admin-actions">
             <button :disabled="saving" @click="edit(user, 'membership')">调整 VIP</button>
             <button :disabled="saving" @click="edit(user, 'roles')">编辑授权</button
             ><button
@@ -187,6 +122,71 @@ async function save() {
               {{ user.status === 'RESTRICTED' ? '恢复账号' : '限制账号' }}
             </button>
           </div>
+          <form v-if="selected?.id === user.id" class="admin-editor" @submit.prevent="save">
+            <h2>
+              {{
+                mode === 'membership'
+                  ? '调整 VIP 到期时间'
+                  : mode === 'roles'
+                    ? '编辑管理授权'
+                    : selected.status === 'RESTRICTED'
+                      ? '恢复账号'
+                      : '限制账号'
+              }}：{{ selected.displayName }}
+            </h2>
+            <template v-if="mode === 'roles'"
+              ><label class="check"><input v-model="administrator" type="checkbox" />管理员</label>
+              <fieldset>
+                <legend>版主管理板块</legend>
+                <label v-for="board in data.boards.items" :key="board.id" class="check"
+                  ><input v-model="scopes" type="checkbox" :value="board.id" />{{ board.name
+                  }}{{ board.enabled ? '' : '（已停用）' }}</label
+                >
+              </fieldset>
+              <p class="muted">VIP 权益独立于管理授权。取消自己的管理员授权后将离开后台。</p>
+            </template>
+            <template v-else-if="mode === 'membership'">
+              <p>当前到期时间（北京时间）：{{ formatExpiry(selected.membership.expiresAt) }}</p>
+              <label
+                >调整方式<select v-model="terminate">
+                  <option :value="false">设置到期时间</option>
+                  <option :value="true">立即终止 VIP</option>
+                </select></label
+              >
+              <label v-if="!terminate"
+                >新到期时间（北京时间）<input
+                  v-model="expiry"
+                  type="datetime-local"
+                  step="0.001"
+                  min="1970-01-01T08:00"
+                  max="9999-12-31T23:59:59.999"
+                  required
+              /></label>
+              <p v-if="terminate">保存后立即停止 VIP 权益。</p>
+              <p v-else-if="validExpiry">
+                将调整至 {{ formatExpiry(expiryInstant(expiry)) }}（北京时间）。过去的时间会使 VIP
+                失效。
+              </p>
+              <p class="muted">管理权限与已保存的装扮选择保留。请填写调整理由。</p>
+            </template>
+            <p v-else-if="selected.status !== 'RESTRICTED'">
+              限制后该账号将无法访问论坛和私聊；历史内容与会员权益保留。
+            </p>
+            <label>操作理由<textarea v-model="reason" required maxlength="1000" /></label>
+            <div class="admin-actions">
+              <button
+                class="primary"
+                :disabled="saving || !reason.trim() || (mode === 'membership' && !validExpiry)"
+              >
+                {{ saving ? '正在保存…' : '确认保存' }}</button><button
+                type="button"
+                :disabled="saving"
+                @click="selected = undefined"
+              >
+                取消
+              </button>
+            </div>
+          </form>
         </li>
       </ul>
       <nav class="admin-pagination" aria-label="用户分页">

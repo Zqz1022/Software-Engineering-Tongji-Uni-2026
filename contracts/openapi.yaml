@@ -2032,13 +2032,13 @@ paths:
               - "RESOLVED"
               - "REJECTED"
       "x-access": "scoped-moderator-or-administrator"
-  "/moderation/reports/{reportId}/evidence":
+  /moderation/reports/{reportId}/evidence:
     get:
       operationId: getReportEvidence
       tags:
         - Moderation
       summary: 读取获授权的指定举报证据
-      description: 仅获分派管理员读取或处理指定私信举报。公开举报使用按对象聚合的接口。
+      description: 正常管理员可直接核查并处理指定私信举报，无需分派。仅返回举报时选中的消息快照；撤回后不可访问。并发处置只能一个管理员成功，其他请求返回 409 REPORT_ALREADY_RESOLVED；同一处理者完全相同的请求重试幂等。公开举报使用按对象聚合的接口。
       x-implementation: implemented
       x-user-stories:
         - US-17
@@ -2048,17 +2048,17 @@ paths:
           content:
             application/json:
               schema:
-                "$ref": "#/components/schemas/PrivateReportEvidence"
+                $ref: "#/components/schemas/PrivateReportEvidence"
         "400":
-          "$ref": "#/components/responses/BadRequest"
-        "500":
-          "$ref": "#/components/responses/InternalError"
+          $ref: "#/components/responses/BadRequest"
         "401":
-          "$ref": "#/components/responses/Unauthenticated"
+          $ref: "#/components/responses/Unauthenticated"
         "403":
-          "$ref": "#/components/responses/Forbidden"
+          $ref: "#/components/responses/Forbidden"
         "404":
-          "$ref": "#/components/responses/NotFound"
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
       parameters:
         - name: reportId
           in: path
@@ -2068,60 +2068,14 @@ paths:
             format: int64
             minimum: 1
             maximum: 9007199254740991
-      x-access: assigned-administrator
-  "/moderation/reports/{reportId}/assignment":
-    put:
-      operationId: assignReport
-      tags:
-        - Moderation
-      summary: 由管理员分派私聊举报
-      description: 仅管理员，目标必须为正常管理员。仅 OPEN 的 MESSAGE 举报可分派或撤销（null）；公开举报无需分派。分派理由保存在举报内，仅当前获分派者可读；全局审计只记录分派操作和目标管理员。
-      x-implementation: implemented
-      x-user-stories:
-        - US-17
-      responses:
-        "200":
-          description: 成功
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/PrivateReportSummary"
-        "400":
-          "$ref": "#/components/responses/BadRequest"
-        "500":
-          "$ref": "#/components/responses/InternalError"
-        "401":
-          "$ref": "#/components/responses/Unauthenticated"
-        "403":
-          "$ref": "#/components/responses/Forbidden"
-        "404":
-          "$ref": "#/components/responses/NotFound"
-        "409":
-          "$ref": "#/components/responses/Conflict"
-      parameters:
-        - name: reportId
-          in: path
-          required: true
-          schema:
-            type: integer
-            format: int64
-            minimum: 1
-            maximum: 9007199254740991
-        - "$ref": "#/components/parameters/CsrfHeader"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              "$ref": "#/components/schemas/ReportAssignment"
       x-access: administrator
-  "/moderation/reports/{reportId}/resolution":
+  /moderation/reports/{reportId}/resolution:
     post:
       operationId: resolveReport
       tags:
         - Moderation
       summary: 按权限处理举报并记录理由
-      description: 仅获分派管理员读取或处理指定私信举报。公开举报使用按对象聚合的接口。
+      description: 正常管理员可直接核查并处理指定私信举报，无需分派。仅返回举报时选中的消息快照；撤回后不可访问。并发处置只能一个管理员成功，其他请求返回 409 REPORT_ALREADY_RESOLVED；同一处理者完全相同的请求重试幂等。公开举报使用按对象聚合的接口。
       x-implementation: implemented
       x-user-stories:
         - US-17
@@ -2131,19 +2085,19 @@ paths:
           content:
             application/json:
               schema:
-                "$ref": "#/components/schemas/PrivateReportEvidence"
+                $ref: "#/components/schemas/PrivateReportEvidence"
         "400":
-          "$ref": "#/components/responses/BadRequest"
-        "500":
-          "$ref": "#/components/responses/InternalError"
+          $ref: "#/components/responses/BadRequest"
         "401":
-          "$ref": "#/components/responses/Unauthenticated"
+          $ref: "#/components/responses/Unauthenticated"
         "403":
-          "$ref": "#/components/responses/Forbidden"
+          $ref: "#/components/responses/Forbidden"
         "404":
-          "$ref": "#/components/responses/NotFound"
+          $ref: "#/components/responses/NotFound"
         "409":
-          "$ref": "#/components/responses/Conflict"
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
       parameters:
         - name: reportId
           in: path
@@ -2153,14 +2107,14 @@ paths:
             format: int64
             minimum: 1
             maximum: 9007199254740991
-        - "$ref": "#/components/parameters/CsrfHeader"
+        - $ref: "#/components/parameters/CsrfHeader"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              "$ref": "#/components/schemas/ReportResolution"
-      x-access: assigned-administrator
+              $ref: "#/components/schemas/ReportResolution"
+      x-access: administrator
   "/moderation/contents/{targetType}/{targetId}":
     "get":
       "operationId": "getManagedContent"
@@ -2369,7 +2323,7 @@ paths:
             schema:
               "$ref": "#/components/schemas/BoardCreate"
       x-access: administrator
-  "/admin/boards/{boardId}":
+  /admin/boards/{boardId}:
     put:
       operationId: updateBoard
       tags:
@@ -2385,17 +2339,17 @@ paths:
           content:
             application/json:
               schema:
-                "$ref": "#/components/schemas/BoardAdmin"
+                $ref: "#/components/schemas/BoardAdmin"
         "400":
-          "$ref": "#/components/responses/BadRequest"
-        "500":
-          "$ref": "#/components/responses/InternalError"
+          $ref: "#/components/responses/BadRequest"
         "401":
-          "$ref": "#/components/responses/Unauthenticated"
+          $ref: "#/components/responses/Unauthenticated"
         "403":
-          "$ref": "#/components/responses/Forbidden"
+          $ref: "#/components/responses/Forbidden"
         "404":
-          "$ref": "#/components/responses/NotFound"
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
       parameters:
         - name: boardId
           in: path
@@ -2405,14 +2359,55 @@ paths:
             format: int64
             minimum: 1
             maximum: 9007199254740991
-        - "$ref": "#/components/parameters/CsrfHeader"
+        - $ref: "#/components/parameters/CsrfHeader"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              "$ref": "#/components/schemas/BoardUpdate"
+              $ref: "#/components/schemas/BoardUpdate"
       x-access: administrator
+    delete:
+      operationId: deleteBoard
+      tags:
+        - Moderation
+      summary: 删除已停用板块
+      description: 仅正常管理员；启用中返回 409 BOARD_NOT_DISABLED。删除后退出板块列表，不可重新启用或重新授权版主；保留历史内容、举报和审计，板块代码不复用。重复删除不重复写审计。删除与移除版主范围及审计同事务。
+      x-implementation: implemented
+      x-user-stories:
+        - US-17
+      x-access: administrator
+      parameters:
+        - name: boardId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BoardDelete"
+      responses:
+        "204":
+          description: 已删除
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
   "/admin/users":
     get:
       operationId: listAdminUsers
@@ -2764,13 +2759,13 @@ paths:
           schema:
             "$ref": "#/components/schemas/OrderId"
       x-access: administrator
-  "/admin/audit-events":
+  /admin/audit-events:
     get:
       operationId: listAuditEvents
       tags:
         - Moderation
       summary: 管理员查询治理操作记录
-      description: createdAt DESC,id DESC；审计不可通过业务 API 修改或删除。私聊正文和认证凭据不进入审计。
+      description: createdAt DESC,id DESC；审计不可通过业务 API 修改或删除。私聊正文和认证凭据不进入审计。 操作人按当前角色和昵称字面子串筛选；兼任管理员和版主归管理员，已失去管理授权者仍可在全部及昵称查询中找到。targetType 按实际对象类型筛选（历史 REPORT 引用解析至帖子、评论或私信），reportRelated 单独区分举报核查/处置与直接操作；省略表示全部。响应保留原始审计对象引用，并附加 objectType、reportRelated、actorName、actorRole。
       x-implementation: implemented
       x-user-stories:
         - US-17
@@ -2780,15 +2775,15 @@ paths:
           content:
             application/json:
               schema:
-                "$ref": "#/components/schemas/AuditPage"
+                $ref: "#/components/schemas/AuditPage"
         "400":
-          "$ref": "#/components/responses/BadRequest"
-        "500":
-          "$ref": "#/components/responses/InternalError"
+          $ref: "#/components/responses/BadRequest"
         "401":
-          "$ref": "#/components/responses/Unauthenticated"
+          $ref: "#/components/responses/Unauthenticated"
         "403":
-          "$ref": "#/components/responses/Forbidden"
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
       parameters:
         - name: page
           in: query
@@ -2808,28 +2803,36 @@ paths:
             minimum: 1
             maximum: 100
             default: 20
-        - name: actorId
+        - name: actorRole
           in: query
           required: false
           schema:
-            type: integer
-            format: int64
-            minimum: 1
-            maximum: 9007199254740991
+            type: string
+            enum:
+              - ADMINISTRATOR
+              - MODERATOR
+        - name: actorName
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 40
         - name: targetType
           in: query
           required: false
           schema:
             type: string
-            minLength: 1
-            maxLength: 40
-        - name: targetId
+            enum:
+              - USER
+              - BOARD
+              - POST
+              - COMMENT
+              - MESSAGE
+        - name: reportRelated
           in: query
           required: false
           schema:
-            type: string
-            minLength: 1
-            maxLength: 80
+            type: boolean
       x-access: administrator
   "/payments/alipay/notify":
     post:
@@ -3130,82 +3133,59 @@ paths:
         - "$ref": "#/components/parameters/CsrfHeader"
       "description": "本人已读消息重复操作返回原 readAt；其他人的消息和不存在的消息均返回 404。"
       "x-access": "active-session-owner"
-  "/admin/message-reports":
+  /admin/message-reports:
     get:
-      {
-        "operationId": "listPrivateReports",
-        "tags": ["Moderation"],
-        "summary": "管理员查询私信举报元数据",
-        "description": "排除撤回记录；不返回举报人身份、正文、举报原因、分派理由和处置理由。按 createdAt、id 升序。个人删除结案记录不影响治理查询。",
-        "x-implementation": "implemented",
-        "x-user-stories": ["US-17"],
-        "x-access": "administrator",
-        "parameters":
-          [
-            {
-              "name": "page",
-              "in": "query",
-              "required": false,
-              "schema":
-                {
-                  "type": "integer",
-                  "format": "int64",
-                  "minimum": 1,
-                  "maximum": 9007199254740991,
-                  "default": 1,
-                },
-            },
-            {
-              "name": "size",
-              "in": "query",
-              "required": false,
-              "schema":
-                {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 100,
-                  "default": 20,
-                },
-            },
-            {
-              "name": "status",
-              "in": "query",
-              "required": false,
-              "schema":
-                { "type": "string", "enum": ["OPEN", "RESOLVED", "REJECTED"] },
-            },
-            {
-              "name": "assignment",
-              "in": "query",
-              "required": false,
-              "schema":
-                {
-                  "type": "string",
-                  "enum": ["ALL", "MINE", "UNASSIGNED"],
-                  "default": "ALL",
-                },
-            },
-          ],
-        "responses":
-          {
-            "200":
-              {
-                "description": "成功",
-                "content":
-                  {
-                    "application/json":
-                      {
-                        "schema":
-                          { "$ref": "#/components/schemas/PrivateReportPage" },
-                      },
-                  },
-              },
-            "400": { "$ref": "#/components/responses/BadRequest" },
-            "401": { "$ref": "#/components/responses/Unauthenticated" },
-            "403": { "$ref": "#/components/responses/Forbidden" },
-            "500": { "$ref": "#/components/responses/InternalError" },
-          },
-      }
+      operationId: listPrivateReports
+      tags:
+        - Moderation
+      summary: 管理员查询私信举报元数据
+      description: 排除撤回记录；不返回举报人身份、正文、举报原因和处置理由。按 createdAt、id 升序。个人删除结案记录不影响治理查询。
+      x-implementation: implemented
+      x-user-stories:
+        - US-17
+      x-access: administrator
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+            default: 1
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - OPEN
+              - RESOLVED
+              - REJECTED
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrivateReportPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
 components:
   securitySchemes:
     sessionCookie:
@@ -4841,7 +4821,6 @@ components:
         - outcome
         - reporterId
         - boardId
-        - assignedAdminId
         - targetAuthorName
       properties:
         id:
@@ -4881,7 +4860,7 @@ components:
             - RESTRICT_ACCOUNT
             - NO_ACTION
             - DISMISS
-            -
+            - null
           nullable: true
         reporterId:
           type: integer
@@ -4894,18 +4873,11 @@ components:
           minimum: 1
           maximum: 9007199254740991
           nullable: true
-        assignedAdminId:
-          type: integer
-          format: int64
-          minimum: 1
-          maximum: 9007199254740991
-          nullable: true
         targetAuthorName:
           type: string
           minLength: 1
           maxLength: 40
           description: 被举报作者当前显示名；队列不含举报原因、处置理由或内容摘要。
-
     ReportQueue:
       type: object
       additionalProperties: false
@@ -4953,23 +4925,6 @@ components:
           minLength: 1
           maxLength: 22000
           nullable: true
-    ReportAssignment:
-      type: object
-      additionalProperties: false
-      required:
-        - adminUserId
-        - reason
-      properties:
-        adminUserId:
-          type: integer
-          format: int64
-          minimum: 1
-          maximum: 9007199254740991
-          nullable: true
-        reason:
-          type: string
-          minLength: 1
-          maxLength: 1000
     ReportResolution:
       type: object
       additionalProperties: false
@@ -5285,7 +5240,7 @@ components:
         items:
           type: array
           items:
-            "$ref": "#/components/schemas/Audit"
+            $ref: "#/components/schemas/AdminAudit"
         page:
           type: integer
           format: int64
@@ -5742,7 +5697,6 @@ components:
         - resolutionReason
         - reporterId
         - boardId
-        - assignedAdminId
         - targetAuthorName
         - targetLabel
         - targetUrl
@@ -5789,7 +5743,7 @@ components:
             - RESTRICT_ACCOUNT
             - NO_ACTION
             - DISMISS
-            -
+            - null
           nullable: true
         resolutionReason:
           type: string
@@ -5807,13 +5761,6 @@ components:
           minimum: 1
           maximum: 9007199254740991
           nullable: true
-        assignedAdminId:
-          type: integer
-          format: int64
-          minimum: 1
-          maximum: 9007199254740991
-          nullable: true
-
         targetAuthorName:
           type: string
           minLength: 1
@@ -5832,64 +5779,57 @@ components:
           type: string
           format: date-time
           nullable: true
-
     PrivateReportSummary:
-      {
-        "type": "object",
-        "additionalProperties": false,
-        "required":
-          [
-            "id",
-            "targetType",
-            "targetId",
-            "status",
-            "createdAt",
-            "resolvedAt",
-            "outcome",
-            "assignedAdminId",
-            "targetAuthorName",
-          ],
-        "properties":
-          {
-            "id":
-              {
-                "type": "integer",
-                "format": "int64",
-                "minimum": 1,
-                "maximum": 9007199254740991,
-              },
-            "targetType": { "type": "string", "enum": ["MESSAGE"] },
-            "targetId":
-              {
-                "type": "integer",
-                "format": "int64",
-                "minimum": 1,
-                "maximum": 9007199254740991,
-              },
-            "status":
-              { "type": "string", "enum": ["OPEN", "RESOLVED", "REJECTED"] },
-            "createdAt": { "type": "string", "format": "date-time" },
-            "resolvedAt":
-              { "type": "string", "format": "date-time", "nullable": true },
-            "outcome":
-              {
-                "type": "string",
-                "enum": ["RESTRICT_ACCOUNT", "DISMISS", null],
-                "nullable": true,
-              },
-            "assignedAdminId":
-              {
-                "type": "integer",
-                "format": "int64",
-                "minimum": 1,
-                "maximum": 9007199254740991,
-                "nullable": true,
-              },
-            "targetAuthorName":
-              { "type": "string", "minLength": 1, "maxLength": 40 },
-          },
-      }
-
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - targetType
+        - targetId
+        - status
+        - createdAt
+        - resolvedAt
+        - outcome
+        - targetAuthorName
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        targetType:
+          type: string
+          enum:
+            - MESSAGE
+        targetId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        status:
+          type: string
+          enum:
+            - OPEN
+            - RESOLVED
+            - REJECTED
+        createdAt:
+          type: string
+          format: date-time
+        resolvedAt:
+          type: string
+          format: date-time
+          nullable: true
+        outcome:
+          type: string
+          enum:
+            - RESTRICT_ACCOUNT
+            - DISMISS
+            - null
+          nullable: true
+        targetAuthorName:
+          type: string
+          minLength: 1
+          maxLength: 40
     PrivateReportPage:
       {
         "type": "object",
@@ -5963,36 +5903,102 @@ components:
       }
 
     PrivateReportEvidence:
-      {
-        "type": "object",
-        "additionalProperties": false,
-        "required":
-          ["report", "assignedAdminId", "assignmentReason", "messages"],
-        "properties":
-          {
-            "report": { "$ref": "#/components/schemas/Report" },
-            "assignedAdminId":
-              {
-                "type": "integer",
-                "format": "int64",
-                "minimum": 1,
-                "maximum": 9007199254740991,
-                "nullable": true,
-              },
-            "assignmentReason":
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 1000,
-                "nullable": true,
-              },
-            "messages":
-              {
-                "type": "array",
-                "minItems": 1,
-                "maxItems": 20,
-                "items":
-                  { "$ref": "#/components/schemas/PrivateEvidenceMessage" },
-              },
-          },
-      }
+      type: object
+      additionalProperties: false
+      required:
+        - report
+        - messages
+      properties:
+        report:
+          $ref: "#/components/schemas/Report"
+        messages:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/PrivateEvidenceMessage"
+    BoardDelete:
+      type: object
+      additionalProperties: false
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+
+    AdminAudit:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - actorId
+        - action
+        - targetType
+        - targetId
+        - reason
+        - createdAt
+        - result
+        - actorName
+        - actorRole
+        - objectType
+        - reportRelated
+      properties:
+        previousExpiresAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: 人工改期前的期限；此前未开通或其他审计动作时为 null。
+        newExpiresAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: 人工改期后的期限；其他审计动作时为 null。
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        actorId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        action:
+          type: string
+          minLength: 1
+          maxLength: 80
+        targetType:
+          type: string
+          minLength: 1
+          maxLength: 40
+        targetId:
+          type: string
+          minLength: 1
+          maxLength: 80
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        createdAt:
+          type: string
+          format: date-time
+        result:
+          type: string
+          enum:
+            - SUCCEEDED
+        actorName:
+          type: string
+        actorRole:
+          type: string
+          enum:
+            - ADMINISTRATOR
+            - MODERATOR
+            - NONE
+        objectType:
+          type: string
+          nullable: true
+          description: 实际对象类型，历史举报引用解析为 POST/COMMENT/MESSAGE；历史对象已不存在时为 null。
+        reportRelated:
+          type: boolean

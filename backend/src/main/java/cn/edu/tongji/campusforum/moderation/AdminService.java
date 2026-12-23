@@ -92,16 +92,32 @@ public class AdminService {
             var board=boards.update(actor,id,input); audits.append(actor,"UPDATE_BOARD","BOARD",Long.toString(id),input.reason()); return board;
         });
     }
+    public void deleteBoard(long actor,long id,BoardDelete input) {
+        AdminQuery.id(id); input.validate();
+        execute(actor,Set.of(actor),true,() -> {
+            if(boards.delete(actor,id)) {
+                users.removeBoardScope(actor,id);
+                audits.append(actor,"DELETE_BOARD","BOARD",Long.toString(id),input.reason());
+            }
+            return null;
+        });
+    }
+    // Roles and names describe the operator's current account, including former managers in ALL.
+    private static final String AUDIT_ROLE="CASE WHEN actor.administrator=TRUE THEN 'ADMINISTRATOR' WHEN EXISTS (SELECT 1 FROM user_board_role role WHERE role.user_id=actor.id) THEN 'MODERATOR' ELSE 'NONE' END";
+    private static final String AUDIT_OBJECT="CASE WHEN a.target_type='REPORT' THEN r.target_type ELSE a.target_type END";
+    private static final String AUDIT_RELATED="(a.target_type='REPORT' OR a.action='VIEW_REPORT_EVIDENCE' OR LEFT(a.action,15)='RESOLVE_REPORT_')";
+    private static final String AUDIT_FROM=" FROM audit_event a JOIN app_user actor ON actor.id=a.actor_id LEFT JOIN moderation_report r ON a.target_type='REPORT' AND a.target_id=CAST(r.id AS CHAR)";
     public AuditPage audit(long actor,AdminQuery q) {
         return execute(actor,Set.of(actor),false,() -> {
             String where=" WHERE 1=1"; var args=new ArrayList<Object>();
-            if(q.actorId()!=null) { where+=" AND actor_id=?"; args.add(q.actorId()); }
-            if(q.targetType()!=null) { where+=" AND target_type=?"; args.add(q.targetType()); }
-            if(q.targetId()!=null) { where+=" AND target_id=?"; args.add(q.targetId()); }
-            long total=db.queryForObject("SELECT COUNT(*) FROM audit_event"+where,Long.class,args.toArray());
+            if(q.actorRole()!=null) { where+=" AND "+AUDIT_ROLE+"=?"; args.add(q.actorRole()); }
+            if(q.actorName()!=null) { where+=" AND LOCATE(?,actor.display_name)>0"; args.add(q.actorName()); }
+            if(q.targetType()!=null) { where+=" AND "+AUDIT_OBJECT+"=?"; args.add(q.targetType()); }
+            if(q.reportRelated()!=null) { where+=" AND "+AUDIT_RELATED+"=?"; args.add(Boolean.parseBoolean(q.reportRelated())); }
+            long total=db.queryForObject("SELECT COUNT(*)"+AUDIT_FROM+where,Long.class,args.toArray());
             args.add(q.size()); args.add(q.offset());
-            var items=q.offset()>=total?List.<AuditWriter.Audit>of():db.query("SELECT * FROM audit_event"+where+" ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?",(rs,n) ->
-                new AuditWriter.Audit(rs.getLong("id"),rs.getLong("actor_id"),rs.getString("action"),rs.getString("target_type"),rs.getString("target_id"),rs.getString("reason"),
+            var items=q.offset()>=total?List.<AuditEntry>of():db.query("SELECT a.*,actor.display_name AS actor_name,"+AUDIT_ROLE+" AS actor_role,"+AUDIT_OBJECT+" AS object_type,"+AUDIT_RELATED+" AS report_related"+AUDIT_FROM+where+" ORDER BY a.created_at DESC,a.id DESC LIMIT ? OFFSET ?",(rs,n) ->
+                new AuditEntry(rs.getLong("id"),rs.getLong("actor_id"),rs.getString("actor_name"),rs.getString("actor_role"),rs.getString("action"),rs.getString("target_type"),rs.getString("target_id"),rs.getString("object_type"),rs.getBoolean("report_related"),rs.getString("reason"),
                     rs.getObject("created_at",LocalDateTime.class).toInstant(ZoneOffset.UTC),rs.getString("result"),instant(rs,"previous_expires_at"),instant(rs,"new_expires_at")),args.toArray());
             return new AuditPage(items,q.page(),q.size(),total);
         });
@@ -119,5 +135,7 @@ public class AdminService {
     }
     public record ManagedUser(long id,String displayName,String status,PermissionSet permissions,MembershipView membership) {}
     public record ManagedUserPage(List<ManagedUser> items,long page,int size,long total) {}
-    public record AuditPage(List<AuditWriter.Audit> items,long page,int size,long total) {}
+    public record AuditEntry(long id,long actorId,String actorName,String actorRole,String action,String targetType,String targetId,
+            String objectType,boolean reportRelated,String reason,Instant createdAt,String result,Instant previousExpiresAt,Instant newExpiresAt) {}
+    public record AuditPage(List<AuditEntry> items,long page,int size,long total) {}
 }

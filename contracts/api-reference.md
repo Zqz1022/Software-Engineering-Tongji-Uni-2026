@@ -201,7 +201,7 @@ GET /moderation/content-actions（listContentActions）按当前板块权限分�
 
 处置只接受 HIDE_CONTENT／DISMISS，reportIds 必须精确等于当前待处理集合，否则 `409 REPORT_SET_CHANGED`。相同批次的 action＋reason＋完整 reportIds 重试幂等。成立时统一隐藏、结案，并给作者发送一条系统消息；驳回不发送成立通知。内容、批量状态、审计、通知同事务回滚。直接 HIDE／CLOSE_COMMENTS／OPEN_COMMENTS 不代替举报结案。RESTORE 携带 expectedHideAuditId 恢复展示，保留原审计与举报结论；状态或最近隐藏记录变化返回 CONTENT_STATE_CHANGED。
 
-US-17 已实现 GET /admin/message-reports（page、size、status、assignment=ALL/MINE/UNASSIGNED；PrivateReportPage）和按编号的 GET /moderation/reports/{reportId}/evidence（PrivateReportEvidence）、PUT /moderation/reports/{reportId}/assignment（ReportAssignment → PrivateReportSummary）、POST /moderation/reports/{reportId}/resolution（ReportResolution → PrivateReportEvidence）。仅当前获分派的正常管理员可读证据／处置；队列排除撤回记录及敏感文本。分派理由只在证据响应中返回，adminUserId 必须显式传入，null 为撤销分派。处置仅 RESTRICT_ACCOUNT／DISMISS，相同处理者及 action＋reason 重放幂等。成立时原子限制账号并通知作者，审计和通知不复制私信或自由文本核查理由。
+US-17 已实现 GET /admin/message-reports（page、size、status；PrivateReportPage）、GET /moderation/reports/{reportId}/evidence（PrivateReportEvidence）和 POST /moderation/reports/{reportId}/resolution（ReportResolution → PrivateReportEvidence）。正常管理员可直接读取指定举报的选中消息快照及处理，不需要分派；队列排除撤回记录及敏感文本。分派端点、筛选和响应字段已移除；旧数据库分派列保留但不参与授权。处置仅 RESTRICT_ACCOUNT／DISMISS，相同处理者及 action＋reason 重放幂等；其他管理员抢先结案返回 409 REPORT_ALREADY_RESOLVED。成立时原子限制账号并通知作者，审计和通知不复制私信或自由文本核查理由。
 
 ### 系统消息
 
@@ -229,7 +229,7 @@ US-17 已实现 GET /admin/message-reports（page、size、status、assignment=A
 | `POST /admin/membership/plans`          | 创建套餐（`createPlan`）                                | `name`、`priceFen`、`currency`、`durationDays`、`enabled`、`reason`  | `201 Plan`           | 400、401、403、500           |
 | `PUT /admin/membership/plans/{planId}`  | 修改或下架套餐（`updatePlan`）                          | `name`、`priceFen`、`currency`、`durationDays`、`enabled`、`reason`  | `200 Plan`           | 400、401、403、404、500      |
 | `GET /admin/membership/orders`          | 查询订单，按创建时间及 ID 降序（`listAdminOrders`）     | 查询分页、`buyerId`、`orderId`                                       | `200 AdminOrderPage` | 400、401、403、500           |
-| `GET /admin/audit-events`               | 查询治理审计，按创建时间及 ID 降序（`listAuditEvents`） | 查询分页、`actorId`、`targetType`、`targetId`（字符串）              | `200 AuditPage`      | 400、401、403、500           |
+| `GET /admin/audit-events`               | 查询治理审计，按创建时间及 ID 降序（`listAuditEvents`） | 分页、actorRole、actorName、targetType、reportRelated                | `200 AuditPage`      | 400、401、403、500           |
 
 - `BoardAdmin` 由普通板块字段加 `sortOrder` 和 `enabled` 组成。`BoardAdminList.items` 按 `sortOrder`、`id` 升序。创建时的 `code` 限 1–40 字符，以小写字母开头，其余可为小写字母、数字或连字符，创建后固定。重复代码返回 `409 BOARD_CODE_CONFLICT`。停用后该板块的内容从普通列表、搜索和详情中隐藏，重新启用时只恢复未删除、未隐藏的内容。
 - `AdminUser` 含 `id`、`displayName`、`status`、`permissions`（`PermissionSet`），`AdminUserPage.items` 返回账号数组。限制账号会关闭该账号的 WebSocket 并拒绝新的业务访问。禁止限制本人或限制、撤权最后一个正常管理员，冲突码为 `LAST_ADMIN_PROTECTED`。替换管理授权时校验板块均存在。
@@ -258,3 +258,7 @@ US-17 已实现 GET /admin/message-reports（page、size、status、assignment=A
 PUT /admin/users/{id}/membership，正常管理员 + CSRF；请求 {expectedExpiresAt, expiresAt, reason}，返回 200 MembershipView。两个时间字段均须显式提交，支持带时区的 RFC3339 字符串，最多毫秒，范围 1970—9999 年。expectedExpiresAt=null 表示账号原来无期限；expiresAt=null 表示按服务端当前时间立即终止。旧期限不符为 409 MEMBERSHIP_STATE_CHANGED，客户端重新读取 GET /admin/users 的 membership 并再次确认。未认证 401、越权/受限/CSRF 403、账号不存在 404、输入不合法 400。
 
 审计 ADJUST_MEMBERSHIP_EXPIRY 的 previousExpiresAt/newExpiresAt 保存调整前后时间，其他审计两字段为空。更新与审计原子提交，不改动订单或支付发放历史，保留装扮选择和管理权限；与新支付发放按账号 → 权益锁顺序串行。
+
+US-17 管理交互调整：DELETE /admin/boards/{boardId} 接收 {reason}，CSRF 必需；成功 204，启用中 409 BOARD_NOT_DISABLED。以 V15 的 deleted_at 移除已停用板块，禁止重新启用、授权及复用代码，保留历史内容与审计；重复删除不重复审计。删除、清理该板块版主范围和审计同事务。
+
+审计筛选按当前操作人角色（ADMINISTRATOR／MODERATOR）及昵称字面子串，兼任者归管理员，失去管理授权者可用“全部”与昵称查询。对象类型 USER／BOARD／POST／COMMENT／MESSAGE 与 reportRelated=true／false 独立取交集，各参数省略表示全部。移除 actorId、targetId 搜索；响应保留原始引用，新增 actorName、actorRole、objectType、reportRelated。历史 REPORT 引用解析为实际被举报对象；公开举报核查/处置亦归为举报类，直接隐藏/恢复等归非举报。不改写旧审计。

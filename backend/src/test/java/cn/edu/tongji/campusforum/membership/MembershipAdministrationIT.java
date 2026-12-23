@@ -79,7 +79,7 @@ class MembershipAdministrationIT {
         mvc.perform(update("1005", UNTIL, null)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.active").value(false)).andExpect(jsonPath("$.expiresAt").value(NOW.toString()));
         assertThat(auditCount(1001)).isEqualTo(4);
-        mvc.perform(get("/api/v1/admin/audit-events?targetType=USER&targetId=1001").with(user("1005")))
+        mvc.perform(get("/api/v1/admin/audit-events?targetType=USER").with(user("1005")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].previousExpiresAt").value(UNTIL.toString()))
                 .andExpect(jsonPath("$.items[0].newExpiresAt").value(NOW.toString()))
                 .andExpect(jsonPath("$.items[0].reason").value("人工核准会员期限"));

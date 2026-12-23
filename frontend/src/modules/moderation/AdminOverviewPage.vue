@@ -10,9 +10,13 @@ const available = [
   {
     title: '私信举报',
     path: '/admin/message-reports',
-    description: '分派举报并核查获授权的消息证据。',
+    description: '核查被举报的消息证据，直接提交处理结果。',
   },
-  { title: '板块管理', path: '/admin/boards', description: '创建板块，维护排序与启用状态。' },
+  {
+    title: '板块管理',
+    path: '/admin/boards',
+    description: '创建板块，维护排序与状态，删除已停用板块。',
+  },
   { title: '平台操作审计', path: '/admin/audit', description: '查询管理操作、处理人和执行时间。' },
 ]
 const upcoming = [{ title: '充值订单', description: '查询订单与支付结果。' }]

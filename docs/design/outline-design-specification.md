@@ -80,7 +80,7 @@ Spring Session JDBC 属于会话基础设施，会话读写不经过业务服务
 | forum | 刘笑云 | 板块、帖子、评论、搜索和内容可见性 | ForumModeration、BoardAdministration |
 | chat | 周禹佟 | 双人会话、消息、已读、拉黑和事件推送 | ChatAccess、ChatEvidence |
 | membership | 李灏文 | 套餐、订单、支付、权益和装扮 | MembershipReader、MembershipAdministration |
-| moderation | 张启政 | 举报分派、处置、管理入口和审计 | ReportScopeUpdater、AuditWriter |
+| moderation | 张启政 | 私信举报处理、处置、管理入口和审计 | ReportScopeUpdater、AuditWriter |
 
 跨模块使用提供方 api 服务，不访问其他模块的 Mapper／Repository 或直接写其他模块的数据表。公共用户查询不依赖会员查询，展示层组合 UserDirectory 与 MembershipReader，避免核心服务循环依赖。签名及调用者见[实施约定第 3 节](../development/implementation-contracts.md#3-公共对象及调用边界)。
 

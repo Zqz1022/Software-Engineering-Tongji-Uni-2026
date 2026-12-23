@@ -54,7 +54,7 @@ public class DatabaseAccountAdministration implements AccountAdministration {
         if(!input.administrator()) protect(target);
         // Board identifiers are immutable; lock sorted rows before updating scope.
         for(long id:input.moderatedBoardIds().stream().sorted().toList()) {
-            if(db.queryForList("SELECT id FROM forum_board WHERE id=? FOR UPDATE",Long.class,id).isEmpty())
+            if(db.queryForList("SELECT id FROM forum_board WHERE id=? AND deleted_at IS NULL FOR UPDATE",Long.class,id).isEmpty())
                 throw new BusinessException(404,"NOT_FOUND","指定板块不存在");
         }
         db.update("UPDATE app_user SET administrator=? WHERE id=?",input.administrator(),targetId);
@@ -62,6 +62,11 @@ public class DatabaseAccountAdministration implements AccountAdministration {
         for(long id:input.moderatedBoardIds().stream().sorted().toList())
             db.update("INSERT INTO user_board_role(user_id,board_id,created_at) VALUES(?,?,UTC_TIMESTAMP(3))",targetId,id);
         return get(targetId);
+    }
+    // Called under the shared administration guard and board lock in the deletion transaction.
+    @Override public void removeBoardScope(long actorId,long boardId) {
+        AdminQuery.id(boardId); requireAdmin(actorId);
+        db.update("DELETE FROM user_board_role WHERE board_id=?",boardId);
     }
     @Override public void initialize(long userId) {
         var target=get(userId);

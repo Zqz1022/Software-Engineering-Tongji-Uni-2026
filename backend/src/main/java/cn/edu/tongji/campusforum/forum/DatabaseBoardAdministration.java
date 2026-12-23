@@ -20,7 +20,7 @@ public class DatabaseBoardAdministration implements BoardAdministration {
     public DatabaseBoardAdministration(JdbcTemplate db,AccountPolicy accounts) { this.db=db; this.accounts=accounts; }
     @Override public BoardList list(long actorId) {
         accounts.requireAdministrator(actorId);
-        return new BoardList(db.query("SELECT * FROM forum_board ORDER BY sort_order,id",ROW));
+        return new BoardList(db.query("SELECT * FROM forum_board WHERE deleted_at IS NULL ORDER BY sort_order,id",ROW));
     }
     @Override public BoardAdmin create(long actorId,BoardCreate input) {
         input.validate(); accounts.requireAdministrator(actorId);
@@ -30,9 +30,19 @@ public class DatabaseBoardAdministration implements BoardAdministration {
     }
     @Override public BoardAdmin update(long actorId,long id,BoardUpdate input) {
         AdminQuery.id(id); input.validate(); accounts.requireAdministrator(actorId);
-        if(db.queryForList("SELECT id FROM forum_board WHERE id=? FOR UPDATE",Long.class,id).isEmpty())
+        if(db.queryForList("SELECT id FROM forum_board WHERE id=? AND deleted_at IS NULL FOR UPDATE",Long.class,id).isEmpty())
             throw new BusinessException(404,"NOT_FOUND","板块不存在");
         db.update("UPDATE forum_board SET name=?,description=?,sort_order=?,enabled=? WHERE id=?",input.name(),input.description(),input.sortOrder(),input.enabled(),id);
         return db.queryForObject("SELECT * FROM forum_board WHERE id=?",ROW,id);
+    }
+    @Override public boolean delete(long actorId,long id) {
+        AdminQuery.id(id); accounts.requireAdministrator(actorId);
+        var rows=db.queryForList("SELECT enabled,deleted_at FROM forum_board WHERE id=? FOR UPDATE",id);
+        if(rows.isEmpty()) throw new BusinessException(404,"NOT_FOUND","板块不存在");
+        var row=rows.getFirst();
+        if(row.get("deleted_at")!=null) return false;
+        if(Boolean.TRUE.equals(row.get("enabled"))) throw new BusinessException(409,"BOARD_NOT_DISABLED","请先停用板块，再删除");
+        db.update("UPDATE forum_board SET deleted_at=UTC_TIMESTAMP(3) WHERE id=?",id);
+        return true;
     }
 }

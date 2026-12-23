@@ -877,30 +877,10 @@ export interface paths {
         };
         /**
          * 读取获授权的指定举报证据
-         * @description 仅获分派管理员读取或处理指定私信举报。公开举报使用按对象聚合的接口。
+         * @description 正常管理员可直接核查并处理指定私信举报，无需分派。仅返回举报时选中的消息快照；撤回后不可访问。并发处置只能一个管理员成功，其他请求返回 409 REPORT_ALREADY_RESOLVED；同一处理者完全相同的请求重试幂等。公开举报使用按对象聚合的接口。
          */
         get: operations["getReportEvidence"];
         put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/moderation/reports/{reportId}/assignment": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * 由管理员分派私聊举报
-         * @description 仅管理员，目标必须为正常管理员。仅 OPEN 的 MESSAGE 举报可分派或撤销（null）；公开举报无需分派。分派理由保存在举报内，仅当前获分派者可读；全局审计只记录分派操作和目标管理员。
-         */
-        put: operations["assignReport"];
         post?: never;
         delete?: never;
         options?: never;
@@ -919,7 +899,7 @@ export interface paths {
         put?: never;
         /**
          * 按权限处理举报并记录理由
-         * @description 仅获分派管理员读取或处理指定私信举报。公开举报使用按对象聚合的接口。
+         * @description 正常管理员可直接核查并处理指定私信举报，无需分派。仅返回举报时选中的消息快照；撤回后不可访问。并发处置只能一个管理员成功，其他请求返回 409 REPORT_ALREADY_RESOLVED；同一处理者完全相同的请求重试幂等。公开举报使用按对象聚合的接口。
          */
         post: operations["resolveReport"];
         delete?: never;
@@ -1010,7 +990,11 @@ export interface paths {
          */
         put: operations["updateBoard"];
         post?: never;
-        delete?: never;
+        /**
+         * 删除已停用板块
+         * @description 仅正常管理员；启用中返回 409 BOARD_NOT_DISABLED。删除后退出板块列表，不可重新启用或重新授权版主；保留历史内容、举报和审计，板块代码不复用。重复删除不重复写审计。删除与移除版主范围及审计同事务。
+         */
+        delete: operations["deleteBoard"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1169,7 +1153,7 @@ export interface paths {
         };
         /**
          * 管理员查询治理操作记录
-         * @description createdAt DESC,id DESC；审计不可通过业务 API 修改或删除。私聊正文和认证凭据不进入审计。
+         * @description createdAt DESC,id DESC；审计不可通过业务 API 修改或删除。私聊正文和认证凭据不进入审计。 操作人按当前角色和昵称字面子串筛选；兼任管理员和版主归管理员，已失去管理授权者仍可在全部及昵称查询中找到。targetType 按实际对象类型筛选（历史 REPORT 引用解析至帖子、评论或私信），reportRelated 单独区分举报核查/处置与直接操作；省略表示全部。响应保留原始审计对象引用，并附加 objectType、reportRelated、actorName、actorRole。
          */
         get: operations["listAuditEvents"];
         put?: never;
@@ -1326,7 +1310,7 @@ export interface paths {
         };
         /**
          * 管理员查询私信举报元数据
-         * @description 排除撤回记录；不返回举报人身份、正文、举报原因、分派理由和处置理由。按 createdAt、id 升序。个人删除结案记录不影响治理查询。
+         * @description 排除撤回记录；不返回举报人身份、正文、举报原因和处置理由。按 createdAt、id 升序。个人删除结案记录不影响治理查询。
          */
         get: operations["listPrivateReports"];
         put?: never;
@@ -1877,8 +1861,6 @@ export interface components {
             reporterId: number;
             /** Format: int64 */
             boardId: number | null;
-            /** Format: int64 */
-            assignedAdminId: number | null;
             /** @description 被举报作者当前显示名；队列不含举报原因、处置理由或内容摘要。 */
             targetAuthorName: string;
         };
@@ -1895,11 +1877,6 @@ export interface components {
             report: components["schemas"]["ReportDetail"];
             messages: components["schemas"]["Message"][];
             contentSnapshot: string | null;
-        };
-        ReportAssignment: {
-            /** Format: int64 */
-            adminUserId: number | null;
-            reason: string;
         };
         ReportResolution: {
             /** @enum {string} */
@@ -2011,7 +1988,7 @@ export interface components {
             result: "SUCCEEDED";
         };
         AuditPage: {
-            items: components["schemas"]["Audit"][];
+            items: components["schemas"]["AdminAudit"][];
             /** Format: int64 */
             page: number;
             /** Format: int64 */
@@ -2190,8 +2167,6 @@ export interface components {
             reporterId: number;
             /** Format: int64 */
             boardId: number | null;
-            /** Format: int64 */
-            assignedAdminId: number | null;
             /** @description 被举报作者当前显示名；队列不含举报原因、处置理由或内容摘要。 */
             targetAuthorName: string;
             targetLabel: string;
@@ -2215,8 +2190,6 @@ export interface components {
             resolvedAt: string | null;
             /** @enum {string|null} */
             outcome: "RESTRICT_ACCOUNT" | "DISMISS" | null;
-            /** Format: int64 */
-            assignedAdminId: number | null;
             targetAuthorName: string;
         };
         PrivateReportPage: {
@@ -2242,10 +2215,40 @@ export interface components {
         };
         PrivateReportEvidence: {
             report: components["schemas"]["Report"];
-            /** Format: int64 */
-            assignedAdminId: number | null;
-            assignmentReason: string | null;
             messages: components["schemas"]["PrivateEvidenceMessage"][];
+        };
+        BoardDelete: {
+            reason: string;
+        };
+        AdminAudit: {
+            /**
+             * Format: date-time
+             * @description 人工改期前的期限；此前未开通或其他审计动作时为 null。
+             */
+            previousExpiresAt?: string | null;
+            /**
+             * Format: date-time
+             * @description 人工改期后的期限；其他审计动作时为 null。
+             */
+            newExpiresAt?: string | null;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            actorId: number;
+            action: string;
+            targetType: string;
+            targetId: string;
+            reason: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @enum {string} */
+            result: "SUCCEEDED";
+            actorName: string;
+            /** @enum {string} */
+            actorRole: "ADMINISTRATOR" | "MODERATOR" | "NONE";
+            /** @description 实际对象类型，历史举报引用解析为 POST/COMMENT/MESSAGE；历史对象已不存在时为 null。 */
+            objectType: string | null;
+            reportRelated: boolean;
         };
     };
     responses: {
@@ -3902,41 +3905,6 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
-    assignReport: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description 由 /auth/csrf 返回的 token；登录或注销后重新获取。 */
-                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
-            };
-            path: {
-                reportId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReportAssignment"];
-            };
-        };
-        responses: {
-            /** @description 成功 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PrivateReportSummary"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-            500: components["responses"]["InternalError"];
-        };
-    };
     resolveReport: {
         parameters: {
             query?: never;
@@ -4150,6 +4118,39 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    deleteBoard: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 由 /auth/csrf 返回的 token；登录或注销后重新获取。 */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                boardId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BoardDelete"];
+            };
+        };
+        responses: {
+            /** @description 已删除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
         };
     };
@@ -4409,9 +4410,10 @@ export interface operations {
             query?: {
                 page?: number;
                 size?: number;
-                actorId?: number;
-                targetType?: string;
-                targetId?: string;
+                actorRole?: "ADMINISTRATOR" | "MODERATOR";
+                actorName?: string;
+                targetType?: "USER" | "BOARD" | "POST" | "COMMENT" | "MESSAGE";
+                reportRelated?: boolean;
             };
             header?: never;
             path?: never;
@@ -4661,7 +4663,6 @@ export interface operations {
                 page?: number;
                 size?: number;
                 status?: "OPEN" | "RESOLVED" | "REJECTED";
-                assignment?: "ALL" | "MINE" | "UNASSIGNED";
             };
             header?: never;
             path?: never;

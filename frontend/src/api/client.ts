@@ -103,8 +103,16 @@ export const api = {
     write<components['schemas']['BoardAdmin']>('POST', '/admin/boards', input),
   updateBoard: (id: number, input: components['schemas']['BoardUpdate']) =>
     write<components['schemas']['BoardAdmin']>('PUT', '/admin/boards/' + id, input),
+  deleteBoard: (id: number, input: components['schemas']['BoardDelete']) =>
+    write<void>('DELETE', '/admin/boards/' + id, input),
   adminAudit: (
-    query: { page?: number; actorId?: number; targetType?: string; targetId?: string } = {},
+    query: {
+      page?: number
+      actorRole?: string
+      actorName?: string
+      targetType?: string
+      reportRelated?: string
+    } = {},
   ) =>
     request<components['schemas']['AuditPage']>(
       '/admin/audit-events?' +
@@ -114,20 +122,14 @@ export const api = {
             .map(([k, v]) => [k, String(v)]),
         ),
     ),
-  privateReports: (page = 1, status = 'OPEN', assignment = 'ALL') =>
+  privateReports: (page = 1, status = 'OPEN') =>
     request<components['schemas']['PrivateReportPage']>(
       '/admin/message-reports?' +
-        new URLSearchParams({ page: String(page), ...(status ? { status } : {}), assignment }),
+        new URLSearchParams({ page: String(page), ...(status ? { status } : {}) }),
     ),
   privateEvidence: (id: number) =>
     request<components['schemas']['PrivateReportEvidence']>(
       '/moderation/reports/' + id + '/evidence',
-    ),
-  assignPrivateReport: (id: number, input: components['schemas']['ReportAssignment']) =>
-    write<components['schemas']['PrivateReportSummary']>(
-      'PUT',
-      '/moderation/reports/' + id + '/assignment',
-      input,
     ),
   resolvePrivateReport: (id: number, input: components['schemas']['ReportResolution']) =>
     write<components['schemas']['PrivateReportEvidence']>(

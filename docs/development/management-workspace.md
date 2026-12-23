@@ -18,12 +18,12 @@
 | /moderation 公开举报队列 | ManagementLayout | 正常版主或管理员；版主限授权板块，管理员全站 | US-16 已实现 |
 | /moderation/reports/:targetType/:targetId 举报详情 | ManagementLayout | 后端另核验该对象当前所属板块 | US-16 已实现 |
 | /moderation/actions 处理记录；/moderation/content/:targetType/:targetId 内容详情与恢复 | ManagementLayout | 版主限当前授权板块，管理员全站公开内容 | US-16 已实现 |
-| /admin 管理概览；/admin/users、boards、message-reports、audit | ManagementLayout | 正常管理员；私信详情额外核验分派 | US-17 第一阶段已实现 |
+| /admin 管理概览；/admin/users、boards、message-reports、audit | ManagementLayout | 正常管理员；私信详情核验正常管理员权限 | US-17 第一阶段已实现 |
 | /forbidden 无权访问 | AppLayout | 正常登录账号 | 本次新增 |
 
 版主工作台提供公开举报和处理记录；管理员工作台另提供管理概览，复用相同的公开举报、处理记录及恢复页面。板块范围来自 /auth/permissions；名称由 /boards 匹配，停用或无法读取名称时显示板块编号，不能据此推断授权消失。
 
-US-17 第一阶段已增加 /admin/users、/admin/boards、/admin/message-reports（及 /:reportId 详情）、/admin/audit，复用 ManagementLayout。用户与角色页支持查看和调整 VIP 期限；充值订单查询继续标为“开发中”，套餐维护保留后续规划。私信证据限当前获分派的正常管理员；公开举报页面不加载私信证据。接口、联调账号和验收见 [US-17](us17-administration.md)。
+US-17 第一阶段已增加 /admin/users、/admin/boards、/admin/message-reports（及 /:reportId 详情）、/admin/audit，复用 ManagementLayout。用户与角色页支持查看和调整 VIP 期限；充值订单查询继续标为“开发中”，套餐维护保留后续规划。私信证据限正常管理员；公开举报页面不加载私信证据。接口、联调账号和验收见 [US-17](us17-administration.md)。
 
 ## 3. 权限与异常行为
 

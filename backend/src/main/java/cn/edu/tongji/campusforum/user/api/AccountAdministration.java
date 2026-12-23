@@ -11,6 +11,7 @@ public interface AccountAdministration {
     UserPage list(long actorId, AdminQuery query);
     AdminUser setRestriction(long actorId,long targetId,boolean restricted);
     AdminUser replaceRoles(long actorId,long targetId,RoleUpdate input);
+    void removeBoardScope(long actorId,long boardId);
     void initialize(long userId);
     record AdminUser(long id,String displayName,String status,PermissionSet permissions) {}
     record UserPage(List<AdminUser> items,long page,int size,long total) {}

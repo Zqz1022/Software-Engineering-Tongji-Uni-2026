@@ -90,15 +90,15 @@ outbox 由单应用工作器每 200ms 轮询，事务提交后推送；投递前
 | moderation_evidence | id；report_id FK；source_message_id FK 可空；snapshot JSON；created_at | 私聊一条所选消息一条证据，UNIQUE(report_id,source_message_id)；公开内容一份快照（服务保证）；证据包含必要作者、时间和正文，不扩展为全会话 |
 | audit_event | id；actor_id FK；action、target_type、target_id；reason VARCHAR(1000)；result 固定 SUCCEEDED；created_at | 追加写，索引(actor_id,created_at)、(target_type,target_id,created_at)；无公开修改/删除 API |
 
-公开举报按对应板块授权处理；私聊举报先由管理员分派给一个正常管理员，之后才开放所选证据。管理员队列只返回元数据，不返回可能包含私聊摘录的举报原因/处置理由；这些文本和所选消息一起经过 evidence 授权才提供。账号或授权变化后立即重新判定，不能以曾经分派为永久通行证。
+公开举报按对应板块授权处理；私信举报由正常管理员直接核查并处理，证据仍限定举报时选中的消息快照。队列仅返回元数据；举报原因、处置理由及选中消息通过具体举报 evidence 接口提供。每次请求重新核验账号及管理员授权；撤回或撤销授权后不可继续读取。
 
-按[US-15 增量变更](../requirements/changes/CR-2026-12-21-us15-report-management.md)，V8 允许本人将 OPEN→WITHDRAWN，记录 withdrawn_at 并清空分派；撤回与管理处理使用同一举报行锁及 OPEN 条件，已撤回不可继续分派或处置。WITHDRAWN／RESOLVED／REJECTED 可设置 reporter_deleted_at，使本人列表和详情不可见，原举报与证据不物理删除；治理查询不能按个人删除标记排除审计资料；按 US-16 新约定，管理列表和详情必须排除 WITHDRAWN，撤回仅后台保留。
+按[US-15 增量变更](../requirements/changes/CR-2026-12-21-us15-report-management.md)，V8 允许本人将 OPEN→WITHDRAWN，记录 withdrawn_at 并清空分派；撤回与管理处理使用同一举报行锁及 OPEN 条件，已撤回不可继续核查或处置。WITHDRAWN／RESOLVED／REJECTED 可设置 reporter_deleted_at，使本人列表和详情不可见，原举报与证据不物理删除；治理查询不能按个人删除标记排除审计资料；按 US-16 新约定，管理列表和详情必须排除 WITHDRAWN，撤回仅后台保留。
 
 公开举报按 target_type＋target_id 聚合，状态优先 OPEN，再为存在成立结果的 RESOLVED，其余 REJECTED。只有 HIDE_CONTENT（成立并隐藏）或 DISMISS（驳回）两种处置；V10 将旧公开 NO_ACTION 归为驳回。请求 reportIds 须与当前全部 OPEN 集合完全一致，否则 REPORT_SET_CHANGED；同一 resolution_audit_id 对应批次的 action＋reason＋完整 reportIds 重试幂等。用户自己删除结案记录不移除管理历史，撤回则完全排除在管理响应之外。
 
-V10 新增 moderation_report.resolution_audit_id FK audit_event 和索引(target_type,target_id,status,id)；system_notification 含 id、recipient_id FK app_user、source_audit_id FK audit_event、target_type、target_id、target_label VARCHAR(120)、title VARCHAR(120)、content VARCHAR(2000)、created_at、read_at 可空；UNIQUE(recipient_id,source_audit_id)，索引(recipient_id,created_at,id)、(recipient_id,read_at)。成立通知与批量状态／审计／内容操作同事务，收件人只能由服务器已核验的作者身份确定，不包含举报者信息。私信分派和限制账号已由 [US-17 第一阶段](us17-administration.md)实施，不能通过公开对象接口处理。V13 新增 administration_guard 固定行、私信队列索引及 assignment_reason；system_notification.target_type 增加 MESSAGE。分派／处置自由文本仅在获授权证据响应中出现，全站审计与成立通知使用无证据正文的固定说明。
+V10 新增 moderation_report.resolution_audit_id FK audit_event 和索引(target_type,target_id,status,id)；system_notification 含 id、recipient_id FK app_user、source_audit_id FK audit_event、target_type、target_id、target_label VARCHAR(120)、title VARCHAR(120)、content VARCHAR(2000)、created_at、read_at 可空；UNIQUE(recipient_id,source_audit_id)，索引(recipient_id,created_at,id)、(recipient_id,read_at)。成立通知与批量状态／审计／内容操作同事务，收件人只能由服务器已核验的作者身份确定，不包含举报者信息。私信直接核查和限制账号已由 [US-17 第一阶段](us17-administration.md)实施，不能通过公开对象接口处理。V13 新增 administration_guard 固定行、私信队列索引及 assignment_reason；system_notification.target_type 增加 MESSAGE。处置自由文本仅在管理员证据响应中出现，全站审计与成立通知使用无证据正文的固定说明。
 
-处置业务效果、report 结束状态、audit 和成立系统消息必须同事务；任何一步失败全部回滚。读取私聊证据同样记录脱敏审计（action=VIEW_REPORT_EVIDENCE、reason=处理已分派举报），无须记录正文。拒绝尝试写安全日志（用户/操作/对象摘要/原因），不伪装为成功 audit_event。
+处置业务效果、report 结束状态、audit 和成立系统消息必须同事务；任何一步失败全部回滚。读取私聊证据同样记录脱敏审计（action=VIEW_REPORT_EVIDENCE、reason=核查私信举报），无须记录正文。拒绝尝试写安全日志（用户/操作/对象摘要/原因），不伪装为成功 audit_event。
 
 处理记录从已有 audit_event 读取 POST／COMMENT 的处置动作，按对象当前板块授权；包含直接操作与举报处置，排除私信和证据读取事件。RESTORE 仅将 HIDDEN 改为 VISIBLE，DELETED 不恢复。账号→板块→父帖→评论→最新可见性审计锁内校验 expectedHideAuditId、板块启用与父帖可见；成功同事务追加 RESTORE 审计，失败回滚。复用原表及索引，无迁移，不修改举报结论与原通知。
 
@@ -160,3 +160,6 @@ V1～V8 共创建 17 张表：V1～V4 创建 SPRING_SESSION、SPRING_SESSION_ATT
 ### US-17 人工会员期限调整
 
 平台管理迁移重编号为 [V13](../../backend/src/main/resources/db/migration/V13__platform_administration.sql)，避免与 main 会员 V11 冲突；[V14](../../backend/src/main/resources/db/migration/V14__membership_adjustment_audit.sql) 为 audit_event 增加 previous_expires_at / new_expires_at（DATETIME(3)，可空），由 ADJUST_MEMBERSHIP_EXPIRY 使用，其他动作置空。人工改期仅复用 membership_entitlement.expires_at/updated_at，保留 selected_decoration_code，与审计同事务。成功交易、历史订单快照及 membership_grant 不变；新支付发放以当前期限继续累加。现行规则见 [会员管理变更](../requirements/changes/CR-2026-12-23-vip-administration.md)，SQL 设计快照与早期图示作为概要设计基线，实施字段以增量迁移为准。
+
+
+US-17 交互修订：新增 V15__board_deletion.sql，forum_board.deleted_at DATETIME(3) 可空，并约束已删除板块 enabled=FALSE。删除只接受停用板块，保留所有帖子/举报/审计外键，移除 user_board_role 对应范围；管理授权与删除共用 administration_guard，避免并发重新授予已删除板块。旧 assigned_admin_id、assignment_reason 保留历史兼容，不再写入分派操作、不参与授权，API 不返回这两个字段。审计新增的角色/昵称/实际对象分类是查询视图，不回写历史记录。

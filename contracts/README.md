@@ -1,6 +1,6 @@
 # 开发接口契约
 
-[openapi.yaml](openapi.yaml) 是 HTTP 接口的唯一维护入口，当前版本为 `0.1.0-design`，对应 SRS 1.0。前端 `src/api/schema.d.ts` 由它生成，不手工维护。契约描述目标行为；`x-implementation: planned` 表示尚未实现，不能因为出现在类型文件中就直接调用或宣称验收完成。标为 `partial` 的共享端点以 `x-implementation-notes` 注明已实现范围。US-16 使用按公开对象聚合的接口和系统消息；US-17 已实现私信独立队列、分派、证据、处置及账号／板块／审计；账号 VIP 改期已实现；套餐维护及订单查询仍为后续 planned。
+[openapi.yaml](openapi.yaml) 是 HTTP 接口的唯一维护入口，当前版本为 `0.1.0-design`，对应 SRS 1.0。前端 `src/api/schema.d.ts` 由它生成，不手工维护。契约描述目标行为；`x-implementation: planned` 表示尚未实现，不能因为出现在类型文件中就直接调用或宣称验收完成。标为 `partial` 的共享端点以 `x-implementation-notes` 注明已实现范围。US-16 使用按公开对象聚合的接口和系统消息；US-17 已实现私信独立队列、证据、直接处置及账号／板块／审计；账号 VIP 改期已实现；套餐维护及订单查询仍为后续 planned。
 
 ## 阅读入口与当前状态
 
@@ -71,7 +71,7 @@ pnpm typecheck
 
 US-02 已将 requireActive 的受限错误改为 ACCOUNT_RESTRICTED，并补充接口测试；其余使用 ResponseStatusException 的兼容错误仍为 REQUEST_REJECTED。所有新业务操作要求通用 500 错误处理；原有 6 条契约保留其兼容定义。
 
-US-17 增加 `400 INVALID_ASSIGNEE`（分派目标不是正常管理员）和 `403 REPORT_NOT_ASSIGNED`（私信举报当前不归本人处理）。后者应清空该举报证据，但不据此撤销账号其他管理员权限；撤回的举报返回 404。部署初始化的 `ADMIN_BOOTSTRAP_UNAVAILABLE` 仅用于拒绝已有正常管理员或目标缺少真实身份的初始化命令，不提供对应 HTTP 入口。
+US-17 私信举报由正常管理员直接核查与处置，不再提供分派接口或分派筛选；撤回返回 404，另一管理员抢先结案返回 409 REPORT_ALREADY_RESOLVED。删除板块必须先停用，否则返回 409 BOARD_NOT_DISABLED；删除保留历史内容和审计。部署初始化的 ADMIN_BOOTSTRAP_UNAVAILABLE 仅用于拒绝已有正常管理员或目标缺少真实身份的初始化命令，不提供对应 HTTP 入口。
 
 OAuth 回调固定跳转错误码为 AUTH_CANCELLED、AUTH_CONTEXT_INVALID、AUTH_CODE_INVALID、ACCOUNT_RESTRICTED、PROVIDER_UNAVAILABLE、FEATURE_UNAVAILABLE、LOGIN_FAILED。登录页给出可读提示；不得转发平台 error_description 原文。支付通知应答不采用本表，按 OpenAPI 中的渠道定义执行。
 

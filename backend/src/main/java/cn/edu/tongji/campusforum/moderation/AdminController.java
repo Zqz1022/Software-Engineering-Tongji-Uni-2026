@@ -24,5 +24,6 @@ public class AdminController {
     @GetMapping("/boards") public BoardList boards(Principal p) { return admin.boards(actor(p)); }
     @PostMapping("/boards") @ResponseStatus(HttpStatus.CREATED) public BoardAdmin create(Principal p,@RequestBody BoardCreate input) { return admin.createBoard(actor(p),input); }
     @PutMapping("/boards/{id}") public BoardAdmin update(Principal p,@PathVariable long id,@RequestBody BoardUpdate input) { return admin.updateBoard(actor(p),id,input); }
-    @GetMapping("/audit-events") public AdminService.AuditPage audit(Principal p,@RequestParam MultiValueMap<String,String> q) { return admin.audit(actor(p),AdminQuery.parse(q,Set.of("actorId","targetType","targetId"))); }
+    @DeleteMapping("/boards/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) public void delete(Principal p,@PathVariable long id,@RequestBody BoardDelete input) { admin.deleteBoard(actor(p),id,input); }
+    @GetMapping("/audit-events") public AdminService.AuditPage audit(Principal p,@RequestParam MultiValueMap<String,String> q) { return admin.audit(actor(p),AdminQuery.parse(q,Set.of("actorRole","actorName","targetType","reportRelated"))); }
 }
