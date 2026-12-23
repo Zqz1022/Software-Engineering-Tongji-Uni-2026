@@ -1671,7 +1671,7 @@ paths:
         - Membership
       summary: 读取本人实时会员状态
       description: active = 服务端现在 < expiresAt；到期不改变账号或管理授权，goldName/decorationCode 返回实际可展示值。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-25
         - US-26

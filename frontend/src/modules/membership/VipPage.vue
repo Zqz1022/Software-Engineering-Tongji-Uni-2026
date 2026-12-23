@@ -4,6 +4,7 @@ import type { OrderInput } from '../../api/client'
 import AppIcon from '../../components/AppIcon.vue'
 import { useSessionStore } from '../auth/session'
 import { useVipOrder } from './useVipOrder'
+import MembershipStatus from './MembershipStatus.vue'
 
 const session = useSessionStore()
 const { plans, options, loading, sending, error, receipt, retry, startOver, submit } = useVipOrder()
@@ -64,7 +65,7 @@ const beijing = new Intl.DateTimeFormat('zh-CN', {
   <section class="vip" aria-labelledby="vip-heading">
     <header class="page-heading">
       <h1 id="vip-heading"><AppIcon name="vip" />VIP 会员</h1>
-      <p>会员权益包括金色昵称和个人主页装扮。</p>
+      <MembershipStatus v-if="session.user" :key="session.user.id" />
     </header>
 
     <section v-if="receipt" class="sheet result" aria-labelledby="order-heading">
@@ -174,6 +175,14 @@ const beijing = new Intl.DateTimeFormat('zh-CN', {
         <p class="hint">订单保留 30 分钟。暂未开放付款，下单不会扣款或开通会员。</p>
       </aside>
     </form>
+    <details class="hint">
+      <summary>续费和到期规则</summary>
+      <p>
+        支付核验成功后，有效会员从原到期时间续期，已到期或首次开通从发放时间起算。每一天按 24
+        小时计算。
+      </p>
+      <p>到期时金色昵称和专属装扮停用，发帖、评论、私聊和已有管理权限不受影响。</p>
+    </details>
   </section>
 </template>
 
