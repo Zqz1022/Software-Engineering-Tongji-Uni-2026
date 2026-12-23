@@ -22,6 +22,8 @@ US-03 广场使用 `GET /boards`、`GET /campuses` 和 `GET /posts`。[US-09 搜
 
 [US-22 套餐与下单](../docs/development/us22-vip-orders.md) 已实现 `GET /membership/plans`、`GET /membership/payment-options` 和 `POST /membership/orders`。dev/test 可验证两种渠道的待支付订单与幂等重试。支付入口、订单查询和发放仍按后续故事交付。
 
+会员状态读取和到期规则见 [US-26](../docs/development/us26-vip-renewal.md)。
+
 在 frontend 目录执行：
 
 ```sh

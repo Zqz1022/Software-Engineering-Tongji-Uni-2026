@@ -34,6 +34,12 @@ beforeEach(() => {
   setActivePinia(createPinia())
   useSessionStore().user = { id: 1001, displayName: '同学甲', status: 'ACTIVE' }
   vi.spyOn(api, 'listPlans').mockResolvedValue({ items: plans })
+  vi.spyOn(api, 'getMyMembership').mockResolvedValue({
+    active: false,
+    expiresAt: null,
+    goldName: false,
+    decorationCode: null,
+  })
   vi.spyOn(api, 'listPaymentOptions').mockResolvedValue(options)
   vi.spyOn(api, 'createOrder').mockResolvedValue(order)
   screen = Object.assign(new EventTarget(), { matches: false })

@@ -6,8 +6,10 @@ import UserAvatar from '../../components/UserAvatar.vue'
 import { useSessionStore } from '../auth/session'
 import ReportButton from '../moderation/ReportButton.vue'
 import { useChatStore } from './store'
+import { useGoldName } from '../membership/membershipTime'
 import type { Message } from './timeline'
 const chat = useChatStore()
+const showGold = useGoldName(() => chat.conversations.map((item) => item.peer.membership))
 const session = useSessionStore()
 const route = useRoute()
 const router = useRouter()
@@ -256,7 +258,7 @@ onBeforeUnmount(() => {
           >
             <UserAvatar :src="c.peer.avatarUrl" :alt="c.peer.displayName + '头像'" />
             <div class="conversation-copy">
-              <strong :class="{ 'gold-name': c.peer.membership.goldName }">{{
+              <strong :class="{ 'gold-name': showGold(c.peer.membership) }">{{
                 c.peer.displayName
               }}</strong><span>{{ c.lastMessage?.body ?? '还没有消息，打个招呼吧' }}</span>
             </div>
@@ -274,7 +276,7 @@ onBeforeUnmount(() => {
           <RouterLink class="mobile-back" to="/chat">返回会话</RouterLink
           ><UserAvatar :src="selected.peer.avatarUrl" />
           <div>
-            <h2 :class="{ 'gold-name': selected.peer.membership.goldName }">
+            <h2 :class="{ 'gold-name': showGold(selected.peer.membership) }">
               {{ selected.peer.displayName }}
             </h2>
             <span class="muted small">账号 {{ selected.peer.id }}</span>
