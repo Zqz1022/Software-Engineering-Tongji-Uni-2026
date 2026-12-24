@@ -1,6 +1,6 @@
-# 第 6 课课前：概要设计图件
+# 第 6 课：概要设计图件
 
-配套[概要设计草稿 HLD-0.5](../../docs/design/outline-design-specification.md)。本目录提交架构图和数据库 ER；接口设计见[接口说明](../../docs/design/interface-design.md)。
+配套[概要设计规约 HLD-1.0](../../docs/design/outline-design-specification.md)。本目录提交架构图和数据库 ER；接口设计见[接口说明](../../docs/design/interface-design.md)。
 
 **查看方式：** GitHub／Markdown 中阅读 SVG 预览；将仓库克隆到本地后，用浏览器打开 HTML，可按原尺寸阅读图及下方说明。HTML 含可编辑的内联 SVG，不依赖 PlantUML 或 Graphviz。
 
@@ -50,7 +50,7 @@
 
 [技术辅助数据说明](../../docs/design/database-support-tables.md)解释为什么保存这些记录、独立表的原因，以及初始化、校验与清理方式。管理互斥行不表达用户归属；会话摘要绑定也不等同于 SQL 外键。
 
-七张业务图涉及 20 张业务表；附录补全六张技术辅助表，合计 **26 张目标表、36 条由外键支撑的关系**，另明确展示 **四条应用关联**。现有迁移包含 15 张表，目标设计新增 11 张表及 app_user.administrator；本次模型调整不增删数据库表或改变迁移。
+七张业务图涉及 20 张业务表；附录补全六张技术辅助表，合计 **26 张目标表、36 条由外键支撑的关系**，另明确展示 **四条应用关联**。现有迁移包含 15 张表，目标设计新增 11 张表及 app_user.administrator；HLD-1.0 沿用已确认的图源与 SQL 快照，不增删数据库表或改变迁移。
 
 完整字段、类型、可空性、唯一键、索引和 CHECK 保留在 [SQL 设计快照](database-schema.sql)；[数据设计](../../docs/development/data-design.md)说明业务规则和范式。快照不由 Flyway 自动执行。
 

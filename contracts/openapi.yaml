@@ -2,8 +2,8 @@
 openapi: 3.0.3
 info:
   title: 同济校园论坛 API
-  version: 0.1.0-design
-  description: SRS 1.0 的开发契约。x-implementation=planned 表示尚未实现；implemented 表示已有代码，不表示完整故事或跨模块验收通过。业务规则、错误码与实施顺序见 contracts/README.md 及 docs/development/implementation-contracts.md。
+  version: 1.0.0
+  description: 配套 HLD-1.0 的 API 契约，依据 SRS 1.0 及 US-02 头像变更。x-implementation=planned 表示尚未实现；implemented 表示已有代码，不表示完整故事或跨模块验收通过。业务规则、错误码与实施顺序见 contracts/README.md 及 docs/development/implementation-contracts.md。
 servers:
   - url: "/api/v1"
 security:

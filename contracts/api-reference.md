@@ -1,6 +1,6 @@
 # 同济校园论坛 API 接口说明
 
-本页对应 OpenAPI 3.0.3 契约版本 `0.1.0-design` 和 SRS 1.0。表中的接口路径均相对于 `/api/v1`，括号内为 `operationId`。各操作的最新实现状态见 [OpenAPI](openapi.yaml) 的 `x-implementation`，用户故事的验收依据见[用户故事与接口覆盖](story-coverage.md)。
+本页对应 OpenAPI 3.0.3 契约版本 `1.0.0` 和 SRS 1.0。表中的接口路径均相对于 `/api/v1`，括号内为 `operationId`。各操作的最新实现状态见 [OpenAPI](openapi.yaml) 的 `x-implementation`，用户故事的验收依据见[用户故事与接口覆盖](story-coverage.md)。
 
 [认证与会话](#认证与会话) · [用户资料](#用户资料) · [论坛](#论坛) · [私聊](#私聊) · [会员与支付](#会员与支付) · [举报与治理](#举报与治理) · [开发环境](#开发环境)
 
@@ -50,19 +50,19 @@
 
 ## 用户资料
 
-| 接口                          | 用途（operationId）                                      | 请求                                     | 正常响应         | 其他状态                |
-| ----------------------------- | -------------------------------------------------------- | ---------------------------------------- | ---------------- | ----------------------- |
-| `GET /users/me/profile`       | **已实现**。读取本人资料与展示权益（`getMyProfile`）     | —                                        | `200 PublicUser` | 400、401、403、500      |
-| `PATCH /users/me/profile`     | **已实现**。一次更新本人昵称与校区（`updateMyProfile`）  | `displayName`、`campus`                  | `200 PublicUser` | 400、401、403、500      |
-| `GET /users/{userId}/profile` | **已实现**。查看指定用户的公开主页（`getPublicProfile`） | —                                        | `200 PublicUser` | 400、401、403、404、500 |
-| `PUT /users/me/avatar`        | **已实现**。保存本人头像（`updateMyAvatar`）             | multipart/form-data，仅一个 `file`；CSRF | `200 PublicUser` | 400、401、403、413、500 |
-| `GET /users/{userId}/avatar`  | **已实现**。读取指定版本头像（`getUserAvatar`）          | 必填查询 `v`（小写 UUID），有效会话      | `200 image/png`  | 400、401、403、404、500 |
+| 接口                          | 用途（operationId）                                      | 请求                                     | 正常响应             | 其他状态                |
+| ----------------------------- | -------------------------------------------------------- | ---------------------------------------- | -------------------- | ----------------------- |
+| `GET /users/me/profile`       | **已实现**。读取本人资料与展示权益（`getMyProfile`）     | —                                        | `200 PublicUser`     | 400、401、403、500      |
+| `PATCH /users/me/profile`     | **已实现**。一次更新本人昵称与校区（`updateMyProfile`）  | `displayName`、`campus`                  | `200 PublicUser`     | 400、401、403、500      |
+| `GET /users/{userId}/profile` | **已实现**。查看指定用户的公开主页（`getPublicProfile`） | —                                        | `200 PublicUser`     | 400、401、403、404、500 |
+| `PUT /users/me/avatar`        | **已实现**。保存本人头像（`updateMyAvatar`）             | multipart/form-data，仅一个 `file`；CSRF | `200 AvatarResponse` | 400、401、403、413、500 |
+| `GET /users/{userId}/avatar`  | **已实现**。读取指定版本头像（`getUserAvatar`）          | 必填查询 `v`（小写 UUID），有效会话      | `200 image/png`      | 400、401、403、404、500 |
 
 - `PublicUser` 含 `id`、`displayName`、`avatarUrl`、`campus` 和 `membership`（`MembershipView`）。头像或校区未设置时，对应字段可为 `null`。受限账号仍可保留公开作者身份，私聊资格由私聊模块判断。
 - 昵称去除首尾空白后须有 2–40 个码点，校区通过统一的 `GET /campuses` 取值。首次登录可以没有校区，编辑资料时必须同时提交昵称和校区。头像与昵称／校区分别保存，上传头像无需先填写校区。首次登录可使用可信渠道头像；后续 QQ／微信授权不覆盖本站已保存的头像、昵称和校区。
 
 - 头像上传只接受真实内容与 MIME 一致的 JPEG／PNG，文件至多 2 MiB，宽高各至多 4096 像素。服务端居中裁剪并缩小至不超过 512×512，重编码 PNG 后保存；不保留原始文件名、元数据或附加内容。
-- 上传成功返回 `PublicUser`，其中 `avatarUrl` 为服务端生成的同源相对地址；选择和取消只改变本地预览，合法保存后才同步顶部与资料页。非法文件返回 `400 INVALID_AVATAR`，超限返回 `413 AVATAR_TOO_LARGE`，失败保持原头像。
+- 上传成功返回 `AvatarResponse`，其中 `avatarUrl` 为服务端生成的同源相对地址；选择和取消只改变本地预览，合法保存后才同步顶部与资料页。非法文件返回 `400 INVALID_AVATAR`，超限返回 `413 AVATAR_TOO_LARGE`，失败保持原头像。
 - 图片读取仍要求正常登录账号，返回 `Cache-Control: no-store`；图片不存在或版本已被替换时返回 404。头像缺失或加载失败显示默认图标。资料 JSON 更新不接受 `avatarUrl`，客户端不能指定其他人的图片地址。
 
 ## 论坛
@@ -93,19 +93,19 @@
 
 会话和历史仅供参与者读取。发起会话要求双方账号正常、双方均未拉黑。对方离线时也可发起。拉黑后双方无法发送新消息，历史仍可读取。解除只影响本人发起的拉黑关系。
 
-| 接口                                                 | 用途（operationId）                                  | 请求                                                                                       | 正常响应               | 其他状态                     |
-| ---------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------ | ---------------------- | ---------------------------- |
-| `POST /chat/conversations`                           | 创建或打开双方唯一会话（`openConversation`）         | `targetUserId`                                                                             | `200 Conversation`     | 400、401、403、404、409、500 |
-| `GET /chat/conversations`                            | 读取本人会话列表，按 ID 升序（`listConversations`）  | 查询分页                                                                                   | `200 ConversationPage` | 400、401、403、500           |
-| `GET /chat/conversations/{conversationId}`           | 读取本人会话与未读状态（`getConversation`）          | —                                                                                          | `200 Conversation`     | 400、401、403、404、500      |
-| `GET /chat/conversations/{conversationId}/messages`  | 读取历史或断线补齐（`listMessages`）                 | 查询 `beforeSequence`、`afterSequence`、`throughSequence`、`limit`                         | `200 MessageWindow`    | 400、401、403、404、500      |
-| `POST /chat/conversations/{conversationId}/messages` | 保存并确认一条消息（`sendMessage`）                  | `clientRequestId`、`body`                                                                  | `200 Message`          | 400、401、403、404、409、500 |
-| `PUT /chat/conversations/{conversationId}/read`      | 推进本人已读位置（`markConversationRead`）           | `readUpToSequence`                                                                         | `200 Conversation`     | 400、401、403、404、500      |
-| `GET /chat/blocks`                                   | 读取本人拉黑列表，按目标用户 ID 升序（`listBlocks`） | 查询分页                                                                                   | `200 BlockPage`        | 400、401、403、500           |
-| `PUT /chat/blocks/{userId}`                          | 拉黑另一账号，可重复提交（`blockUser`）              | —                                                                                          | `204`                  | 400、401、403、404、409、500 |
-| `DELETE /chat/blocks/{userId}`                       | 解除本人发起的拉黑，可重复提交（`unblockUser`）      | —                                                                                          | `204`                  | 400、401、403、404、500      |
-| `POST /chat/socket-tickets`                          | 获取一次性握手票据（`createSocketTicket`）           | 当前会话和 CSRF                                                                            | `201 SocketTicket`     | 400、401、403、429、500      |
-| `GET /chat/events`                                   | 升级为私聊事件 WebSocket（`connectChatEvents`）      | 必填查询 `ticket`，会话 Cookie、同源 `Origin` 和 WebSocket 握手头，子协议 `campus-chat.v1` | `101`                  | 400、401、403、500           |
+| 接口                                                 | 用途（operationId）                                              | 请求                                                                                       | 正常响应               | 其他状态                     |
+| ---------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ---------------------- | ---------------------------- |
+| `POST /chat/conversations`                           | **已实现**。创建或打开双方唯一会话（`openConversation`）         | `targetUserId`                                                                             | `200 Conversation`     | 400、401、403、404、409、500 |
+| `GET /chat/conversations`                            | **已实现**。读取本人会话列表，按 ID 升序（`listConversations`）  | 查询分页                                                                                   | `200 ConversationPage` | 400、401、403、500           |
+| `GET /chat/conversations/{conversationId}`           | **已实现**。读取本人会话与未读状态（`getConversation`）          | —                                                                                          | `200 Conversation`     | 400、401、403、404、500      |
+| `GET /chat/conversations/{conversationId}/messages`  | **已实现**。读取历史或断线补齐（`listMessages`）                 | 查询 `beforeSequence`、`afterSequence`、`throughSequence`、`limit`                         | `200 MessageWindow`    | 400、401、403、404、500      |
+| `POST /chat/conversations/{conversationId}/messages` | **已实现**。保存并确认一条消息（`sendMessage`）                  | `clientRequestId`、`body`                                                                  | `200 Message`          | 400、401、403、404、409、500 |
+| `PUT /chat/conversations/{conversationId}/read`      | **已实现**。推进本人已读位置（`markConversationRead`）           | `readUpToSequence`                                                                         | `200 Conversation`     | 400、401、403、404、500      |
+| `GET /chat/blocks`                                   | **已实现**。读取本人拉黑列表，按目标用户 ID 升序（`listBlocks`） | 查询分页                                                                                   | `200 BlockPage`        | 400、401、403、500           |
+| `PUT /chat/blocks/{userId}`                          | **已实现**。拉黑另一账号，可重复提交（`blockUser`）              | —                                                                                          | `204`                  | 400、401、403、404、409、500 |
+| `DELETE /chat/blocks/{userId}`                       | **已实现**。解除本人发起的拉黑，可重复提交（`unblockUser`）      | —                                                                                          | `204`                  | 400、401、403、404、500      |
+| `POST /chat/socket-tickets`                          | **已实现**。获取一次性握手票据（`createSocketTicket`）           | 当前会话和 CSRF                                                                            | `201 SocketTicket`     | 400、401、403、429、500      |
+| `GET /chat/events`                                   | **已实现**。升级为私聊事件 WebSocket（`connectChatEvents`）      | 必填查询 `ticket`，会话 Cookie、同源 `Origin` 和 WebSocket 握手头，子协议 `campus-chat.v1` | `101`                  | 400、401、403、500           |
 
 ### 消息、历史与已读
 
