@@ -6,7 +6,7 @@
 
 - `GET /api/v1/membership/me` 从当前会话取得用户，要求账号正常。返回现有 MembershipView。未开通时 active=false、expiresAt=null。过期后保留原期限，金名关闭、生效装扮为空，保存的装扮选择继续保留。普通交流及独立管理授权不随 VIP 变化。
 - VIP 页显示状态、北京时间及续费规则，窗口重新获得焦点和到期时重新读取服务端状态。论坛、私聊和公开主页会移除已到期的缓存金名样式。浏览器计时只影响展示。服务端复用 MembershipReader 和 Clock，以 now < expiresAt 判断。
-- [V12](../../backend/src/main/resources/db/migration/V12__membership_renewals.sql) 新增已核验成功交易与逐单权益发放记录，保留 V3 权益表及 V11 订单。无模拟付款、手动改期或管理员开通入口。
+- [V12](../../backend/src/main/resources/db/migration/V12__membership_renewals.sql) 新增已核验成功交易与逐单权益发放记录，保留 V3 权益表及 V11 订单。US-26 不提供模拟付款或管理员入口；合并后的 [US-17](us17-administration.md)另提供有审计的人工改期，与本服务共享锁顺序，不修改支付事实。
 - [MembershipRenewalService](../../backend/src/main/java/cn/edu/tongji/campusforum/membership/MembershipRenewalService.java) 仅供会员模块内部调用，要求上游在同一事务写入可信交易并调用 applyVerifiedOrder。按用户、权益、订单顺序锁定，复核订单归属、交易渠道、金额及币种。首次发放取原期限与发放时刻的较晚者，加上订单快照天数乘以 24 小时。相同订单返回当次期限，其他订单各自累加。发放记录、总期限与订单状态原子更新。
 - 真实渠道校验和交易写入仍依赖 US-23、24、28。当前仅测试代码构造已核验交易。创建待支付订单不会续费。跨渠道联调完成前使用 Refs #37 并保留 Issue。
 

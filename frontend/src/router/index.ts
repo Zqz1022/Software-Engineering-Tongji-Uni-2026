@@ -55,6 +55,31 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
                 name: 'admin',
                 component: () => import('../modules/moderation/AdminOverviewPage.vue'),
               },
+              {
+                path: 'users',
+                name: 'admin-users',
+                component: () => import('../modules/moderation/AdminUsersPage.vue'),
+              },
+              {
+                path: 'boards',
+                name: 'admin-boards',
+                component: () => import('../modules/moderation/AdminBoardsPage.vue'),
+              },
+              {
+                path: 'audit',
+                name: 'admin-audit',
+                component: () => import('../modules/moderation/AdminAuditPage.vue'),
+              },
+              {
+                path: 'message-reports',
+                name: 'admin-private-reports',
+                component: () => import('../modules/moderation/AdminPrivateReportsPage.vue'),
+              },
+              {
+                path: 'message-reports/:reportId',
+                name: 'admin-private-report',
+                component: () => import('../modules/moderation/AdminPrivateReportsPage.vue'),
+              },
             ],
           },
           {

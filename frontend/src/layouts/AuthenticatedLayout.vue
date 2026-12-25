@@ -25,10 +25,11 @@ watch(
   { immediate: true },
 )
 watch(
-  [() => session.user, allowed],
-  ([user, permitted]) => {
-    if (!user) void router.replace('/login')
-    else if (!permitted) void router.replace('/forbidden')
+  [() => session.user?.id, allowed],
+  ([userId, permitted]) => {
+    if (!userId) void router.replace('/login')
+    // A confirmed role update returns to the plaza; invalidated credentials retain the denial page.
+    else if (!permitted) void router.replace(session.permissions ? '/' : '/forbidden')
   },
   { flush: 'post' },
 )

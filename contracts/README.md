@@ -20,7 +20,7 @@ US-03 广场使用 `GET /boards`、`GET /campuses` 和 `GET /posts`。[US-09 搜
 
 [US-07 编辑本人帖子](../docs/development/us07-edit.md) 使用 `PUT /posts/{postId}` 提交完整的 `PostInput`，成功返回更新后的 `Post`。跨板块移动的治理联调见该故事的验收说明。
 
-[US-15 提交举报](../docs/development/us15-reports.md) 已实现 POST /reports、GET /reports、GET /reports/{reportId}、GET /reports/{reportId}/messages、POST /reports/{reportId}/withdrawal、DELETE /reports/{reportId}，接入帖子、评论和私聊选定消息，并提供本人举报记录页面、原内容定位、完整私信选择集及撤回／删除；删除只影响本人历史，保留后台证据。公开举报处理与当前板块处理记录由 US-16 提供；直接隐藏／评论开关会写审计，RESTORE 校验最近隐藏记录并追加审计；私信及平台运营接口仍由 US-17 完成。
+[US-15 提交举报](../docs/development/us15-reports.md) 已实现 POST /reports、GET /reports、GET /reports/{reportId}、GET /reports/{reportId}/messages、POST /reports/{reportId}/withdrawal、DELETE /reports/{reportId}，接入帖子、评论和私聊选定消息，并提供本人举报记录页面、原内容定位、完整私信选择集及撤回／删除；删除只影响本人历史，保留后台证据。公开举报处理与当前板块处理记录由 US-16 提供；直接隐藏／评论开关会写审计，RESTORE 校验最近隐藏记录并追加审计；私信及账号／板块／审计由 [US-17 第一阶段](../docs/development/us17-administration.md)提供，另提供按账号调整 VIP 到期时间，套餐维护及订单查询保留后续规划。
 
 [US-22 套餐与下单](../docs/development/us22-vip-orders.md) 已实现 `GET /membership/plans`、`GET /membership/payment-options` 和 `POST /membership/orders`。dev/test 可验证两种渠道的待支付订单与幂等重试。支付入口、订单查询和发放仍按后续故事交付。
 
@@ -73,6 +73,8 @@ pnpm typecheck
 
 US-02 已将 requireActive 的受限错误改为 ACCOUNT_RESTRICTED，并补充接口测试；其余使用 ResponseStatusException 的兼容错误仍为 REQUEST_REJECTED。所有新业务操作要求通用 500 错误处理；原有 6 条契约保留其兼容定义。
 
+US-17 私信举报由正常管理员直接核查与处置，不再提供分派接口或分派筛选；撤回返回 404，另一管理员抢先结案返回 409 REPORT_ALREADY_RESOLVED。删除板块必须先停用，否则返回 409 BOARD_NOT_DISABLED；删除保留历史内容和审计。部署初始化的 ADMIN_BOOTSTRAP_UNAVAILABLE 仅用于拒绝已有正常管理员或目标缺少真实身份的初始化命令，不提供对应 HTTP 入口。
+
 OAuth 回调固定跳转错误码为 AUTH_CANCELLED、AUTH_CONTEXT_INVALID、AUTH_CODE_INVALID、ACCOUNT_RESTRICTED、PROVIDER_UNAVAILABLE、FEATURE_UNAVAILABLE、LOGIN_FAILED。登录页给出可读提示；不得转发平台 error_description 原文。支付通知应答不采用本表，按 OpenAPI 中的渠道定义执行。
 
 ## 示例
@@ -95,3 +97,7 @@ GET /posts?page=1&size=20&boardId=1&campus=JIADING&keyword=组队；三个筛选
 本次文档与契约由 OpenAI Codex 辅助编写，PR 人工评审和实际实现测试各自留证。设计版本不等同软件 Release。
 
 头像上传使用 multipart/form-data，仅 file 一项，浏览器自动设置 boundary；仍需当前会话的 X-CSRF-TOKEN。400 INVALID_AVATAR 表示图片格式/内容/尺寸不合法，413 AVATAR_TOO_LARGE 表示超出文件或请求上限。保存成功返回版本化同源相对 URL，PublicUser.avatarUrl 可为可信外部 HTTPS 或本站相对地址。图像 GET 仍需正常账号，返回 PNG 与 Cache-Control: no-store。
+
+US-17 管理员保护新增 409 ADMIN_PEER_PROTECTED：角色授权、账号限制/恢复、VIP 改期均不能操作其他管理员；这是目标保护冲突，不应清除操作者仍有效的管理员身份。用户列表额外返回全站 activeAdministratorCount；最后一名正常管理员的身份复选框禁用，自我撤权成功返回广场。
+
+US-17 人工改期新增 409 MEMBERSHIP_STATE_CHANGED，表示表单中的旧期限与数据库不符，应刷新后重新确认。PUT /admin/users/{id}/membership 只调整权益并记录前后值，不改写订单支付状态；详见 [接口说明](api-reference.md)。

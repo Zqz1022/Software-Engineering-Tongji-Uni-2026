@@ -123,7 +123,7 @@ describe('management workspace access', () => {
     await flushPromises()
     expect(wrapper!.get('h1').text()).toBe('管理概览')
     expect(wrapper!.get('.management-scope').text()).toContain('全站公开内容')
-    expect(wrapper!.findAll('.upcoming-tools li')).toHaveLength(6)
+    expect(wrapper!.findAll('.upcoming-tools li')).toHaveLength(1)
     expect(wrapper!.findAll('.upcoming-tools a, .upcoming-tools button')).toHaveLength(0)
     await router.push('/moderation')
     await flushPromises()
@@ -164,6 +164,19 @@ describe('management workspace access', () => {
     expect(router.currentRoute.value.path).toBe('/forbidden')
     expect(wrapper!.find('.management-layout').exists()).toBe(false)
     expect(useSessionStore().canModerate).toBe(false)
+  })
+
+  it('returns to the plaza once after confirmed self revocation without looping session restores', async () => {
+    roles.administrator = true
+    const router = await open('/admin')
+    const previousReads = vi.mocked(api.me).mock.calls.length
+    roles = { administrator: false, moderatedBoardIds: [] }
+    useSessionStore().permissions = { ...roles }
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(wrapper!.find('.management-layout').exists()).toBe(false)
+    expect(wrapper!.text()).toContain('广场')
+    expect(vi.mocked(api.me).mock.calls.length - previousReads).toBe(1)
   })
 
   it('rechecks a revoked administrator grant before navigation', async () => {

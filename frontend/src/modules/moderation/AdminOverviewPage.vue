@@ -1,14 +1,25 @@
 <script setup lang="ts">
 import AppIcon from '../../components/AppIcon.vue'
 
-const upcoming = [
-  { title: '私信举报', description: '分派举报，核查获授权的消息证据。' },
-  { title: '板块管理', description: '创建板块，维护板块信息与启用状态。' },
-  { title: '用户与角色', description: '管理版主范围、账号限制与管理授权。' },
-  { title: 'VIP 套餐', description: '维护会员套餐与上架状态。' },
-  { title: '充值订单', description: '查询订单与支付结果。' },
-  { title: '平台操作审计', description: '查阅账号、权限和运营配置的操作记录。' },
+const available = [
+  {
+    title: '用户与角色',
+    path: '/admin/users',
+    description: '管理账号限制、管理授权和 VIP 到期时间。',
+  },
+  {
+    title: '私信举报',
+    path: '/admin/message-reports',
+    description: '核查被举报的消息证据，直接提交处理结果。',
+  },
+  {
+    title: '板块管理',
+    path: '/admin/boards',
+    description: '创建板块，维护排序与状态，删除已停用板块。',
+  },
+  { title: '平台操作审计', path: '/admin/audit', description: '查询管理操作、处理人和执行时间。' },
 ]
+const upcoming = [{ title: '充值订单', description: '查询订单与支付结果。' }]
 </script>
 
 <template>
@@ -32,6 +43,19 @@ const upcoming = [
         <p>查看直接管理和举报处置的记录，复核并恢复被隐藏的内容。</p>
       </div>
       <span>查看记录 →</span>
+    </RouterLink>
+    <RouterLink
+      v-for="item in available"
+      :key="item.path"
+      class="available-tool history-tool"
+      :to="item.path"
+    >
+      <AppIcon name="shield" />
+      <div>
+        <h2>{{ item.title }}</h2>
+        <p>{{ item.description }}</p>
+      </div>
+      <span>进入管理 →</span>
     </RouterLink>
     <h2 class="upcoming-heading">更多管理功能</h2>
     <ul class="upcoming-tools">

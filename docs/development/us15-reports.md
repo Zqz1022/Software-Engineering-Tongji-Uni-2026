@@ -9,7 +9,7 @@
 - 填写 1—1000 个 Unicode 码点的原因；不接受纯空白。成功显示已提交提示与「待处理」，界面隐藏全站编号，可进入详情。头像菜单的「我的举报」可分页查询本人记录并刷新状态。
 - 提交期间禁止重复点击；网络错误或服务端 500 时提示先查询本人记录确认结果，不自动重发。输入错误保留原因，未认证或受限时更新会话视图。所有原因和正文按纯文本显示。
 
-本故事提供提交和本人查询。US-16／US-17 负责获授权人员的举报队列、证据读取、分派、处置及审计；新举报保存为 OPEN，不能由提交者传入处理状态、处理人或结果。
+本故事提供提交和本人查询。US-16／US-17 负责获授权人员的举报队列、证据读取、处置及审计；新举报保存为 OPEN，不能由提交者传入处理状态、处理人或结果。
 
 ## 待处理举报去重
 
@@ -40,7 +40,7 @@
 | POST /reports/{reportId}/withdrawal | 200 Report；仅本人 OPEN 可撤回，WITHDRAWN 重复请求返回原结果，已结案 409 |
 | DELETE /reports/{reportId} | 204；删除本人已结束记录的可见性，待处理 409，重复删除幂等 |
 
-OpenAPI 的这六个操作为 implemented；Report 包含 withdrawnAt、targetAuthorName、targetLabel、targetUrl。列表和详情响应不返回完整私聊证据；本人选定私信通过独立的 ReportedMessages 响应返回 conversationId、senderId、messages（id、sequence、body、createdAt）。服务器从已保存的 moderation_evidence.source_message_id 读取选择集，再用 ChatEvidence 校验接收者权限，不接受客户端追加消息。本故事的本人接口不暴露被分派管理员或其他举报人信息。公开举报队列、证据和处置由后续 [US-16](us16-moderation.md) 实现；私信分派与处置依 US-17 实施。JSON 整数禁止小数截断；显式 null、非整数或重复的消息编号均不能绕过证据校验。
+OpenAPI 的这六个操作为 implemented；Report 包含 withdrawnAt、targetAuthorName、targetLabel、targetUrl。列表和详情响应不返回完整私聊证据；本人选定私信通过独立的 ReportedMessages 响应返回 conversationId、senderId、messages（id、sequence、body、createdAt）。服务器从已保存的 moderation_evidence.source_message_id 读取选择集，再用 ChatEvidence 校验接收者权限，不接受客户端追加消息。本故事的本人接口不暴露其他举报人信息。公开举报队列、证据和处置由后续 [US-16](us16-moderation.md) 实现；私信核查与处置依 US-17 实施。JSON 整数禁止小数截断；显式 null、非整数或重复的消息编号均不能绕过证据校验。
 
 后端 moderation.ReportService 编排事务，AccountPolicy 校验当前账号；forum.ForumReportEvidence 实现 ForumModeration.snapshotForReport，在提供方模块锁定并核验公开对象。公开证据 PublicEvidence 增加 createdAt，保存内容创建时间。私聊复用现有 ChatEvidence.snapshotReceived，验证接收者、同一会话和同一发送者，只返回指定消息。跨模块不导入其他模块的 Mapper。
 

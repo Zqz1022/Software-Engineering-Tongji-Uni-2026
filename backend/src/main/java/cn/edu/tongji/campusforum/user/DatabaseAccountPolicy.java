@@ -51,6 +51,15 @@ public class DatabaseAccountPolicy implements AccountPolicy {
     }
 
     @Override
+    public void requireManageableAccount(long actorId, long targetId) {
+        requireAdministrator(actorId);
+        // Caller holds both account rows. Check the role even for a restricted target.
+        if (actorId != targetId && permissions.administrator(targetId)) {
+            throw new BusinessException(409, "ADMIN_PEER_PROTECTED", "不能修改其他管理员的授权、账号状态或 VIP 期限");
+        }
+    }
+
+    @Override
     public void requireBoardModerator(long actorId, long boardId) {
         if (!permissions(actorId).canModerate(boardId)) throw forbidden();
     }

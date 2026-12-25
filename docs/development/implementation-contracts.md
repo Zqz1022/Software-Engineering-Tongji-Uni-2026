@@ -32,15 +32,15 @@
 
 | 服务及提供方 | 签名／返回约定 | 调用者 |
 | --- | --- | --- |
-| AccountPolicy（user，张启政） | lockUsers(Set<Long> ids): Map<Long,UserBasic>（事务内按ID升序锁行）；requireActive(long userId): void；requireAdministrator(long actorId): void；requireBoardModerator(long actorId,long boardId): void（管理员也通过） | 全部模块；重新读库，不从前端或持久会话中的旧角色推断 |
+| AccountPolicy（user，张启政） | lockUsers(Set<Long> ids): Map<Long,UserBasic>（事务内按ID升序锁行）；requireActive(long userId): void；requireAdministrator(long actorId): void；requireManageableAccount(actorId,targetId): void（账号锁内拒绝修改其他管理员的授权/状态/VIP期限）；requireBoardModerator(long actorId,long boardId): void（管理员也通过） | 全部模块；重新读库，不从前端或持久会话中的旧角色推断 |
 | UserDirectory（user，张启政） | get(long id): UserBasic；getBatch(Set<Long> ids): Map<Long,UserBasic>；UserBasic=(id,displayName,avatarUrl,campus,status) | forum/chat/membership；批量查询避免列表 N+1，不包含外部身份或会员 |
 | MembershipReader（membership，李灏文） | get(long userId,Instant now): MembershipView；getBatch(Set<Long> ids,Instant now): Map<Long,MembershipView> | user/forum/chat；DTO 字段与 OpenAPI MembershipView 相同；同一次列表共用 now |
 | ForumModeration（forum，刘笑云） | snapshotForReport(actorId,ContentRef): PublicEvidence；applyAction(actorId,ContentRef,action,reason): void（HIDE／RESTORE／评论开关）；inspectContent(actorId,ContentRef): ManagedContent（授权范围内当前状态与正文）；PublicEvidence=(targetType,targetId,authorId,boardId,text,createdAt)；locateForReport(actorId,ContentRef): ContentLocation(label,url) | moderation；内部再次验证可访问性/板块范围。ContentRef 仅 POST/COMMENT，评论 snapshot 含选中评论而非整帖评论 |
 | ChatAccess（chat，周禹佟） | canOpen(actorId,targetId): boolean；只判定双方状态、自聊及双向拉黑，不创建会话 | forum/user 的私聊入口与 PostPermissions；实际打开/发送再次验证 |
 | ChatEvidence（chat，周禹佟） | snapshotReceived(actorId,List<Long> messageIds): MessageEvidence；MessageEvidence=(conversationId,senderId,messages) | moderation；1—20 条，同一发送者/会话，actor 是接收者；只返回所选消息 |
-| BoardAdministration（forum，刘笑云） | list(actorId)、create(actorId,BoardCreate)、update(actorId,boardId,BoardUpdate) | moderation 的 admin HTTP 入口；返回 BoardAdmin，内部核验管理员 |
-| MembershipAdministration（membership，李灏文） | listPlans(actorId)、createPlan(actorId,PlanInput)、updatePlan(actorId,planId,PlanInput)、listOrders(actorId,OrderQuery) | moderation 的 admin HTTP 入口；参数/返回与 OpenAPI 对齐；只读订单不能手工发放 |
-| AccountAdministration（user，张启政） | setRestriction(actorId,targetId,restricted,reason)、replaceRoles(actorId,targetId,RoleUpdate) | moderation；执行最后管理员保护与账号状态更新 |
+| BoardAdministration（forum，刘笑云） | list(actorId)、create(actorId,BoardCreate)、update(actorId,boardId,BoardUpdate)、delete(actorId,boardId) | moderation 的 admin HTTP 入口；创建/更新返回 BoardAdmin；delete 返回是否首次删除，内部核验管理员 |
+| MembershipAdministration（membership，李灏文） | adjustExpiry(actorId,userId,ExpiryUpdate): ExpiryChange；套餐维护及订单查询仍为后续能力 | moderation 的 admin HTTP 入口；参数/返回与 OpenAPI 对齐；人工改期使用独立审计，不修改交易或发放历史；必须在调用方事务内执行 |
+| AccountAdministration（user，张启政） | setRestriction(actorId,targetId,restricted)、replaceRoles(actorId,targetId,RoleUpdate)、removeBoardScope(actorId,boardId)；前者理由由治理编排层校验并与变更同事务写审计 | moderation；执行最后管理员保护与账号状态更新；删除板块时在同一事务清理 user 拥有的版主范围表 |
 | ReportScopeUpdater（moderation，张启政） | movePublicContentScope(postId,newBoardId): void；更新该帖及评论已有举报的 board_id | forum 编辑跨板块时在同一事务发布 PostMoved 领域事件，由 moderation 同步监听调用；不直接修改治理表 |
 | SystemNotifications（notifications，张启政） | reportUpheld(recipientId,auditId,type,targetId,label,reason): void；调用方先锁作者账号 | moderation；成立消息与处置同事务，source_audit_id 防止重复；仅作者可读 |
 | AuditWriter（moderation，张启政） | append(actorId,action,targetType,targetId,reason): Audit（含 id；targetId 为字符串） | 治理编排层在同一事务内调用；不写私聊正文或凭据 |
@@ -57,7 +57,7 @@ PublicUser 由输出组装层组合 UserBasic 和 MembershipReader，auth/user �
 | --- | --- | --- |
 | 公开帖子、评论、主页 | 正常登录账号；隐藏/删除内容及停用板块不向普通接口返回 | 作者可编辑/删除；版主限板块、管理员全站，通过治理入口处置 |
 | 私聊、订单、本人举报 | 只限会话参与者／购买人／举报人，其他人统一 404 | 消息还检查双方账号和双向拉黑；本人订单只可按平台事实改变状态 |
-| 私聊举报证据 | 仅分派给该举报的正常管理员；普通版主不能看 | 举报人只提交自己收到的指定消息；可通过本人举报的 /messages 接口查阅完整选择集，不能读取他人的举报或追加上下文；元数据队列不返回正文 |
+| 私聊举报证据 | 正常管理员（仅访问指定举报的证据）；普通版主不能看 | 举报人只提交自己收到的指定消息；可通过本人举报的 /messages 接口查阅完整选择集，不能读取他人的举报或追加上下文；元数据队列不返回正文 |
 | VIP 装扮 | 目录可看，PublicUser 返回实际生效展示 | 非 null 选择要求有效 VIP；到期不取消管理权限 |
 | 管理界面 | 实时权限决定入口与板块范围 | 服务端逐次核验；管理员不能限制本人或移除最后一个正常管理员 |
 
@@ -84,3 +84,5 @@ US-02 头像范围以 [2026-12-11 变更记录](../requirements/changes/CR-2026-
 US-16 按[合并举报与通知变更](../requirements/changes/CR-2026-12-21-us16-report-groups.md)更新：公开队列按对象合并，WITHDRAWN 不向管理接口返回；批量处置要求精确 reportIds 集合，成立时同事务写入作者系统消息。
 
 公开内容处理记录与恢复按[2026-12-22 变更](../requirements/changes/CR-2026-12-22-us16-content-history.md)实施：ForumModeration 核验恢复条件，moderation 校验 expectedHideAuditId 并同事务追加审计；旧审计与举报结论不删除。
+
+US-17 第一阶段按 [2026-12-23 变更](../requirements/changes/CR-2026-12-23-us17-administration.md)实施：AccountAdministration、BoardAdministration 已落地；角色／限制统一锁 administration_guard。AccountRestricted 提交后由 chat 关闭连接。私信证据从举报时保存的快照读取，只返回正常管理员；元数据及全局审计不包含核查文本。MembershipAdministration 已按 [会员管理变更](../requirements/changes/CR-2026-12-23-vip-administration.md)提供人工改期；与续费共享账号 → 权益锁序，校验旧期限并同事务审计。

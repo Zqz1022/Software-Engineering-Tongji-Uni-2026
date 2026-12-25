@@ -23,6 +23,11 @@ public class NotificationService implements SystemNotifications {
     @Override
     @Transactional(propagation=Propagation.MANDATORY)
     public void reportUpheld(long recipientId, long auditId, String type, long targetId, String label, String reason) {
+        if ("MESSAGE".equals(type)) {
+            messages.insert(recipientId,auditId,type,targetId,"私信举报","私信举报处理通知",
+                    "你发送的私信经核查违反社区交流规范，账号已被限制。",clock.instant().truncatedTo(ChronoUnit.MILLIS));
+            return;
+        }
         String kind = "POST".equals(type) ? "帖子" : "评论";
         messages.insert(recipientId, auditId, type, targetId, label, "你的" + kind + "举报成立",
                 "你的" + kind + "经核查违反社区规范，已作隐藏处理。处理理由：" + reason,

@@ -98,7 +98,6 @@
 | GET /reports/{reportId} | getMyReport | 读取本人举报状态 |
 | GET /moderation/reports | listModerationReports | 读取有权处理的举报队列 |
 | GET /moderation/reports/{reportId}/evidence | getReportEvidence | 读取获授权的指定举报证据 |
-| PUT /moderation/reports/{reportId}/assignment | assignReport | 由管理员分派私聊举报 |
 | POST /moderation/reports/{reportId}/resolution | resolveReport | 按权限处理举报并记录理由 |
 | POST /moderation/content-actions | moderateContent | 按板块授权处置公开内容；RESTORE 携带最近隐藏审计 ID 并填写复核理由 |
 | GET /moderation/content-actions | listContentActions | 按当前板块范围分页读取直接操作与举报处置历史 |
@@ -113,6 +112,7 @@
 | POST /admin/membership/plans | createPlan | 管理员创建套餐 |
 | PUT /admin/membership/plans/{planId} | updatePlan | 管理员修改或下架套餐 |
 | GET /admin/membership/orders | listAdminOrders | 管理员查询订单 |
+| DELETE /admin/boards/{boardId} | deleteBoard | 删除已停用板块并保留历史 |
 | GET /admin/audit-events | listAuditEvents | 管理员查询治理操作记录 |
 
 ### 开发环境

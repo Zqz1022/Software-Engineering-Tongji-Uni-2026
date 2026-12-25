@@ -63,7 +63,7 @@ V9 提供实时角色与 audit_event。V10 新增 moderation_report.resolution_a
 
 锁顺序：涉及的账号按 ID 升序（版主和内容作者）→ 当前板块 → 帖子 → 评论 → 对象下的举报 → 审计和系统消息写入。内容锁与举报提交／移动共用，举报锁与撤回共用；当前读重新核验板块、状态和集合。瞬时失败整体重试至多三次。通知服务通过 notifications/api/SystemNotifications 在同一事务内调用，无公开创建系统消息的接口。
 
-US-17 的私信分派、证据和处置仍为 planned，使用独立的按举报编号接口，本轮不向版主或管理员开放私信数据。HTTP 开发契约以 OpenAPI 中对应操作为准。
+US-16 交付时私信接口为 planned；现已由 [US-17 第一阶段](us17-administration.md)实现独立队列、证据和直接处置。公开队列仍不返回私信，版主不能读私信证据。HTTP 开发契约以 OpenAPI 中对应操作为准。
 
 RESTORE 仍提交到 content-actions，必须携带详情返回的 expectedHideAuditId（取 restoreAuditId）。锁定账号→当前板块→父帖→评论→最近可见性审计后核验，不能使用旧页面覆盖后续隐藏／恢复；冲突返回 CONTENT_STATE_CHANGED。展示条件与状态写入由 ForumModeration 负责，审计与业务同事务，无新增迁移。原有举报请求的幂等重放只返回结果，不会重新隐藏已恢复内容。
 

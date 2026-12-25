@@ -1,0 +1,133 @@
+.admin-page {
+  max-width: 1050px;
+  margin: auto;
+}
+.admin-page header,
+.admin-tools,
+.admin-actions,
+.admin-pagination {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  margin-bottom: 1rem;
+}
+.admin-tools {
+  align-items: flex-end;
+}
+.admin-tools input,
+.admin-tools select,
+.admin-tools > button {
+  box-sizing: border-box;
+  height: 2.75rem;
+}
+.admin-page header {
+  justify-content: space-between;
+}
+.admin-page h1 {
+  font-size: 1.6rem;
+  margin-bottom: 0.6rem;
+}
+.admin-page h2 {
+  font-size: 1.1rem;
+}
+.admin-page p {
+  overflow-wrap: anywhere;
+}
+.admin-page .muted {
+  color: #607583;
+  font-size: 0.9rem;
+}
+.admin-page button,
+.admin-page input,
+.admin-page select,
+.admin-page textarea {
+  font: inherit;
+  border: 1px solid #bacdd8;
+  border-radius: 6px;
+  padding: 0.55rem 0.75rem;
+  max-width: 100%;
+}
+.admin-page button {
+  cursor: pointer;
+  background: white;
+  color: #245671;
+}
+.admin-page button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.admin-page button.primary {
+  background: #245671;
+  color: white;
+}
+.admin-page label {
+  display: grid;
+  gap: 0.4rem;
+}
+.admin-page label.check {
+  display: flex;
+  align-items: center;
+}
+.admin-page textarea {
+  width: 100%;
+  min-height: 90px;
+  resize: vertical;
+}
+.admin-cards {
+  list-style: none;
+  padding: 0;
+}
+.admin-card,
+.admin-editor {
+  border: 1px solid #dce5e9;
+  background: white;
+  border-radius: 10px;
+  padding: 1.25rem;
+  margin-bottom: 1rem;
+  overflow-wrap: anywhere;
+}
+.admin-editor {
+  display: grid;
+  gap: 1rem;
+}
+.admin-card blockquote {
+  white-space: pre-wrap;
+  margin: 0.8rem 0;
+  padding: 0.7rem;
+  background: #f3f6f8;
+  border-left: 3px solid #b5cedb;
+}
+.admin-page [role='alert'] {
+  color: #a53630;
+}
+.admin-pagination {
+  justify-content: center;
+  margin-top: 1.5rem;
+}
+.admin-page fieldset {
+  border: 1px solid #dce5e9;
+  display: grid;
+  gap: 0.5rem;
+}
+.admin-page time {
+  color: #607583;
+  font-size: 0.85rem;
+}
+@media (max-width: 600px) {
+  .admin-tools > label {
+    width: 100%;
+  }
+  .admin-card,
+  .admin-editor {
+    padding: 1rem;
+  }
+}
+
+.admin-card > .admin-editor {
+  margin: 1rem 0 0;
+  background: #f7fafb;
+}
+.admin-page button.danger {
+  color: #a53630;
+}

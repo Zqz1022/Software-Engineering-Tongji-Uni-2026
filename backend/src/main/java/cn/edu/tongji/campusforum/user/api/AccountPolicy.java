@@ -9,5 +9,6 @@ public interface AccountPolicy {
     void requireActive(long userId);
     PermissionSet permissions(long userId);
     void requireAdministrator(long actorId);
+    void requireManageableAccount(long actorId, long targetId);
     void requireBoardModerator(long actorId, long boardId);
 }

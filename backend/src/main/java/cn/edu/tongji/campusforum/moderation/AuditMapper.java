@@ -42,7 +42,7 @@ interface AuditMapper {
     List<ModerationModels.Activity> activities(@Param("actorId") long actorId, @Param("administrator") boolean administrator,
             @Param("query") ModerationModels.ActivityQuery query, @Param("offset") long offset);
     @Select("""
-            SELECT a.id,a.actor_id,a.action,a.target_type,a.target_id,a.reason,a.created_at,a.result FROM audit_event a
+            SELECT a.id,a.actor_id,a.action,a.target_type,a.target_id,a.reason,a.created_at,a.result,a.previous_expires_at,a.new_expires_at FROM audit_event a
             WHERE ((a.target_type=#{type} AND a.target_id=CAST(#{id} AS CHAR))
                 OR (a.target_type='REPORT' AND EXISTS (
                     SELECT 1 FROM moderation_report r WHERE a.target_id=CAST(r.id AS CHAR)
@@ -51,8 +51,8 @@ interface AuditMapper {
             """)
     AuditWriter.Audit latestVisibility(@Param("type") String type, @Param("id") long id);
     @Insert("""
-            INSERT INTO audit_event(actor_id,action,target_type,target_id,reason,created_at)
-            VALUES(#{actorId},#{action},#{targetType},#{targetId},#{reason},#{now})
+            INSERT INTO audit_event(actor_id,action,target_type,target_id,reason,created_at,previous_expires_at,new_expires_at)
+            VALUES(#{actorId},#{action},#{targetType},#{targetId},#{reason},#{now},#{previousExpiresAt},#{newExpiresAt})
             """)
     @Options(useGeneratedKeys=true, keyProperty="id")
     void insert(NewAudit row);
@@ -61,6 +61,7 @@ interface AuditMapper {
         final long actorId;
         final String action, targetType, targetId, reason;
         final Instant now;
+        Instant previousExpiresAt, newExpiresAt;
         NewAudit(long actorId, String action, String targetType, String targetId, String reason, Instant now) {
             this.actorId=actorId; this.action=action; this.targetType=targetType;
             this.targetId=targetId; this.reason=reason; this.now=now;

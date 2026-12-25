@@ -50,6 +50,14 @@ public class ChatSocketHandler extends TextWebSocketHandler implements SubProtoc
         connections.remove(session.getId());
         synchronized (session) { if (session.isOpen()) session.close(new CloseStatus(code)); }
     }
+    @org.springframework.transaction.event.TransactionalEventListener(phase=org.springframework.transaction.event.TransactionPhase.AFTER_COMMIT)
+    public void accountRestricted(cn.edu.tongji.campusforum.user.api.AccountRestricted event) {
+        for (WebSocketSession connection : connections.values()) {
+            if (!Long.valueOf(event.userId()).equals(connection.getAttributes().get("userId"))) continue;
+            try { close(connection,4403); }
+            catch (IOException failure) { LOG.warn("Unable to close restricted account socket: {}",event.userId()); }
+        }
+    }
     private boolean authorized(WebSocketSession connection) throws IOException {
         var stored = sessions.findById((String) connection.getAttributes().get("httpSessionId"));
         long user = (Long) connection.getAttributes().get("userId");
