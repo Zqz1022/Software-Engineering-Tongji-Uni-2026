@@ -15,7 +15,7 @@
 
 ## 1. 分支与需求基线
 
-框架已经通过 PR #40 合入 main。当前开发需求以已发布的 SRS 1.0 加[US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md)、用户故事清单及配套场景为依据；概要设计草稿入口为[HLD-0.5](../design/outline-design-specification.md)。
+框架已经通过 PR #40 合入 main。当前开发需求以已发布的 SRS 1.0 加[US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md)、用户故事清单及配套场景为依据；概要设计规约入口为[HLD-1.0](../design/outline-design-specification.md)。
 
 [四人实施与联调约定](implementation-contracts.md)集中描述模块间开发契约及集成顺序。技术实现不得自行改变故事验收标准；需求变化通过 Issue 提出并在 PR 中记录评审结果。
 
