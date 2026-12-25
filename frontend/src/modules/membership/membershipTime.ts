@@ -9,8 +9,12 @@ export function nextCheck(ms: number) {
   return Math.min(ms, 2_147_483_647)
 }
 
+function isLive(item: MembershipView | undefined, current: number) {
+  return !!item && item.active && !!item.expiresAt && Date.parse(item.expiresAt) > current
+}
+
 // This clock can only remove stale styling. The server decides who has privileges.
-export function useGoldName(read: () => (MembershipView | undefined)[]) {
+export function useMembershipClock(read: () => (MembershipView | undefined)[]) {
   const now = ref(membershipNow())
   const update = () => {
     now.value = membershipNow()
@@ -21,7 +25,7 @@ export function useGoldName(read: () => (MembershipView | undefined)[]) {
     const current = Math.max(now.value, membershipNow())
     let nearest = Infinity
     for (const item of read()) {
-      if (!item?.active || !item.goldName || !item.expiresAt) continue
+      if (!item?.active || !item.expiresAt) continue
       const deadline = Date.parse(item.expiresAt)
       if (deadline > current) nearest = Math.min(nearest, deadline)
     }
@@ -30,9 +34,15 @@ export function useGoldName(read: () => (MembershipView | undefined)[]) {
       cleanup(() => clearTimeout(timer))
     }
   })
-  return (item: MembershipView) =>
-    item.active &&
-    item.goldName &&
-    !!item.expiresAt &&
-    Date.parse(item.expiresAt) > Math.max(now.value, membershipNow())
+  return {
+    isActive: (item?: MembershipView) => isLive(item, Math.max(now.value, membershipNow())),
+    showGold: (item?: MembershipView) =>
+      !!item?.goldName && isLive(item, Math.max(now.value, membershipNow())),
+    decorationCode: (item?: MembershipView) =>
+      isLive(item, Math.max(now.value, membershipNow())) ? (item?.decorationCode ?? null) : null,
+  }
+}
+
+export function useGoldName(read: () => (MembershipView | undefined)[]) {
+  return useMembershipClock(read).showGold
 }

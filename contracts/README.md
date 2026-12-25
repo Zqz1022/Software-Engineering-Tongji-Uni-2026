@@ -26,6 +26,8 @@ US-03 广场使用 `GET /boards`、`GET /campuses` 和 `GET /posts`。[US-09 搜
 
 会员状态读取和到期规则见 [US-26](../docs/development/us26-vip-renewal.md)。
 
+[US-25 金色昵称与主页装扮](../docs/development/us25-vip-decoration.md) 已实现 `GET /membership/decorations` 和 `PUT /membership/me/decoration`，提供平台内置静态装扮目录、VIP 专属设置与清除、以及帖子／评论／个人主页统一的金色昵称和主页装扮展示。
+
 在 frontend 目录执行：
 
 ```sh

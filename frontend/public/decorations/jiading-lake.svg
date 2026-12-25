@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 200" width="640" height="200" role="img" aria-label="嘉定星湖主页装扮">
+  <defs>
+    <linearGradient id="jd-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#17384d"/>
+      <stop offset="56%" stop-color="#1f536e"/>
+      <stop offset="100%" stop-color="#2c6f88"/>
+    </linearGradient>
+    <linearGradient id="jd-water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.02"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="200" fill="url(#jd-bg)"/>
+  <rect y="124" width="640" height="76" fill="url(#jd-water)"/>
+  <g stroke="#d8eef7" stroke-opacity="0.28" stroke-width="1.2" fill="none">
+    <path d="M 426 52 L 484 36 L 542 64 L 592 42"/>
+    <path d="M 484 36 L 512 88 L 542 64"/>
+    <line x1="64" y1="146" x2="218" y2="146"/>
+    <line x1="112" y1="164" x2="292" y2="164"/>
+    <line x1="418" y1="154" x2="574" y2="154"/>
+    <line x1="464" y1="172" x2="556" y2="172"/>
+  </g>
+  <g fill="#f5e6be">
+    <circle cx="426" cy="52" r="2.6" fill-opacity="0.82"/>
+    <circle cx="484" cy="36" r="3.4" fill-opacity="0.92"/>
+    <circle cx="542" cy="64" r="2.8" fill-opacity="0.86"/>
+    <circle cx="592" cy="42" r="2.2" fill-opacity="0.75"/>
+    <circle cx="512" cy="88" r="2.4" fill-opacity="0.8"/>
+    <circle cx="358" cy="34" r="1.8" fill-opacity="0.65"/>
+    <circle cx="294" cy="62" r="1.6" fill-opacity="0.55"/>
+  </g>
+</svg>

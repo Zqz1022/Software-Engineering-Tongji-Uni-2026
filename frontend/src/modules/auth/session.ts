@@ -1,6 +1,13 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { api, ApiError, type PermissionSet, type PublicUser, type User } from '../../api/client'
+import {
+  api,
+  ApiError,
+  type MembershipView,
+  type PermissionSet,
+  type PublicUser,
+  type User,
+} from '../../api/client'
 
 export const useSessionStore = defineStore('session', () => {
   const user = ref<User | null>(null)
@@ -35,6 +42,12 @@ export const useSessionStore = defineStore('session', () => {
 
   function applyAvatar(userId: number, url: string) {
     if (user.value?.id === userId && profile.value?.id === userId) profile.value.avatarUrl = url
+  }
+
+  function applyMembership(userId: number, membership: MembershipView) {
+    if (user.value?.id === userId && profile.value?.id === userId) {
+      profile.value = { ...profile.value, membership }
+    }
   }
 
   async function restore() {
@@ -79,6 +92,7 @@ export const useSessionStore = defineStore('session', () => {
     avatarUrl,
     applyProfile,
     applyAvatar,
+    applyMembership,
     restore,
     login,
     logout,

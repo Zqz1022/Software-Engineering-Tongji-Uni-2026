@@ -5,6 +5,8 @@ import { api, ApiError, type Order, type Plan } from '../../api/client'
 import { useSessionStore } from '../auth/session'
 import VipPage from './VipPage.vue'
 
+vi.mock('vue-router', () => ({ useRouter: () => ({ replace: vi.fn() }) }))
+
 const plans: Plan[] = [
   { id: 1, name: '月度会员', priceFen: 1000, currency: 'CNY', durationDays: 30, enabled: true },
   { id: 9, name: '假期套餐', priceFen: 1, currency: 'CNY', durationDays: 7, enabled: true },
@@ -40,6 +42,7 @@ beforeEach(() => {
     goldName: false,
     decorationCode: null,
   })
+  vi.spyOn(api, 'listDecorations').mockResolvedValue({ items: [] })
   vi.spyOn(api, 'listPaymentOptions').mockResolvedValue(options)
   vi.spyOn(api, 'createOrder').mockResolvedValue(order)
   screen = Object.assign(new EventTarget(), { matches: false })
@@ -52,7 +55,9 @@ afterEach(() => {
 })
 
 async function open() {
-  wrapper = mount(VipPage)
+  wrapper = mount(VipPage, {
+    global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+  })
   await flushPromises()
 }
 async function submit() {

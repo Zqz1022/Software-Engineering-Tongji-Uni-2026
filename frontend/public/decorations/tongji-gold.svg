@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 200" width="640" height="200" role="img" aria-label="同济金辉主页装扮">
+  <defs>
+    <linearGradient id="tg-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fdf7e7"/>
+      <stop offset="52%" stop-color="#f7e8c2"/>
+      <stop offset="100%" stop-color="#eed497"/>
+    </linearGradient>
+    <linearGradient id="tg-line" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#b88424" stop-opacity="0.12"/>
+      <stop offset="50%" stop-color="#91620d" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#b88424" stop-opacity="0.16"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="200" fill="url(#tg-bg)"/>
+  <g fill="none" stroke="url(#tg-line)" stroke-width="1.5">
+    <path d="M 0 158 Q 160 112 320 144 T 640 120"/>
+    <path d="M 0 176 Q 190 132 360 162 T 640 142"/>
+    <circle cx="520" cy="76" r="66"/>
+    <circle cx="520" cy="76" r="46"/>
+    <circle cx="520" cy="76" r="24"/>
+  </g>
+  <g stroke="#91620d" stroke-opacity="0.24" stroke-width="1.2" fill="none">
+    <path d="M 454 76 H 586 M 520 10 V 142"/>
+    <rect x="488" y="44" width="64" height="64" transform="rotate(45 520 76)"/>
+    <path d="M 44 42 H 158 M 44 54 H 116"/>
+  </g>
+  <circle cx="520" cy="76" r="5" fill="#91620d" fill-opacity="0.45"/>
+</svg>

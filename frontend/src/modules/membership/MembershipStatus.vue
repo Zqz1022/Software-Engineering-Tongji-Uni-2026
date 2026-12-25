@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { api, type MembershipView } from '../../api/client'
 import { membershipNow, nextCheck } from './membershipTime'
 
+const emit = defineEmits<{ updated: [MembershipView | undefined] }>()
 const status = ref<MembershipView>()
 const unavailable = ref(false)
 const beijing = new Intl.DateTimeFormat('zh-CN', {
@@ -22,6 +23,7 @@ async function refresh() {
     const value = await api.getMyMembership()
     if (current !== version) return
     status.value = value
+    emit('updated', value)
     if (value.active && value.expiresAt) {
       // Re-read at expiry in case another session has renewed the account.
       const remaining = Date.parse(value.expiresAt) - membershipNow()
@@ -37,6 +39,7 @@ async function refresh() {
     if (current !== version) return
     status.value = undefined
     unavailable.value = true
+    emit('updated', undefined)
   }
 }
 

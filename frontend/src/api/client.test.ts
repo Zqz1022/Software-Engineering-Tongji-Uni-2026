@@ -4,6 +4,54 @@ import { api, ApiError } from './client'
 afterEach(() => vi.unstubAllGlobals())
 
 describe('API client', () => {
+  it('lists platform decorations and updates decoration selection with CSRF', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({
+          items: [
+            {
+              code: 'tongji-gold',
+              name: '同济金辉',
+              previewPath: '/decorations/tongji-gold.svg',
+              vipOnly: true,
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ headerName: 'X-CSRF-TOKEN', token: 'decor-token' }))
+      .mockResolvedValueOnce(
+        Response.json({
+          active: true,
+          expiresAt: '2028-05-31T12:00:00.000Z',
+          goldName: true,
+          decorationCode: 'tongji-gold',
+        }),
+      )
+    vi.stubGlobal('fetch', fetch)
+    await expect(api.listDecorations()).resolves.toMatchObject({
+      items: [{ code: 'tongji-gold', vipOnly: true }],
+    })
+    await expect(api.setMyDecoration({ decorationCode: 'tongji-gold' })).resolves.toMatchObject({
+      goldName: true,
+      decorationCode: 'tongji-gold',
+    })
+    const sameOrigin = { credentials: 'same-origin' }
+    expect(fetch.mock.calls).toEqual([
+      ['/api/v1/membership/decorations', sameOrigin],
+      ['/api/v1/auth/csrf', sameOrigin],
+      [
+        '/api/v1/membership/me/decoration',
+        {
+          ...sameOrigin,
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': 'decor-token' },
+          body: JSON.stringify({ decorationCode: 'tongji-gold' }),
+        },
+      ],
+    ])
+  })
+
   it('loads the VIP catalog and creates an order with only the selection and a request key', async () => {
     const fetch = vi
       .fn()

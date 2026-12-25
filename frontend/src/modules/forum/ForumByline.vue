@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import type { PublicUser } from '../../api/client'
 import UserAvatar from '../../components/UserAvatar.vue'
-import { useGoldName } from '../membership/membershipTime'
+import VipNickname from '../membership/VipNickname.vue'
 
-const props = defineProps<{ author: PublicUser; createdAt: string }>()
-const showGold = useGoldName(() => [props.author.membership])
+defineProps<{ author: PublicUser; createdAt: string }>()
 const date = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai',
   year: 'numeric',
@@ -20,7 +19,7 @@ const date = new Intl.DateTimeFormat('zh-CN', {
   <div class="byline">
     <RouterLink class="author" :to="{ name: 'user-profile', params: { userId: author.id } }">
       <UserAvatar :src="author.avatarUrl" :alt="author.displayName + '的头像'" />
-      <span :class="{ gold: showGold(author.membership) }">{{ author.displayName }}</span>
+      <VipNickname :name="author.displayName" :membership="author.membership" />
     </RouterLink>
     <time :datetime="createdAt">{{ date.format(new Date(createdAt)) }}</time>
   </div>
@@ -60,9 +59,6 @@ const date = new Intl.DateTimeFormat('zh-CN', {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.gold {
-  color: #91620d;
 }
 @media (max-width: 650px) {
   .byline {
