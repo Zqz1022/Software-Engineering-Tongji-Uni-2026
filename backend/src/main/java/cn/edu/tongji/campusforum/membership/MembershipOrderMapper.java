@@ -29,6 +29,15 @@ interface MembershipOrderMapper {
                    buyer_id, provider_request_started FROM membership_order
             """;
 
+    @Select("SELECT COUNT(*) FROM membership_order WHERE buyer_id = #{buyerId}")
+    long countByBuyer(long buyerId);
+
+    @Select(ORDERS + """
+            WHERE buyer_id = #{buyerId}
+            ORDER BY created_at DESC, id DESC LIMIT #{size} OFFSET #{offset}
+            """)
+    List<Row> listByBuyer(long buyerId, int size, long offset);
+
     @Select(ORDERS + " WHERE id = #{orderId} AND buyer_id = #{buyerId}")
     Row findOwned(String orderId, long buyerId);
 

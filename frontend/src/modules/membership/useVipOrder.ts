@@ -16,17 +16,8 @@ const rejectionMessages: Record<string, string> = {
   FEATURE_UNAVAILABLE: '该支付方式暂不可用，请重新选择。',
 }
 
-export function useVipOrder() {
+export function useOrderAccess() {
   const session = useSessionStore()
-  const plans = ref<Plan[]>([])
-  const options = ref<PaymentOptions['items']>([])
-  const loading = ref(false)
-  const sending = ref(false)
-  const error = ref('')
-  const receipt = ref<Order>()
-  const retry = ref<OrderInput>()
-  let version = 0
-
   function denied(cause: unknown) {
     if (
       cause instanceof ApiError &&
@@ -40,6 +31,21 @@ export function useVipOrder() {
     }
     return false
   }
+
+  return denied
+}
+
+export function useVipOrder() {
+  const session = useSessionStore()
+  const denied = useOrderAccess()
+  const plans = ref<Plan[]>([])
+  const options = ref<PaymentOptions['items']>([])
+  const loading = ref(false)
+  const sending = ref(false)
+  const error = ref('')
+  const receipt = ref<Order>()
+  const retry = ref<OrderInput>()
+  let version = 0
 
   async function load(message = '') {
     const current = ++version
