@@ -39,6 +39,7 @@ nvm 为不同 Node 版本分别维护全局工具。在一个 Node 版本中安�
 
 - [US-25 金色昵称与主页装扮](us25-vip-decoration.md)说明平台内置装扮目录、VIP 专属设置与清除、以及帖子／评论／个人主页统一展示。
 - [US-26 会员续费与到期](us26-vip-renewal.md)说明本人状态、发放事务边界、并发续期及过期后的展示规则。
+- [US-28 支付通知幂等、核验与恢复](us28-payment-idempotency.md)说明验签、补偿、关单竞态和 dev/test 替身边界。
 
 - [US-22 选择 VIP 套餐与下单](us22-vip-orders.md)提供在售套餐、渠道可用性与本人订单快照。演示数据仅在 dev/test 加载。
 - [US-15 提交举报](us15-reports.md)：帖子／评论举报、私聊选定消息举报及本人举报查询；V7 保存举报与最小证据快照。
@@ -85,7 +86,7 @@ Spring Boot、MyBatis、Flyway 等库的具体版本固定在 pom 和父 BOM 中
 
 接口规范见 [契约维护说明](../../contracts/README.md)。后端请求校验失败返回 400，未认证返回 401，权限或 CSRF 不通过返回 403；前端不把失败展示成成功。Cookie 不进入 localStorage，会员及管理身份由后端判定。
 
-新增业务接口必须校验账号状态和资源权限。当前框架通过 `UserService.requireActive` 统一查询账号状态，板块接口展示其调用方式；登录身份不自动意味着可以访问任意订单、会话或管理功能。禁止在整个 API 上关闭 CSRF；未来外部支付通知按其特定路径配置并独立验签。
+新增业务接口必须校验账号状态和资源权限。当前框架通过 `UserService.requireActive` 统一查询账号状态，板块接口展示其调用方式；登录身份不自动意味着可以访问任意订单、会话或管理功能。禁止在整个 API 上关闭 CSRF；仅两个平台通知的精确 POST 路径豁免并独立验签，刷新和关单仍要求 CSRF。
 
 新建迁移使用 `V3__描述.sql` 等版本名，合并前检查与 main 的版本冲突。已合并且被共享数据库执行过的脚本保持不变，变更新增迁移。开发身份使用单独目录下的可重复迁移，普通业务迁移不混入开发身份。测试不连接开发库或部署数据库。
 
@@ -100,7 +101,7 @@ Spring Boot、MyBatis、Flyway 等库的具体版本固定在 pom 和父 BOM 中
 | 前端检查 | frontend 中 `pnpm format:check`、`pnpm api:check`、`pnpm typecheck`、`pnpm test`、`pnpm build` |
 | 浏览器验收 | 开发数据库和后端 dev 服务运行；frontend 中安装 Playwright Chromium，再执行 `pnpm test:e2e`，测试自动启动 Vite |
 
-后端测试报告位于 `backend/target/surefire-reports` 和 `failsafe-reports`，JaCoCo HTML 报告位于 `backend/target/site/jacoco/index.html`。覆盖率范围是当前 Java 实现，不能代表尚未实现的登录、私聊或支付模块已覆盖。浏览器报告位于 `frontend/playwright-report`；CI 上传这些报告。
+后端测试报告位于 `backend/target/surefire-reports` 和 `failsafe-reports`，JaCoCo HTML 报告位于 `backend/target/site/jacoco/index.html`。覆盖率范围是当前 Java 实现，不能代表真实登录或支付渠道已完成联调。浏览器报告位于 `frontend/playwright-report`；CI 上传这些报告。
 
 CI 的三个检查名为 Frontend checks、Backend checks、Browser checks。首次推送工作流后，在 main 保护规则中将它们设为必需检查。保护规则、Reviewer 和 CODEOWNERS 的远端设置由仓库管理员维护；本次框架不替代实际人工评审记录。
 

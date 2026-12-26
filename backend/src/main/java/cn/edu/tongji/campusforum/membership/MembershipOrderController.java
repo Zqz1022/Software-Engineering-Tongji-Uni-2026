@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,9 +18,29 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/membership")
 class MembershipOrderController {
     private final MembershipOrderService orders;
+    private final MembershipOrderRecoveryService recovery;
 
-    MembershipOrderController(MembershipOrderService orders) {
+    MembershipOrderController(MembershipOrderService orders, MembershipOrderRecoveryService recovery) {
         this.orders = orders;
+        this.recovery = recovery;
+    }
+
+    @PostMapping("/orders/{orderId}/refresh")
+    MembershipOrder refreshOrder(Principal principal, @PathVariable String orderId,
+            @RequestParam Map<String, String> params) {
+        rejectParameters(params);
+        return recovery.refreshOrder(Long.parseLong(principal.getName()), orderId);
+    }
+
+    @PostMapping("/orders/{orderId}/close")
+    MembershipOrder closeOrder(Principal principal, @PathVariable String orderId,
+            @RequestParam Map<String, String> params) {
+        rejectParameters(params);
+        return recovery.closeOrder(Long.parseLong(principal.getName()), orderId);
+    }
+
+    private static void rejectParameters(Map<String, String> params) {
+        if (!params.isEmpty()) throw new BusinessException(400, "INVALID_REQUEST", "不接受查询参数");
     }
 
     record Items<T>(List<T> items) {}

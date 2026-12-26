@@ -27,6 +27,7 @@ export class ApiError extends Error {
     public readonly status: number,
     public readonly code: string,
     message: string,
+    public readonly retryAfter?: number,
   ) {
     super(message)
   }
@@ -47,10 +48,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   if (!response.ok) {
     const body = await response.json().catch(() => null)
+    const header = response.headers?.get?.('Retry-After')
+    const retryAfter = header && /^\d+$/.test(header) ? Number(header) : 0
     throw new ApiError(
       response.status,
       body?.code ?? 'REQUEST_FAILED',
       body?.message ?? '请求失败，请稍后重试',
+      Number.isSafeInteger(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
     )
   }
   if (response.status === 204) return undefined as T
@@ -205,6 +209,8 @@ export const api = {
     write<MembershipView>('PUT', '/membership/me/decoration', input),
   listPaymentOptions: () => request<PaymentOptions>('/membership/payment-options'),
   createOrder: (input: OrderInput) => write<Order>('POST', '/membership/orders', input),
+  refreshOrder: (orderId: string) => write<Order>('POST', `/membership/orders/${orderId}/refresh`),
+  closeOrder: (orderId: string) => write<Order>('POST', `/membership/orders/${orderId}/close`),
   publicProfile: (id: number) => request<PublicUser>(`/users/${id}/profile`),
   conversations: (page = 1) =>
     request<components['schemas']['ConversationPage']>(`/chat/conversations?page=${page}&size=100`),
