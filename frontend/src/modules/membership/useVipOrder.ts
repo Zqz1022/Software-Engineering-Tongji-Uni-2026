@@ -2,6 +2,7 @@ import { onBeforeUnmount, ref, watch } from 'vue'
 import {
   api,
   ApiError,
+  type Checkout,
   type Order,
   type OrderInput,
   type PaymentOptions,
@@ -45,6 +46,12 @@ export function useVipOrder() {
   const sending = ref(false)
   const error = ref('')
   const receipt = ref<Order>()
+  const qrCheckout = ref<Checkout>()
+  let qrVersion = 0
+  function clearQr() {
+    qrVersion++
+    qrCheckout.value = undefined
+  }
   const paying = ref(false)
   const retry = ref<OrderInput>()
   let version = 0
@@ -73,7 +80,13 @@ export function useVipOrder() {
     paying.value = true
     error.value = ''
     try {
-      await openCheckout(receipt.value.id, mobile ? 'MOBILE' : 'DESKTOP', () => version === current)
+      const request = qrVersion
+      const result = await openCheckout(
+        receipt.value.id,
+        mobile ? 'MOBILE' : 'DESKTOP',
+        () => version === current && request === qrVersion,
+      )
+      if (result) qrCheckout.value = result
     } catch (cause) {
       if (version === current && !denied(cause)) error.value = checkoutError(cause)
     } finally {
@@ -86,6 +99,7 @@ export function useVipOrder() {
     paying.value = false
     savePending(session.user.id)
     retry.value = undefined
+    clearQr()
     receipt.value = undefined
     void load()
   }
@@ -135,6 +149,7 @@ export function useVipOrder() {
     (buyer) => {
       version++
       paying.value = sending.value = loading.value = false
+      clearQr()
       receipt.value = undefined
       plans.value = []
       options.value = []
@@ -146,5 +161,19 @@ export function useVipOrder() {
   )
   onBeforeUnmount(() => version++)
 
-  return { plans, options, loading, sending, error, receipt, retry, startOver, submit, paying, pay }
+  return {
+    plans,
+    options,
+    loading,
+    sending,
+    error,
+    receipt,
+    retry,
+    startOver,
+    submit,
+    paying,
+    pay,
+    qrCheckout,
+    clearQr,
+  }
 }

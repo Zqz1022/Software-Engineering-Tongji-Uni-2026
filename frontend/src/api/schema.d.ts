@@ -657,7 +657,7 @@ export interface paths {
         put?: never;
         /**
          * 生成本人订单支付入口
-         * @description 只接受本人 PENDING 且未过期订单；关闭、已支付或过期返回 ORDER_NOT_PAYABLE；同一商户订单重试，不新建订单。US-23 已实现 ALIPAY 桌面/移动 REDIRECT（电脑网站/手机网站支付）。未启用模式及计划于 US-24 实现的 WECHAT_PAY 支付入口返回 503 FEATURE_UNAVAILABLE。
+         * @description 只接受本人 PENDING 且未过期订单；关闭、已支付或过期返回 ORDER_NOT_PAYABLE；同一商户订单重试，不新建订单。ALIPAY 的 DESKTOP/MOBILE 均返回 REDIRECT；WECHAT_PAY 的 DESKTOP 返回 Native QR_CODE，MOBILE 返回 H5 REDIRECT。未启用的模式返回 503 FEATURE_UNAVAILABLE。
          */
         post: operations["checkoutOrder"];
         delete?: never;

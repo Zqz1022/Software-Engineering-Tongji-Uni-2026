@@ -73,8 +73,15 @@ final class DevTestPaymentGateway extends PaymentGateway {
     void stubCheckoutFailure(String orderId) { checkoutFailures.add(orderId); }
 
     @Override
-    PaymentCheckout createAlipayCheckout(Row order, CheckoutClientType type) {
+    PaymentCheckout createCheckout(Row order, CheckoutClientType type) {
         if (checkoutFailures.contains(order.id())) throw new PaymentGatewayUnavailableException();
+        if (order.channel() == PaymentChannel.WECHAT_PAY) {
+            return type == CheckoutClientType.DESKTOP
+                    ? new PaymentCheckout(order.id(), CheckoutMode.QR_CODE,
+                            "weixin://wxpay/bizpayurl?pr=dev" + order.id().substring(0, 16), order.expiresAtUtc())
+                    : new PaymentCheckout(order.id(), CheckoutMode.REDIRECT,
+                            origin + "/vip/orders/" + order.id() + "?from=wechat&mode=h5", order.expiresAtUtc());
+        }
         return signer.checkout(order, type, origin + "/vip/orders/" + order.id());
     }
 

@@ -83,12 +83,8 @@ class MembershipAlipayCheckoutIT extends MembershipPaymentSupport {
     }
 
     @Test
-    void rejectsUnsupportedAndExpiredBeforeMarkingButCommitsBeforeGatewayFailure() throws Exception {
+    void rejectsExpiredBeforeMarkingButCommitsBeforeGatewayFailure() throws Exception {
         isolated(() -> {
-            var wechat = order(PaymentChannel.WECHAT_PAY, 1, false);
-            mvc.perform(checkout(wechat)).andExpect(status().isServiceUnavailable())
-                    .andExpect(jsonPath("$.code").value("FEATURE_UNAVAILABLE"));
-            assertThat(mapper.findOwned(wechat, buyer).providerRequestStarted()).isFalse();
             var id = ali(false);
             gateway.stubCheckoutFailure(id);
             mvc.perform(checkout(id)).andExpect(status().isServiceUnavailable())

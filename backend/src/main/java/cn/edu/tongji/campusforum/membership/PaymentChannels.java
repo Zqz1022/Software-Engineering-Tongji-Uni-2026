@@ -13,13 +13,14 @@ class PaymentChannels {
     PaymentChannels(Environment environment) {
         boolean demo = environment.matchesProfiles("dev", "test") && !environment.matchesProfiles("prod");
         boolean live = !demo && AlipayLiveConfig.isComplete(environment);
+        boolean wechat = !demo && WechatPayLiveConfig.isComplete(environment);
         options = List.of(
                 new Option(PaymentChannel.ALIPAY,
                         enabled(environment, "ALIPAY_DESKTOP_ENABLED", demo, live),
                         enabled(environment, "ALIPAY_MOBILE_ENABLED", demo, live)),
                 new Option(PaymentChannel.WECHAT_PAY,
-                        enabled(environment, "WECHAT_PAY_NATIVE_ENABLED", demo, false),
-                        enabled(environment, "WECHAT_PAY_H5_ENABLED", demo, false)));
+                        enabled(environment, "WECHAT_PAY_NATIVE_ENABLED", demo, wechat),
+                        enabled(environment, "WECHAT_PAY_H5_ENABLED", demo, wechat)));
     }
 
     private static boolean enabled(Environment environment, String key, boolean demo, boolean live) {
