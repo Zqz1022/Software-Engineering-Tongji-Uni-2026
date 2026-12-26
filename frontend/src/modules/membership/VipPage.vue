@@ -23,7 +23,11 @@ watch(
     currentMembership.value = null
   },
 )
-const { plans, options, loading, sending, error, receipt, retry, startOver, submit } = useVipOrder()
+const { plans, options, loading, sending, error, receipt, retry, startOver, submit, paying, pay } =
+  useVipOrder()
+const canPay = computed(
+  () => receipt.value?.channel === 'ALIPAY' && receipt.value.paymentStatus === 'PENDING',
+)
 const planId = ref<number>()
 const channel = ref<OrderInput['channel']>()
 const selected = computed(() => plans.value.find((plan) => plan.id === planId.value))
@@ -99,11 +103,21 @@ function placeOrder() {
         <dt>支付截止</dt>
         <dd>{{ beijingTime(receipt.expiresAt) }}</dd>
       </dl>
-      <p class="hint">
-        时间按北京时间显示。{{ receipt.paymentStatus === 'PENDING' ? '暂未开放付款。' : '' }}
+      <p v-if="canPay" class="hint">
+        时间按北京时间显示。点击「前往支付宝支付」将按当前设备跳转支付宝页面；完成后返回订单详情页由服务端核对支付结果。
       </p>
-      <button type="button" class="secondary" @click="startOver">返回套餐</button>
-      <RouterLink class="detail-link" :to="'/vip/orders/' + receipt.id">查看订单详情</RouterLink>
+      <p v-else-if="receipt.paymentStatus === 'PENDING'" class="hint">
+        时间按北京时间显示。微信支付入口暂未开放，当前仅保留待支付订单。
+      </p>
+      <p v-else class="hint">时间按北京时间显示。</p>
+      <p v-if="error" role="alert">{{ error }}</p>
+      <div class="receipt-actions">
+        <button v-if="canPay" type="button" class="primary" :disabled="paying" @click="pay(mobile)">
+          {{ paying ? '正在跳转支付宝…' : '前往支付宝支付' }}
+        </button>
+        <RouterLink class="detail-link" :to="'/vip/orders/' + receipt.id">查看订单详情</RouterLink>
+        <button type="button" class="secondary" @click="startOver">返回套餐</button>
+      </div>
     </section>
 
     <section v-else-if="retry" class="sheet result" aria-labelledby="retry-heading">
@@ -182,7 +196,7 @@ function placeOrder() {
         <button class="primary" type="submit" :disabled="sending || !channel">
           {{ sending ? '正在创建…' : '创建订单' }}
         </button>
-        <p class="hint">订单保留 30 分钟。暂未开放付款，下单不会扣款或开通会员。</p>
+        <p class="hint">订单保留 30 分钟。创建订单不会扣款，支付核验成功后开通会员。</p>
       </aside>
     </form>
     <VipOrderList v-if="session.user" ref="orderList" :key="'orders-' + session.user.id" />
@@ -390,7 +404,20 @@ aside .primary {
   color: var(--action);
   font-weight: 600;
 }
-.result .secondary {
+.receipt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+@media (max-width: 540px) {
+  .receipt-actions > * {
+    width: 100%;
+    justify-content: center;
+    box-sizing: border-box;
+  }
+}
+.result > .secondary {
   margin-top: 0.9rem;
 }
 .result dl {

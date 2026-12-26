@@ -16,6 +16,8 @@ export type DecorationChoice = components['schemas']['DecorationChoice']
 export type MembershipView = components['schemas']['MembershipView']
 export type PaymentOptions = components['schemas']['PaymentOptions']
 export type OrderInput = components['schemas']['OrderInput']
+export type CheckoutInput = components['schemas']['CheckoutInput']
+export type Checkout = components['schemas']['Checkout']
 export type Order = components['schemas']['Order']
 export type OrderPage = components['schemas']['OrderPage']
 export type Report = components['schemas']['Report']
@@ -215,6 +217,8 @@ export const api = {
   getOrder: (orderId: string) =>
     request<Order>(`/membership/orders/${encodeURIComponent(orderId)}`, { cache: 'no-store' }),
   refreshOrder: (orderId: string) => write<Order>('POST', `/membership/orders/${orderId}/refresh`),
+  checkoutOrder: (orderId: string, input: CheckoutInput) =>
+    write<Checkout>('POST', `/membership/orders/${encodeURIComponent(orderId)}/checkout`, input),
   closeOrder: (orderId: string) => write<Order>('POST', `/membership/orders/${orderId}/close`),
   publicProfile: (id: number) => request<PublicUser>(`/users/${id}/profile`),
   conversations: (page = 1) =>

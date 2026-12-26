@@ -35,14 +35,17 @@ class PaymentGatewayPolicy {
 
     @Bean
     @ConditionalOnProperty(name = DOUBLE, havingValue = "true")
-    DevTestPaymentGateway paymentDouble(ObjectMapper json, Clock clock) throws GeneralSecurityException {
-        return new DevTestPaymentGateway(json, clock);
+    DevTestPaymentGateway paymentDouble(ObjectMapper json, Clock clock, Environment env) throws GeneralSecurityException {
+        return new DevTestPaymentGateway(json, clock, AlipayLiveConfig.publicOrigin(env));
     }
 
     @Bean
     @ConditionalOnProperty(name = DOUBLE, havingValue = "false", matchIfMissing = true)
     PaymentGateway paymentGateway(Environment env, ObjectMapper json, Clock clock) {
-        return new PaymentGateway(alipay(env, clock), wechat(env, json, clock));
+        var wechat = wechat(env, json, clock);
+        return AlipayLiveConfig.read(env)
+                .<PaymentGateway>map(config -> new AlipayLiveGateway(config, wechat, json, clock))
+                .orElseGet(() -> new PaymentGateway(alipay(env, clock), wechat));
     }
 
     private AlipayNotificationVerifier alipay(Environment env, Clock clock) {

@@ -11,20 +11,20 @@ class PaymentChannels {
     private final List<Option> options;
 
     PaymentChannels(Environment environment) {
-        // Only the local order flow exists so far. Never advertise a live payment adapter.
         boolean demo = environment.matchesProfiles("dev", "test") && !environment.matchesProfiles("prod");
+        boolean live = !demo && AlipayLiveConfig.isComplete(environment);
         options = List.of(
                 new Option(PaymentChannel.ALIPAY,
-                        enabled(environment, "ALIPAY_DESKTOP_ENABLED", demo),
-                        enabled(environment, "ALIPAY_MOBILE_ENABLED", demo)),
+                        enabled(environment, "ALIPAY_DESKTOP_ENABLED", demo, live),
+                        enabled(environment, "ALIPAY_MOBILE_ENABLED", demo, live)),
                 new Option(PaymentChannel.WECHAT_PAY,
-                        enabled(environment, "WECHAT_PAY_NATIVE_ENABLED", demo),
-                        enabled(environment, "WECHAT_PAY_H5_ENABLED", demo)));
+                        enabled(environment, "WECHAT_PAY_NATIVE_ENABLED", demo, false),
+                        enabled(environment, "WECHAT_PAY_H5_ENABLED", demo, false)));
     }
 
-    private static boolean enabled(Environment environment, String key, boolean demo) {
+    private static boolean enabled(Environment environment, String key, boolean demo, boolean live) {
         boolean enabled = environment.getProperty(key, Boolean.class, demo);
-        if (enabled && !demo) {
+        if (enabled && !demo && !live) {
             throw new IllegalStateException(key + " requires a configured payment adapter");
         }
         return enabled;
@@ -32,6 +32,11 @@ class PaymentChannels {
 
     List<Option> options() {
         return options;
+    }
+
+    boolean modeAvailable(PaymentChannel channel, CheckoutClientType clientType) {
+        return options.stream().anyMatch(option -> option.channel() == channel
+                && (clientType == CheckoutClientType.DESKTOP ? option.desktopEnabled() : option.mobileEnabled()));
     }
 
     boolean available(PaymentChannel channel) {

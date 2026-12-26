@@ -5,12 +5,13 @@ import { useSessionStore } from '../auth/session'
 import { pendingOrder } from './orderFixtures'
 import { reactive } from 'vue'
 import { api, ApiError, type Order } from '../../api/client'
+import { checkoutNavigator } from './checkoutRedirect'
 import VipOrderDetailPage from './VipOrderDetailPage.vue'
 
 vi.mock('vue-router', () => ({ useRoute: () => route }))
 const route = reactive({
   params: { orderId: pendingOrder.id },
-  query: { paid: 'true', status: 'SUCCEEDED' },
+  query: {} as Record<string, string>,
 })
 const paid: Order = {
   ...pendingOrder,
@@ -47,6 +48,7 @@ beforeEach(() => {
     membership: { active: false, goldName: false, expiresAt: null, decorationCode: null },
   }
   route.params.orderId = pendingOrder.id
+  route.query = { paid: 'true', status: 'SUCCEEDED' }
   vi.spyOn(api, 'getOrder').mockResolvedValue(pendingOrder)
   vi.spyOn(api, 'getMyMembership').mockResolvedValue(ordinary)
   vi.spyOn(api, 'refreshOrder').mockResolvedValue(paid)
@@ -56,12 +58,97 @@ async function open() {
   await flushPromises()
 }
 async function refresh() {
-  await wrapper.get('header button').trigger('click')
+  await wrapper.get('header .refresh').trigger('click')
   await flushPromises()
 }
 
+const payable = { ...pendingOrder, expiresAt: '2090-01-01T00:00:00.000Z' }
+it('US-23 redirects only to HTTP(S) for the pending Alipay order', async () => {
+  vi.mocked(api.getOrder).mockResolvedValueOnce(payable)
+  const go = vi.spyOn(checkoutNavigator, 'go').mockImplementation(() => {})
+  const checkout = {
+    orderId: payable.id,
+    mode: 'REDIRECT' as const,
+    expiresAt: payable.expiresAt,
+    url: 'https://openapi.alipay.com/gateway.do',
+  }
+  const launch = vi.spyOn(api, 'checkoutOrder').mockResolvedValue(checkout)
+  await open()
+  const pay = wrapper.get('header .primary')
+  expect(pay.text()).toBe('前往支付宝支付')
+  expect(wrapper.get('.cancel').text()).toBe('取消并关闭订单')
+  for (const url of ['javascript:alert(1)', 'data:text/html,bad', 'not a URL']) {
+    launch.mockResolvedValueOnce({ ...checkout, url })
+    await pay.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role=alert]').text()).toContain('已保留原订单')
+    expect(go).not.toHaveBeenCalled()
+  }
+  await pay.trigger('click')
+  await flushPromises()
+  expect(launch).toHaveBeenCalledWith(payable.id, { clientType: 'DESKTOP' })
+  expect(go).toHaveBeenCalledWith(checkout.url)
+})
+
+it.each(['alipay', 'alipay.trade.page.pay', 'alipay.trade.wap.pay'])(
+  'US-23 refreshes exactly once on %s return',
+  async (marker) => {
+    route.query[marker === 'alipay' ? 'from' : 'method'] = marker
+    vi.mocked(api.getMyMembership).mockResolvedValueOnce(ordinary).mockResolvedValueOnce(renewed)
+    await open()
+    expect(api.refreshOrder).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('.summary').text()).toContain('2090年4月2日')
+    expect(wrapper.get('dl').text()).toContain('已发放')
+  },
+)
+it.each([true, false])(
+  'US-23 never grants from URL claims during return, outage=%s',
+  async (outage) => {
+    route.query.from = 'alipay'
+    if (outage)
+      vi.mocked(api.refreshOrder).mockRejectedValueOnce(
+        new ApiError(503, 'PROVIDER_UNAVAILABLE', ''),
+      )
+    else vi.mocked(api.refreshOrder).mockResolvedValueOnce(pendingOrder)
+    await open()
+    expect(api.refreshOrder).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('dl').text()).toContain('待支付')
+    expect(wrapper.get('.summary').text()).toContain('普通账号')
+  },
+)
+it.each(['CLOSED', 'SUCCEEDED'] as const)(
+  'US-23 displays trusted cancellation outcome %s',
+  async (outcome) => {
+    vi.spyOn(api, 'closeOrder').mockResolvedValue(
+      outcome === 'CLOSED' ? { ...pendingOrder, paymentStatus: outcome } : paid,
+    )
+    await open()
+    await wrapper.get('.cancel').trigger('click')
+    await flushPromises()
+    expect(api.closeOrder).toHaveBeenCalledWith(pendingOrder.id)
+    expect(api.getMyMembership).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('.feedback').text()).toContain(
+      outcome === 'CLOSED' ? '原有会员权益保持不变' : '检测到该订单已支付成功',
+    )
+    expect(wrapper.find('.cancel').exists()).toBe(false)
+    expect(wrapper.find('.refresh').exists()).toBe(outcome === 'CLOSED')
+  },
+)
+it('US-23 keeps pending WeChat snapshot on close outage without offering Alipay', async () => {
+  vi.mocked(api.getOrder).mockResolvedValueOnce({ ...payable, channel: 'WECHAT_PAY' })
+  vi.spyOn(api, 'closeOrder').mockRejectedValue(new ApiError(503, 'PROVIDER_UNAVAILABLE', ''))
+  await open()
+  expect(wrapper.text()).not.toContain('前往支付宝支付')
+  const saved = wrapper.get('dl').text()
+  await wrapper.get('.cancel').trigger('click')
+  await flushPromises()
+  expect(wrapper.get('[role=alert]').text()).toContain('暂未关闭订单')
+  expect(wrapper.get('dl').text()).toBe(saved)
+})
+
 it('ignores URL payment claims and re-reads total expiry after verified refresh', async () => {
   await open()
+  expect(api.refreshOrder).not.toHaveBeenCalled()
   expect(api.getOrder).toHaveBeenCalledWith(pendingOrder.id)
   expect(wrapper.text()).toContain('待支付')
   expect(wrapper.text()).not.toContain('已支付')
@@ -91,11 +178,11 @@ it.each([5, 2, undefined])('preserves the snapshot through Retry-After %s', asyn
   await refresh()
   const wait = seconds ?? 5
   expect(wrapper.get('[role=alert]').text()).toContain('请 ' + wait + ' 秒后再试')
-  expect(wrapper.get('header button').attributes('disabled')).toBeDefined()
+  expect(wrapper.get('header .refresh').attributes('disabled')).toBeDefined()
   await vi.advanceTimersByTimeAsync((wait - 1) * 1000)
-  expect(wrapper.get('header button').text()).toBe('1 秒后可刷新')
+  expect(wrapper.get('header .refresh').text()).toBe('1 秒后可刷新')
   await vi.advanceTimersByTimeAsync(1000)
-  expect(wrapper.get('header button').attributes('disabled')).toBeUndefined()
+  expect(wrapper.get('header .refresh').attributes('disabled')).toBeUndefined()
   expect(wrapper.find('[role=alert]').exists()).toBe(false)
   expect(wrapper.get('dl').text()).toBe(saved)
 })
@@ -158,13 +245,14 @@ it('ignores duplicate clicks and stale refreshes after navigation', async () => 
 })
 it('cancels cooldown on account change', async () => {
   vi.useFakeTimers()
+  vi.setSystemTime(new Date('2027-01-01'))
   vi.mocked(api.refreshOrder).mockRejectedValueOnce(new ApiError(429, 'RATE_LIMITED', '', 5))
   await open()
   await refresh()
   useSessionStore().user = { ...buyer, id: 1004 }
   await flushPromises()
   expect(vi.getTimerCount()).toBe(0)
-  expect(wrapper.get('header button').text()).toBe('刷新支付结果')
+  expect(wrapper.get('header .refresh').text()).toBe('刷新支付结果')
 })
 it.each(deniedErrors)('clears session when loading returns $status', async (cause) => {
   vi.mocked(api.getOrder).mockRejectedValueOnce(cause)

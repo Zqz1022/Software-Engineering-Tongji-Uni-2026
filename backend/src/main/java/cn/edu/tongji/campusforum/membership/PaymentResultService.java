@@ -62,7 +62,7 @@ class PaymentResultService {
         });
     }
 
-    private Row locked(String orderId, Function<Row, Row> operation) {
+    Row locked(String orderId, Function<Row, Row> operation) {
         for (int attempt = 1; ; attempt++) {
             try {
                 return transaction.execute(status -> {

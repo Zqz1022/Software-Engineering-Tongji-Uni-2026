@@ -21,8 +21,12 @@ record AlipayNotificationVerifier(String appId, String sellerId, PublicKey key, 
             .withResolverStyle(ResolverStyle.STRICT);
 
     static byte[] canonical(Map<String, String> params) {
+        return canonical(params, false);
+    }
+
+    static byte[] canonical(Map<String, String> params, boolean outbound) {
         return new TreeMap<>(params).entrySet().stream()
-                .filter(entry -> !entry.getKey().equals("sign") && !entry.getKey().equals("sign_type"))
+                .filter(entry -> !entry.getKey().equals("sign") && (outbound || !entry.getKey().equals("sign_type")))
                 .filter(entry -> entry.getValue() != null && !entry.getValue().isEmpty())
                 .map(entry -> entry.getKey() + "=" + entry.getValue())
                 .collect(Collectors.joining("&")).getBytes(UTF_8);
