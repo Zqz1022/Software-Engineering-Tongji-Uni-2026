@@ -21,7 +21,10 @@ const saving = ref(false)
 const loadError = ref('')
 const actionError = ref('')
 const notice = ref('')
-let request = 0
+let loadVersion = 0
+let saveVersion = 0
+let accountVersion = 0
+let hasUnsavedChoice = false
 
 const effectiveMembership = computed(() => props.membership ?? localMembership.value)
 const clock = useMembershipClock(() => [effectiveMembership.value ?? undefined])
@@ -45,12 +48,15 @@ const canClear = computed(
     (!!activeDecorationCode.value || (!isVip.value && !!effectiveMembership.value?.expiresAt)),
 )
 
-async function load() {
-  const current = ++request
+async function load({ preserveActionError = false }: { preserveActionError?: boolean } = {}) {
+  const currentLoad = ++loadVersion
+  const account = accountVersion
   const userId = session.user?.id
+  const isCurrent = () =>
+    currentLoad === loadVersion && account === accountVersion && session.user?.id === userId
   loading.value = true
   loadError.value = ''
-  actionError.value = ''
+  if (!preserveActionError) actionError.value = ''
   notice.value = ''
   if (!userId) {
     items.value = []
@@ -62,7 +68,7 @@ async function load() {
       api.listDecorations(),
       props.membership === undefined ? api.getMyMembership() : Promise.resolve(null),
     ])
-    if (current !== request || session.user?.id !== userId) return
+    if (!isCurrent()) return
     items.value = catalog.items
     if (status) {
       localMembership.value = status
@@ -70,7 +76,7 @@ async function load() {
     }
     syncSelection()
   } catch (cause) {
-    if (current !== request || session.user?.id !== userId) return
+    if (!isCurrent()) return
     if (cause instanceof ApiError && cause.status === 401) {
       session.user = null
       session.profile = null
@@ -84,17 +90,20 @@ async function load() {
     loadError.value =
       cause instanceof ApiError ? cause.message : '主页装扮目录加载失败，请稍后重试。'
   } finally {
-    if (current === request) loading.value = false
+    if (currentLoad === loadVersion && account === accountVersion) loading.value = false
   }
 }
 
-function syncSelection() {
-  const currentCode = activeDecorationCode.value
-  if (currentCode && items.value.some((item) => item.code === currentCode)) {
-    selectedCode.value = currentCode
-  } else if (!selectedCode.value || !items.value.some((item) => item.code === selectedCode.value)) {
-    selectedCode.value = items.value[0]?.code ?? null
-  }
+function syncSelection(currentCode = activeDecorationCode.value) {
+  if (
+    hasUnsavedChoice &&
+    isVip.value &&
+    items.value.some((item) => item.code === selectedCode.value)
+  )
+    return
+  hasUnsavedChoice = false
+  selectedCode.value =
+    items.value.find((item) => item.code === currentCode)?.code ?? items.value[0]?.code ?? null
 }
 
 watch(
@@ -107,6 +116,11 @@ watch(
 watch(
   () => session.user?.id,
   () => {
+    accountVersion++
+    saveVersion++
+    saving.value = false
+    hasUnsavedChoice = false
+    items.value = []
     localMembership.value = null
     selectedCode.value = null
     void load()
@@ -115,32 +129,37 @@ watch(
 )
 
 onBeforeUnmount(() => {
-  request++
+  accountVersion++
+  saveVersion++
 })
 
 async function applyChoice(code: string | null) {
   const userId = session.user?.id
   if (!userId || saving.value) return
   if (code !== null && !isVip.value) return
-  const current = ++request
+  const currentSave = ++saveVersion
+  const account = accountVersion
+  const isCurrent = () =>
+    currentSave === saveVersion && account === accountVersion && session.user?.id === userId
   saving.value = true
   actionError.value = ''
   notice.value = ''
   try {
     const saved = await api.setMyDecoration({ decorationCode: code })
-    if (current !== request || session.user?.id !== userId) return
+    if (!isCurrent()) return
+    hasUnsavedChoice = false
+    syncSelection(saved.decorationCode)
     localMembership.value = saved
     session.applyMembership(userId, saved)
     emit('updated', saved)
     if (saved.decorationCode) {
-      selectedCode.value = saved.decorationCode
       const theme = resolveDecorationTheme(saved.decorationCode, items.value)
       notice.value = theme ? `已保存主页装扮「${theme.name}」。` : '主页装扮已保存。'
     } else {
       notice.value = code === null ? '已清除主页装扮，恢复默认主页样式。' : '装扮状态已更新。'
     }
   } catch (cause) {
-    if (current !== request || session.user?.id !== userId) return
+    if (!isCurrent()) return
     if (cause instanceof ApiError && cause.status === 401) {
       session.user = null
       session.profile = null
@@ -157,7 +176,7 @@ async function applyChoice(code: string | null) {
       actionError.value = cause.message
       try {
         const latest = await api.getMyMembership()
-        if (current === request && session.user?.id === userId) {
+        if (isCurrent()) {
           localMembership.value = latest
           session.applyMembership(userId, latest)
           emit('updated', latest)
@@ -169,17 +188,18 @@ async function applyChoice(code: string | null) {
     }
     if (cause instanceof ApiError && cause.code === 'NOT_FOUND') {
       actionError.value = cause.message
-      void load()
+      void load({ preserveActionError: true })
       return
     }
     actionError.value =
       cause instanceof ApiError ? cause.message : '装扮保存结果暂未确认，请刷新后核对。'
   } finally {
-    if (current === request) saving.value = false
+    if (currentSave === saveVersion) saving.value = false
   }
 }
 
 function choose(code: string) {
+  hasUnsavedChoice = code !== activeDecorationCode.value
   selectedCode.value = code
   actionError.value = ''
   notice.value = ''
@@ -210,10 +230,11 @@ function choose(code: string) {
       </RouterLink>
     </header>
 
+    <p v-if="actionError" class="feedback error" role="alert">{{ actionError }}</p>
     <p v-if="loading" role="status" class="state-line">正在加载主页装扮目录…</p>
     <div v-else-if="loadError" class="state-line">
       <p role="alert">{{ loadError }}</p>
-      <button type="button" class="secondary" @click="load">重试加载</button>
+      <button type="button" class="secondary" @click="load()">重试加载</button>
     </div>
     <p v-else-if="!items.length" role="status" class="state-line">暂无可用的平台主页装扮。</p>
 
@@ -256,7 +277,6 @@ function choose(code: string) {
         </div>
       </div>
 
-      <p v-if="actionError" class="feedback error" role="alert">{{ actionError }}</p>
       <p v-if="notice" class="feedback success" role="status">{{ notice }}</p>
 
       <div class="catalog-grid" role="radiogroup" aria-label="选择平台主页装扮">

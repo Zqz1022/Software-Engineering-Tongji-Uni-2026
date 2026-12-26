@@ -35,6 +35,8 @@
 - 前端在 `frontend/` 运行 `pnpm api:generate`、`pnpm api:check`、`pnpm format:check`、`pnpm typecheck`、`pnpm test --maxWorkers=2` 和 `pnpm build`。[DecorationPicker.test.ts](../../frontend/src/modules/membership/DecorationPicker.test.ts)、[PublicProfilePage.test.ts](../../frontend/src/modules/user/PublicProfilePage.test.ts) 和 [client.test.ts](../../frontend/src/api/client.test.ts) 覆盖装扮预览／保存／清除、防重复提交、非 VIP 禁用、`403 VIP_REQUIRED` 竞态刷新、到期毫秒级撤除金名与装扮、不安全路径与 HTML 转义、以及切换账号隔离。
 - 浏览器在独立 dev 后端启动后运行 `pnpm test:e2e membership.spec.ts --workers=1 --trace=off`，包含 US-25 全链路真实接口场景及桌面／375px 手机截图验证。
 
+US-25 浏览器用例先记录 `1001` 的会员状态和期限。到期账号的装扮代码在临时开通后才可读取；清理时按原值恢复装扮和已有期限。若原来没有会员记录，管理接口只能立即终止临时会员，不能删除记录或将到期时间还原为 `null`。
+
 ## 2026-12-25 本地验证记录
 
 使用 Windows、Java 21.0.12、MySQL 8.4.8、Node.js 22.23.1、pnpm 10.32.1 与本地 Chrome，所有测试均连接隔离数据库。

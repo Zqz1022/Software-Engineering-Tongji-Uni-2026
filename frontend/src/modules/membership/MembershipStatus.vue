@@ -22,19 +22,7 @@ async function refresh() {
   try {
     const value = await api.getMyMembership()
     if (current !== version) return
-    status.value = value
-    emit('updated', value)
-    if (value.active && value.expiresAt) {
-      // Re-read at expiry in case another session has renewed the account.
-      const remaining = Date.parse(value.expiresAt) - membershipNow()
-      timer = setTimeout(
-        () => {
-          status.value = undefined
-          void refresh()
-        },
-        nextCheck(remaining > 0 ? remaining : 1000),
-      )
-    }
+    apply(value)
   } catch {
     if (current !== version) return
     status.value = undefined
@@ -42,6 +30,27 @@ async function refresh() {
     emit('updated', undefined)
   }
 }
+
+function apply(value: MembershipView) {
+  version++
+  clearTimeout(timer)
+  unavailable.value = false
+  status.value = value
+  emit('updated', value)
+  if (value.active && value.expiresAt) {
+    // Re-read at expiry in case another session has renewed the account.
+    const remaining = Date.parse(value.expiresAt) - membershipNow()
+    timer = setTimeout(
+      () => {
+        status.value = undefined
+        void refresh()
+      },
+      nextCheck(remaining > 0 ? remaining : 1000),
+    )
+  }
+}
+
+defineExpose({ apply })
 
 onMounted(() => {
   void refresh()

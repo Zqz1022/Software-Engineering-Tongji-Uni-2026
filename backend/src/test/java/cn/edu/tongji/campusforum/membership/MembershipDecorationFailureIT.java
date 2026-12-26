@@ -18,6 +18,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.UUID;
 import org.apache.ibatis.session.SqlSession;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,19 +56,24 @@ class MembershipDecorationFailureIT {
     @Autowired SqlSession sql;
     @Autowired MembershipReader reader;
     @MockitoSpyBean DecorationMapper decorations;
+    private long userId;
 
     @BeforeEach
     void setUp() {
+        var name = "装扮测试" + UUID.randomUUID();
+        db.update("INSERT INTO app_user(display_name) VALUES (?)", name);
+        userId = db.queryForObject("SELECT id FROM app_user WHERE display_name = ?", Long.class, name);
         db.update("""
                 INSERT INTO membership_entitlement(user_id, expires_at, selected_decoration_code, updated_at)
-                VALUES (1004, ?, 'tongji-gold', ?)
-                ON DUPLICATE KEY UPDATE expires_at = ?, selected_decoration_code = 'tongji-gold', updated_at = ?
-                """, NOW.plusDays(15), NOW, NOW.plusDays(15), NOW);
+                VALUES (?, ?, 'tongji-gold', ?)
+                """, userId, NOW.plusDays(15), NOW);
     }
 
     @AfterEach
     void cleanUp() {
-        db.update("DELETE FROM membership_entitlement WHERE user_id = 1004");
+        if (userId == 0) return;
+        db.update("DELETE FROM membership_entitlement WHERE user_id = ?", userId);
+        db.update("DELETE FROM app_user WHERE id = ?", userId);
     }
 
     @Test
@@ -75,45 +81,45 @@ class MembershipDecorationFailureIT {
         var mapper = sql.getMapper(DecorationMapper.class);
         doThrow(new CannotAcquireLockException("busy"))
                 .doAnswer(inv -> mapper.updateSelection(inv.getArgument(0), inv.getArgument(1), inv.getArgument(2)))
-                .when(decorations).updateSelection(eq(1004L), eq("siping-sakura"), any());
+                .when(decorations).updateSelection(eq(userId), eq("siping-sakura"), any());
 
-        mvc.perform(put("/api/v1/membership/me/decoration").with(user("1004")).with(csrf().asHeader())
+        mvc.perform(put("/api/v1/membership/me/decoration").with(user(Long.toString(userId))).with(csrf().asHeader())
                 .contentType("application/json").content("""
                         {"decorationCode":"siping-sakura"}
                         """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.decorationCode").value("siping-sakura"));
-        verify(decorations, times(2)).updateSelection(eq(1004L), eq("siping-sakura"), any());
-        assertThat(reader.get(1004, T).decorationCode()).isEqualTo("siping-sakura");
+        verify(decorations, times(2)).updateSelection(eq(userId), eq("siping-sakura"), any());
+        assertThat(reader.get(userId, T).decorationCode()).isEqualTo("siping-sakura");
     }
 
     @Test
     void stopsAfterThreeTransientFailuresAndPreservesPreviousDecoration() throws Exception {
         doThrow(new CannotAcquireLockException("busy"))
-                .when(decorations).updateSelection(eq(1004L), eq("jiading-lake"), any());
+                .when(decorations).updateSelection(eq(userId), eq("jiading-lake"), any());
 
-        mvc.perform(put("/api/v1/membership/me/decoration").with(user("1004")).with(csrf().asHeader())
+        mvc.perform(put("/api/v1/membership/me/decoration").with(user(Long.toString(userId))).with(csrf().asHeader())
                 .contentType("application/json").content("""
                         {"decorationCode":"jiading-lake"}
                         """))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"));
-        verify(decorations, times(3)).updateSelection(eq(1004L), eq("jiading-lake"), any());
-        assertThat(reader.get(1004, T).decorationCode()).isEqualTo("tongji-gold");
+        verify(decorations, times(3)).updateSelection(eq(userId), eq("jiading-lake"), any());
+        assertThat(reader.get(userId, T).decorationCode()).isEqualTo("tongji-gold");
     }
 
     @Test
     void rollsBackIfUpdateFailsWithUnexpectedErrorAndPreservesPreviousDecoration() throws Exception {
         doAnswer(inv -> {
             throw new IllegalStateException("database write error");
-        }).when(decorations).updateSelection(eq(1004L), eq("wutong-autumn"), any());
+        }).when(decorations).updateSelection(eq(userId), eq("wutong-autumn"), any());
 
-        mvc.perform(put("/api/v1/membership/me/decoration").with(user("1004")).with(csrf().asHeader())
+        mvc.perform(put("/api/v1/membership/me/decoration").with(user(Long.toString(userId))).with(csrf().asHeader())
                 .contentType("application/json").content("""
                         {"decorationCode":"wutong-autumn"}
                         """))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"));
-        assertThat(reader.get(1004, T).decorationCode()).isEqualTo("tongji-gold");
+        assertThat(reader.get(userId, T).decorationCode()).isEqualTo("tongji-gold");
     }
 }

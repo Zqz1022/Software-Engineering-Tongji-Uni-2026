@@ -8,6 +8,7 @@ import MembershipStatus from './MembershipStatus.vue'
 import DecorationPicker from './DecorationPicker.vue'
 
 const session = useSessionStore()
+const membershipStatus = ref<InstanceType<typeof MembershipStatus>>()
 const currentMembership = ref<MembershipView | null>(null)
 function onMembershipUpdated(value: MembershipView | undefined) {
   currentMembership.value = value ?? null
@@ -77,7 +78,12 @@ const beijing = new Intl.DateTimeFormat('zh-CN', {
   <section class="vip" aria-labelledby="vip-heading">
     <header class="page-heading">
       <h1 id="vip-heading"><AppIcon name="vip" />VIP 会员</h1>
-      <MembershipStatus v-if="session.user" :key="session.user.id" @updated="onMembershipUpdated" />
+      <MembershipStatus
+        v-if="session.user"
+        ref="membershipStatus"
+        :key="session.user.id"
+        @updated="onMembershipUpdated"
+      />
     </header>
 
     <section v-if="receipt" class="sheet result" aria-labelledby="order-heading">
@@ -191,7 +197,7 @@ const beijing = new Intl.DateTimeFormat('zh-CN', {
       v-if="session.user"
       :key="'decor-' + session.user.id"
       :membership="currentMembership"
-      @updated="onMembershipUpdated"
+      @updated="membershipStatus?.apply($event)"
     />
     <details class="hint">
       <summary>续费和到期规则</summary>

@@ -138,6 +138,49 @@ describe('US-25 主页装扮选择与展示', () => {
     expect(api.setMyDecoration).toHaveBeenCalledWith({ decorationCode: null })
   })
 
+  it('keeps a valid preview across membership refreshes but disables saving on expiry', async () => {
+    const membership = { ...activeVip, decorationCode: 'jiading-lake' }
+    const view = await open(membership)
+    await view.get('input[value="tongji-gold"]').setValue()
+    await view.setProps({ membership: { ...membership } })
+    expect(view.get('input:checked').attributes('value')).toBe('tongji-gold')
+    expect(view.get('button.primary').attributes('disabled')).toBeUndefined()
+    await view.setProps({ membership: expiredVip })
+    expect(view.get('button.primary').attributes('disabled')).toBeDefined()
+  })
+
+  it('keeps the 404 alert and allows another save after the removed choice disappears', async () => {
+    vi.mocked(api.listDecorations).mockResolvedValueOnce({
+      items: [
+        ...catalog,
+        {
+          code: 'siping-sakura',
+          name: '四平樱韵',
+          previewPath: '/decorations/siping-sakura.svg',
+          vipOnly: true,
+        },
+      ],
+    })
+    vi.mocked(api.setMyDecoration).mockRejectedValueOnce(
+      new ApiError(404, 'NOT_FOUND', '装扮已下架'),
+    )
+    const view = await open()
+    await view.get('input[value="siping-sakura"]').setValue()
+    await view.get('button.primary').trigger('click')
+    await flushPromises()
+    expect(api.listDecorations).toHaveBeenCalledTimes(2)
+    expect(view.find('input[value="siping-sakura"]').exists()).toBe(false)
+    expect(view.get('[role="alert"]').text()).toBe('装扮已下架')
+    expect(view.findAll('input:disabled')).toHaveLength(0)
+    expect(view.get('button.primary').attributes('disabled')).toBeUndefined()
+    await view.get('input[value="tongji-gold"]').setValue()
+    await view.get('button.primary').trigger('click')
+    await flushPromises()
+    expect(api.setMyDecoration).toHaveBeenLastCalledWith({ decorationCode: 'tongji-gold' })
+    expect(view.text()).toContain('已保存主页装扮「同济金辉」')
+    expect(view.find('[role="alert"]').exists()).toBe(false)
+  })
+
   it('refreshes membership status when the server rejects with VIP_REQUIRED', async () => {
     vi.mocked(api.setMyDecoration).mockRejectedValueOnce(
       new ApiError(403, 'VIP_REQUIRED', '仅有效 VIP 可设置主页装扮'),

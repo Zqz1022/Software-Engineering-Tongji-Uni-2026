@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import type { Order, OrderInput } from '../src/api/client'
+import type { MembershipView, Order, OrderInput } from '../src/api/client'
 
 const orders = '/api/v1/membership/orders'
 
@@ -174,8 +174,12 @@ test('US-25 有效 VIP 统一显示金色昵称并保存主页装扮，普通、
   const modContext = await browser.newContext()
   const modPage = await modContext.newPage()
   let postId: number | undefined
-  let adminGranted = false
-  let currentExpiry: string | null = null
+  let original: MembershipView | undefined
+  let originalDecorationCode: string | null = null
+  let lastAdjustment: MembershipView | undefined
+  let decorationTouched = false
+  const future = new Date(Date.now() + 30 * 86_400_000)
+  future.setMilliseconds(0)
 
   async function loginAs(target: Page, userId: number) {
     await target.goto('/login')
@@ -184,25 +188,58 @@ test('US-25 有效 VIP 统一显示金色昵称并保存主页装扮，普通、
     await expect(target.getByRole('heading', { name: '广场', exact: true })).toBeVisible()
   }
 
+  async function readMembership(): Promise<MembershipView> {
+    const response = await page.request.get('/api/v1/membership/me')
+    expect(response.status()).toBe(200)
+    return response.json()
+  }
+
   async function setVipFor1001(expiresAt: string | null, reason: string) {
-    const usersRes = await adminPage.request.get('/api/v1/admin/users?keyword=开发用户一')
-    expect(usersRes.ok()).toBe(true)
-    const targetUser = (await usersRes.json()).items.find(
-      (item: { id: number }) => item.id === 1001,
-    )
-    currentExpiry = targetUser.membership.expiresAt
     const updated = await put(adminPage, '/api/v1/admin/users/1001/membership', {
-      expectedExpiresAt: currentExpiry,
+      expectedExpiresAt: lastAdjustment?.expiresAt ?? original?.expiresAt,
       expiresAt,
       reason,
     })
     expect(updated.status()).toBe(200)
-    currentExpiry = (await updated.json()).expiresAt
+    const membership: MembershipView = await updated.json()
+    lastAdjustment = membership
+    return membership
+  }
+
+  async function restoreMembership(snapshot: MembershipView) {
+    if (snapshot.active) {
+      await setVipFor1001(snapshot.expiresAt, 'US-25 恢复原会员期限')
+    }
+    try {
+      if (!decorationTouched) return
+      let current = await readMembership()
+      if (!current.active) {
+        current = await setVipFor1001(future.toISOString(), 'US-25 临时恢复会员以还原装扮')
+      }
+      if (current.decorationCode !== originalDecorationCode) {
+        const restored = await put(page, decorationEndpoint, {
+          decorationCode: originalDecorationCode,
+        })
+        expect(restored.status()).toBe(200)
+      }
+    } finally {
+      if (
+        snapshot.expiresAt === null
+          ? lastAdjustment?.active
+          : lastAdjustment?.expiresAt !== snapshot.expiresAt
+      ) {
+        await setVipFor1001(snapshot.expiresAt, 'US-25 还原测试前会员期限')
+      }
+    }
   }
 
   try {
     await loginAs(adminPage, 1005)
     await loginAs(modPage, 1002)
+    await loginAs(page, 1001)
+    original = await readMembership()
+    originalDecorationCode = original.decorationCode
+    if (original.active) await setVipFor1001(null, 'US-25 临时终止会员验证普通账号权限')
 
     // Non-VIP moderator and administrator cannot set exclusive decorations.
     for (const nonVip of [modPage, adminPage]) {
@@ -212,7 +249,8 @@ test('US-25 有效 VIP 统一显示金色昵称并保存主页装扮，普通、
     }
 
     // Ordinary user can browse built-in catalog on /vip, cannot save.
-    await openVip(page)
+    await page.goto('/vip')
+    await expect(page.getByRole('radio', { name: /月度会员/ })).toBeChecked()
     for (const label of ['嘉定星湖', '四平樱韵', '同济金辉', '梧桐秋叶']) {
       await expect(page.getByText(label, { exact: true })).toBeVisible()
     }
@@ -222,10 +260,12 @@ test('US-25 有效 VIP 统一显示金色昵称并保存主页装扮，普通、
     expect(await ordinaryDenied.json()).toMatchObject({ code: 'VIP_REQUIRED' })
 
     // Grant active VIP to 1001 via real administration endpoint.
-    const future = new Date(Date.now() + 30 * 86_400_000)
-    future.setMilliseconds(0)
-    await setVipFor1001(future.toISOString(), 'US-25 浏览器验收临时开通 VIP')
-    adminGranted = true
+    const granted = await setVipFor1001(future.toISOString(), 'US-25 浏览器验收临时开通 VIP')
+    if (!original.active) originalDecorationCode = granted.decorationCode
+    decorationTouched = true
+    if (granted.decorationCode === 'tongji-gold') {
+      expect((await put(page, decorationEndpoint, { decorationCode: null })).status()).toBe(200)
+    }
 
     await page.reload()
     await expect(page.getByText('VIP 有效至')).toBeVisible()
@@ -310,7 +350,6 @@ test('US-25 有效 VIP 统一显示金色昵称并保存主页装扮，普通、
     await expect(page.getByText('已保存主页装扮「四平樱韵」')).toBeVisible()
 
     await setVipFor1001(null, 'US-25 浏览器验收终止 VIP 验证停用')
-    adminGranted = false
     await page.goto('/users/1001')
     await expect(page.locator('.profile-banner')).toHaveCount(0)
     await expect(page.locator('h1.gold')).toHaveCount(0)
@@ -318,16 +357,16 @@ test('US-25 有效 VIP 统一显示金色昵称并保存主页装扮，普通、
 
     // Ordinary/expired user can still clear stored decoration and manage own post.
     expect((await put(page, decorationEndpoint, { decorationCode: null })).status()).toBe(200)
+    decorationTouched = originalDecorationCode !== null
     await page.goto(`/posts/${postId}`)
     await expect(page.locator('article.detail .byline .gold')).toHaveCount(0)
     await expect(page.locator('#comments .byline .gold')).toHaveCount(0)
   } finally {
     if (postId) await del(page, `/api/v1/posts/${postId}`).catch(() => {})
-    if (adminGranted) {
-      await setVipFor1001(null, 'US-25 浏览器验收清理').catch(() => {})
+    try {
+      if (original && lastAdjustment) await restoreMembership(original)
+    } finally {
+      await Promise.all([adminContext.close(), modContext.close()])
     }
-    await put(page, decorationEndpoint, { decorationCode: null }).catch(() => {})
-    await adminContext.close()
-    await modContext.close()
   }
 })
