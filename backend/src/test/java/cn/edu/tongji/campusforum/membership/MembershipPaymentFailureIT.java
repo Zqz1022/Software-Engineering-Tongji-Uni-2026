@@ -16,11 +16,8 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.CannotAcquireLockException;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 class MembershipPaymentFailureIT extends MembershipPaymentSupport {
-    @MockitoSpyBean RenewalMapper renewals;
-
     private AtomicInteger failAfterFinish(String id, int failures, boolean transientFailure) {
         var calls = new AtomicInteger();
         var real = sql.getMapper(RenewalMapper.class);

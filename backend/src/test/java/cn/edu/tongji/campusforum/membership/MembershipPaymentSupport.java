@@ -17,11 +17,8 @@ import java.util.UUID;
 import org.apache.ibatis.session.SqlSession;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -33,17 +30,11 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Import(MembershipPaymentSupport.Time.class)
+@Import(PaymentTestClockConfiguration.class)
 abstract class MembershipPaymentSupport {
     static final String ALI = "/api/v1/payments/alipay/notify";
     static final String WX = "/api/v1/payments/wechat/notify";
     static final String ORDER = "/api/v1/membership/orders/";
-
-    @TestConfiguration(proxyBeanMethods = false)
-    static class Time {
-        @Bean @Primary
-        PaymentFixtures.TestClock paymentClock() { return new PaymentFixtures.TestClock(); }
-    }
 
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate db;
@@ -54,6 +45,7 @@ abstract class MembershipPaymentSupport {
     @Autowired MembershipOrderService orders;
     @Autowired MembershipOrderReconciliationScheduler scheduler;
     @MockitoSpyBean MembershipOrderMapper mapper;
+    @MockitoSpyBean RenewalMapper renewals;
     long buyer;
 
     interface Scenario { void run() throws Exception; }
