@@ -41,6 +41,12 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(405).body(new ApiError("METHOD_NOT_ALLOWED", "不支持此操作", 405));
     }
 
+    @ExceptionHandler(RateLimitException.class)
+    ResponseEntity<ApiError> rateLimited(RateLimitException exception) {
+        return ResponseEntity.status(429).header("Retry-After", Integer.toString(exception.retryAfterSeconds()))
+                .body(new ApiError(exception.code(), exception.getMessage(), 429));
+    }
+
     @ExceptionHandler(BusinessException.class)
     ResponseEntity<ApiError> businessError(BusinessException exception) {
         return ResponseEntity.status(exception.status())

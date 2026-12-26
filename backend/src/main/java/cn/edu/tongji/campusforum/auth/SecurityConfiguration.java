@@ -19,6 +19,7 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.session.web.http.DefaultCookieSerializer;
 import tools.jackson.databind.ObjectMapper;
@@ -66,14 +67,18 @@ public class SecurityConfiguration {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper json,
             SecurityContextRepository contextRepository, CsrfTokenRepository csrfRepository) throws Exception {
+        var paths = PathPatternRequestMatcher.withDefaults();
+        var alipay = paths.matcher(HttpMethod.POST, "/api/v1/payments/alipay/notify");
+        var wechat = paths.matcher(HttpMethod.POST, "/api/v1/payments/wechat/notify");
         return http
                 .authorizeHttpRequests(rules -> rules
+                        .requestMatchers(alipay, wechat).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/v1/auth/csrf",
                                 "/api/v1/auth/options").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/dev/session").permitAll()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())
-                .csrf(csrf -> csrf.csrfTokenRepository(csrfRepository))
+                .csrf(csrf -> csrf.csrfTokenRepository(csrfRepository).ignoringRequestMatchers(alipay, wechat))
                 .securityContext(context -> context.securityContextRepository(contextRepository))
                 .requestCache(cache -> cache.disable())
                 .httpBasic(basic -> basic.disable())

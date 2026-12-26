@@ -1592,7 +1592,7 @@ paths:
         - Membership
       summary: 主动查单并恢复一致结果
       description: 按购买者+订单每 5 秒最多一次；通知与查单进入同一核验及发放事务。渠道失败返回 503，不覆盖既有结果；已成功发放直接返回保存结果。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-27
         - US-28
@@ -1632,7 +1632,7 @@ paths:
         - Membership
       summary: 关闭未支付订单
       description: 先核对渠道状态，支付已成功则返回成功订单并发放，不回退为 CLOSED；关闭需渠道确认。未曾调用平台可本地关闭。超时使用同一流程；关闭不退款。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-23
         - US-24
@@ -2841,7 +2841,7 @@ paths:
         - Membership
       summary: 接收支付宝通知
       security: []
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-23
         - US-28
@@ -2872,7 +2872,7 @@ paths:
         - Membership
       summary: 接收微信支付通知
       security: []
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-24
         - US-28
