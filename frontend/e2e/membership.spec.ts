@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import type { Order, OrderInput } from '../src/api/client'
+import type { MembershipView, Order, OrderInput } from '../src/api/client'
 
 const orders = '/api/v1/membership/orders'
 
@@ -14,6 +14,16 @@ async function openVip(page: Page) {
 async function post(page: Page, path: string, data?: unknown) {
   const csrf = await (await page.request.get('/api/v1/auth/csrf')).json()
   return page.request.post(path, { data, headers: { [csrf.headerName]: csrf.token } })
+}
+
+async function put(page: Page, path: string, data?: unknown) {
+  const csrf = await (await page.request.get('/api/v1/auth/csrf')).json()
+  return page.request.put(path, { data, headers: { [csrf.headerName]: csrf.token } })
+}
+
+async function del(page: Page, path: string) {
+  const csrf = await (await page.request.get('/api/v1/auth/csrf')).json()
+  return page.request.delete(path, { headers: { [csrf.headerName]: csrf.token } })
 }
 
 async function fits(page: Page) {
@@ -152,4 +162,211 @@ test('US-22 极限套餐名称与金额适配窄屏，设备切换清除不可�
   await expect(page.getByRole('radio', { name: /微信支付/ })).toBeEnabled()
   await expect(page.getByRole('button', { name: '创建订单' })).toBeDisabled()
   await expect(page.getByRole('complementary', { name: '订单确认' })).toContainText('¥1000000.00')
+})
+
+test('US-25 有效 VIP 统一显示金色昵称并保存主页装扮，普通、管理身份与到期状态均受约束', async ({
+  browser,
+  page,
+}, info) => {
+  const decorationEndpoint = '/api/v1/membership/me/decoration'
+  const adminContext = await browser.newContext()
+  const adminPage = await adminContext.newPage()
+  const modContext = await browser.newContext()
+  const modPage = await modContext.newPage()
+  let postId: number | undefined
+  let original: MembershipView | undefined
+  let originalDecorationCode: string | null = null
+  let lastAdjustment: MembershipView | undefined
+  let decorationTouched = false
+  const future = new Date(Date.now() + 30 * 86_400_000)
+  future.setMilliseconds(0)
+
+  async function loginAs(target: Page, userId: number) {
+    await target.goto('/login')
+    await target.getByLabel('选择联调账号').selectOption(String(userId))
+    await target.getByRole('button', { name: '进入论坛' }).click()
+    await expect(target.getByRole('heading', { name: '广场', exact: true })).toBeVisible()
+  }
+
+  async function readMembership(): Promise<MembershipView> {
+    const response = await page.request.get('/api/v1/membership/me')
+    expect(response.status()).toBe(200)
+    return response.json()
+  }
+
+  async function setVipFor1001(expiresAt: string | null, reason: string) {
+    const updated = await put(adminPage, '/api/v1/admin/users/1001/membership', {
+      expectedExpiresAt: lastAdjustment?.expiresAt ?? original?.expiresAt,
+      expiresAt,
+      reason,
+    })
+    expect(updated.status()).toBe(200)
+    const membership: MembershipView = await updated.json()
+    lastAdjustment = membership
+    return membership
+  }
+
+  async function restoreMembership(snapshot: MembershipView) {
+    if (snapshot.active) {
+      await setVipFor1001(snapshot.expiresAt, 'US-25 恢复原会员期限')
+    }
+    try {
+      if (!decorationTouched) return
+      let current = await readMembership()
+      if (!current.active) {
+        current = await setVipFor1001(future.toISOString(), 'US-25 临时恢复会员以还原装扮')
+      }
+      if (current.decorationCode !== originalDecorationCode) {
+        const restored = await put(page, decorationEndpoint, {
+          decorationCode: originalDecorationCode,
+        })
+        expect(restored.status()).toBe(200)
+      }
+    } finally {
+      if (
+        snapshot.expiresAt === null
+          ? lastAdjustment?.active
+          : lastAdjustment?.expiresAt !== snapshot.expiresAt
+      ) {
+        await setVipFor1001(snapshot.expiresAt, 'US-25 还原测试前会员期限')
+      }
+    }
+  }
+
+  try {
+    await loginAs(adminPage, 1005)
+    await loginAs(modPage, 1002)
+    await loginAs(page, 1001)
+    original = await readMembership()
+    originalDecorationCode = original.decorationCode
+    if (original.active) await setVipFor1001(null, 'US-25 临时终止会员验证普通账号权限')
+
+    // Non-VIP moderator and administrator cannot set exclusive decorations.
+    for (const nonVip of [modPage, adminPage]) {
+      const denied = await put(nonVip, decorationEndpoint, { decorationCode: 'tongji-gold' })
+      expect(denied.status()).toBe(403)
+      expect(await denied.json()).toMatchObject({ code: 'VIP_REQUIRED' })
+    }
+
+    // Ordinary user can browse built-in catalog on /vip, cannot save.
+    await page.goto('/vip')
+    await expect(page.getByRole('radio', { name: /月度会员/ })).toBeChecked()
+    for (const label of ['嘉定星湖', '四平樱韵', '同济金辉', '梧桐秋叶']) {
+      await expect(page.getByText(label, { exact: true })).toBeVisible()
+    }
+    await expect(page.getByRole('button', { name: '有效 VIP 可保存装扮' })).toBeDisabled()
+    const ordinaryDenied = await put(page, decorationEndpoint, { decorationCode: 'tongji-gold' })
+    expect(ordinaryDenied.status()).toBe(403)
+    expect(await ordinaryDenied.json()).toMatchObject({ code: 'VIP_REQUIRED' })
+
+    // Grant active VIP to 1001 via real administration endpoint.
+    const granted = await setVipFor1001(future.toISOString(), 'US-25 浏览器验收临时开通 VIP')
+    if (!original.active) originalDecorationCode = granted.decorationCode
+    decorationTouched = true
+    if (granted.decorationCode === 'tongji-gold') {
+      expect((await put(page, decorationEndpoint, { decorationCode: null })).status()).toBe(200)
+    }
+
+    await page.reload()
+    await expect(page.getByText('VIP 有效至')).toBeVisible()
+    await page.locator('.decor-card', { hasText: '同济金辉' }).click()
+    const saveBtn = page.getByRole('button', { name: '保存装扮' })
+    await expect(saveBtn).toBeEnabled()
+    await saveBtn.click()
+    await expect(page.getByText('已保存主页装扮「同济金辉」')).toBeVisible()
+    await fits(page)
+    await page.screenshot({ path: info.outputPath('us25-vip-decorations.png'), fullPage: true })
+
+    // Invalid codes, arbitrary markup/CSS, and unknown codes are rejected by the server.
+    expect(
+      (await put(page, decorationEndpoint, { decorationCode: 'unknown-theme' })).status(),
+    ).toBe(404)
+    expect(
+      (
+        await put(page, decorationEndpoint, { decorationCode: '<style>body{color:red}</style>' })
+      ).status(),
+    ).toBe(400)
+    expect(
+      (
+        await put(page, decorationEndpoint, { decorationCode: 'tongji-gold', active: true })
+      ).status(),
+    ).toBe(400)
+
+    // Reload /vip and jump to personal homepage to verify persistence and static banner rendering.
+    await page.reload()
+    await expect(page.getByText('当前生效装扮：同济金辉')).toBeVisible()
+    await page.getByRole('link', { name: '查看我的主页' }).click()
+    await expect(page).toHaveURL(/\/users\/1001$/)
+    await expect(page.locator('section.public-profile')).toHaveAttribute(
+      'data-decoration',
+      'tongji-gold',
+    )
+    await expect(page.locator('h1.gold')).toHaveText('开发用户一')
+    await expect(page.getByText('VIP 主页装扮 · 同济金辉')).toBeVisible()
+    const bannerLoaded = await page
+      .locator('.profile-banner img')
+      .evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)
+    expect(bannerLoaded).toBe(true)
+    await fits(page)
+    await page.screenshot({ path: info.outputPath('us25-profile-desktop.png'), fullPage: true })
+
+    // Verify phone viewport layout with decoration banner.
+    await page.setViewportSize({ width: 375, height: 812 })
+    await fits(page)
+    await page.screenshot({ path: info.outputPath('us25-profile-mobile.png'), fullPage: true })
+    await page.setViewportSize({ width: 1280, height: 720 })
+
+    // Verify unified gold nickname on forum post list, post detail, and comment.
+    const createdPost = await post(page, '/api/v1/posts', {
+      title: 'US-25 金色昵称展示核对',
+      body: '用于验证帖子、评论与个人主页金色昵称一致。',
+      boardId: 1,
+      campus: 'SIPING',
+    })
+    expect(createdPost.status()).toBe(201)
+    postId = (await createdPost.json()).id
+    const createdComment = await post(page, `/api/v1/posts/${postId}/comments`, {
+      body: 'VIP 评论金名核对',
+    })
+    expect(createdComment.status()).toBe(201)
+
+    await page.goto(`/posts/${postId}`)
+    await expect(page.locator('article.detail .byline .gold')).toHaveText('开发用户一')
+    await expect(page.locator('#comments .byline .gold')).toHaveText('开发用户一')
+    await page.screenshot({ path: info.outputPath('us25-post-gold-name.png'), fullPage: true })
+
+    // Clear decoration while still VIP: banner disappears, gold name remains.
+    await page.goto('/vip')
+    await page.getByRole('button', { name: '恢复默认主页' }).click()
+    await expect(page.getByText('已清除主页装扮')).toBeVisible()
+    await page.goto('/users/1001')
+    await expect(page.locator('.profile-banner')).toHaveCount(0)
+    await expect(page.locator('h1.gold')).toHaveText('开发用户一')
+
+    // Re-apply siping-sakura, then terminate VIP via admin: both gold name and decoration stop.
+    await page.goto('/vip')
+    await page.locator('.decor-card', { hasText: '四平樱韵' }).click()
+    await page.getByRole('button', { name: '保存装扮' }).click()
+    await expect(page.getByText('已保存主页装扮「四平樱韵」')).toBeVisible()
+
+    await setVipFor1001(null, 'US-25 浏览器验收终止 VIP 验证停用')
+    await page.goto('/users/1001')
+    await expect(page.locator('.profile-banner')).toHaveCount(0)
+    await expect(page.locator('h1.gold')).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: '开发用户一' })).toBeVisible()
+
+    // Ordinary/expired user can still clear stored decoration and manage own post.
+    expect((await put(page, decorationEndpoint, { decorationCode: null })).status()).toBe(200)
+    decorationTouched = originalDecorationCode !== null
+    await page.goto(`/posts/${postId}`)
+    await expect(page.locator('article.detail .byline .gold')).toHaveCount(0)
+    await expect(page.locator('#comments .byline .gold')).toHaveCount(0)
+  } finally {
+    if (postId) await del(page, `/api/v1/posts/${postId}`).catch(() => {})
+    try {
+      if (original && lastAdjustment) await restoreMembership(original)
+    } finally {
+      await Promise.all([adminContext.close(), modContext.close()])
+    }
+  }
 })

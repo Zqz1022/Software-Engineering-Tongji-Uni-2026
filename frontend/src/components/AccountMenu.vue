@@ -10,6 +10,7 @@ import {
 import { useRouter } from 'vue-router'
 import AppIcon from './AppIcon.vue'
 import UserAvatar from './UserAvatar.vue'
+import VipNickname from '../modules/membership/VipNickname.vue'
 import { useSessionStore } from '../modules/auth/session'
 
 withDefaults(defineProps<{ managementEntry?: boolean }>(), { managementEntry: true })
@@ -23,6 +24,10 @@ function closeMenu() {
   trigger.value?.focus()
 }
 async function command(value: string) {
+  if (value === 'profile' && session.user) {
+    await router.push('/users/' + session.user.id)
+    return
+  }
   if (value === 'account' || value === 'reports' || value === 'moderation' || value === 'admin') {
     await router.push('/' + value)
     return
@@ -57,12 +62,19 @@ async function command(value: string) {
       @keydown.esc.stop.prevent="closeMenu"
     >
       <UserAvatar :src="session.avatarUrl" alt="当前账号头像" />
-      <span class="account-name">{{ session.user?.displayName }}</span>
+      <VipNickname
+        class="account-name"
+        :name="session.user?.displayName ?? ''"
+        :membership="session.profile?.membership"
+      />
       <AppIcon name="chevron" />
     </button>
     <template #dropdown>
       <el-dropdown-menu class="account-menu" @keydown.esc.capture.stop.prevent="closeMenu">
-        <el-dropdown-item command="account"><AppIcon name="account" />编辑账号</el-dropdown-item>
+        <el-dropdown-item v-if="session.user" command="profile"
+          ><AppIcon name="account" />我的主页</el-dropdown-item
+        >
+        <el-dropdown-item command="account"><AppIcon name="write" />编辑账号</el-dropdown-item>
         <el-dropdown-item command="reports"><AppIcon name="report" />我的举报</el-dropdown-item>
         <el-dropdown-item
           v-if="managementEntry && session.canModerate"

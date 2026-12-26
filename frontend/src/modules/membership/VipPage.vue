@@ -1,12 +1,25 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import type { OrderInput } from '../../api/client'
+import type { MembershipView, OrderInput } from '../../api/client'
 import AppIcon from '../../components/AppIcon.vue'
 import { useSessionStore } from '../auth/session'
 import { useVipOrder } from './useVipOrder'
 import MembershipStatus from './MembershipStatus.vue'
+import DecorationPicker from './DecorationPicker.vue'
 
 const session = useSessionStore()
+const membershipStatus = ref<InstanceType<typeof MembershipStatus>>()
+const currentMembership = ref<MembershipView | null>(null)
+function onMembershipUpdated(value: MembershipView | undefined) {
+  currentMembership.value = value ?? null
+  if (value && session.user) session.applyMembership(session.user.id, value)
+}
+watch(
+  () => session.user?.id,
+  () => {
+    currentMembership.value = null
+  },
+)
 const { plans, options, loading, sending, error, receipt, retry, startOver, submit } = useVipOrder()
 const channelNames = { ALIPAY: '支付宝', WECHAT_PAY: '微信支付' }
 const paymentStates = { PENDING: '待支付', SUCCEEDED: '已支付', CLOSED: '已关闭' }
@@ -65,7 +78,12 @@ const beijing = new Intl.DateTimeFormat('zh-CN', {
   <section class="vip" aria-labelledby="vip-heading">
     <header class="page-heading">
       <h1 id="vip-heading"><AppIcon name="vip" />VIP 会员</h1>
-      <MembershipStatus v-if="session.user" :key="session.user.id" />
+      <MembershipStatus
+        v-if="session.user"
+        ref="membershipStatus"
+        :key="session.user.id"
+        @updated="onMembershipUpdated"
+      />
     </header>
 
     <section v-if="receipt" class="sheet result" aria-labelledby="order-heading">
@@ -175,6 +193,12 @@ const beijing = new Intl.DateTimeFormat('zh-CN', {
         <p class="hint">订单保留 30 分钟。暂未开放付款，下单不会扣款或开通会员。</p>
       </aside>
     </form>
+    <DecorationPicker
+      v-if="session.user"
+      :key="'decor-' + session.user.id"
+      :membership="currentMembership"
+      @updated="membershipStatus?.apply($event)"
+    />
     <details class="hint">
       <summary>续费和到期规则</summary>
       <p>

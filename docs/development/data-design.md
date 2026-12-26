@@ -163,3 +163,7 @@ V1～V8 共创建 17 张表：V1～V4 创建 SPRING_SESSION、SPRING_SESSION_ATT
 
 
 US-17 交互修订：新增 V15__board_deletion.sql，forum_board.deleted_at DATETIME(3) 可空，并约束已删除板块 enabled=FALSE。删除只接受停用板块，保留所有帖子/举报/审计外键，移除 user_board_role 对应范围；管理授权与删除共用 administration_guard，避免并发重新授予已删除板块。旧 assigned_admin_id、assignment_reason 保留历史兼容，不再写入分派操作、不参与授权，API 不返回这两个字段。审计新增的角色/昵称/实际对象分类是查询视图，不回写历史记录。
+
+### US-25 平台内置主页装扮目录
+
+新增 [V16__membership_decorations.sql](../../backend/src/main/resources/db/migration/V16__membership_decorations.sql)，向 V3 创建的 `membership_decoration` 写入四项平台内置静态装扮（`jiading-lake`、`siping-sakura`、`tongji-gold`、`wutong-autumn`，均为 `vip_only=TRUE`，预览路径指向同源静态 SVG），不新增表、不插入测试权益。设置或清除装扮沿用账号 → 权益的锁顺序，非空装扮要求 `now < expires_at` 且目录存在；清除仅更新 `selected_decoration_code=NULL`，不改写 `expires_at`。

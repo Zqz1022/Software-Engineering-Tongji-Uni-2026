@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElAlert, ElButton } from 'element-plus'
 import { useRouter } from 'vue-router'
 import UserAvatar from '../../components/UserAvatar.vue'
+import VipNickname from '../membership/VipNickname.vue'
 import {
   api,
   ApiError,
@@ -192,7 +193,7 @@ onBeforeUnmount(clearAvatar)
             @error="previewFailed"
           />
           <div>
-            <h2>{{ profile.displayName }}</h2>
+            <VipNickname tag="h2" :name="profile.displayName" :membership="profile.membership" />
             <p class="muted small">
               {{ avatarPreview ? '头像预览，保存后生效。' : '让大家更容易认出你。' }}
             </p>

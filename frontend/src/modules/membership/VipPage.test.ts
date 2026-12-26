@@ -1,9 +1,11 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { api, ApiError, type Order, type Plan } from '../../api/client'
+import { api, ApiError, type MembershipView, type Order, type Plan } from '../../api/client'
 import { useSessionStore } from '../auth/session'
 import VipPage from './VipPage.vue'
+
+vi.mock('vue-router', () => ({ useRouter: () => ({ replace: vi.fn() }) }))
 
 const plans: Plan[] = [
   { id: 1, name: '月度会员', priceFen: 1000, currency: 'CNY', durationDays: 30, enabled: true },
@@ -40,6 +42,7 @@ beforeEach(() => {
     goldName: false,
     decorationCode: null,
   })
+  vi.spyOn(api, 'listDecorations').mockResolvedValue({ items: [] })
   vi.spyOn(api, 'listPaymentOptions').mockResolvedValue(options)
   vi.spyOn(api, 'createOrder').mockResolvedValue(order)
   screen = Object.assign(new EventTarget(), { matches: false })
@@ -52,7 +55,9 @@ afterEach(() => {
 })
 
 async function open() {
-  wrapper = mount(VipPage)
+  wrapper = mount(VipPage, {
+    global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+  })
   await flushPromises()
 }
 async function submit() {
@@ -60,6 +65,60 @@ async function submit() {
   await wrapper.get('form').trigger('submit')
   await flushPromises()
 }
+
+it('US-25 ignores an older focus read after a decoration save', async () => {
+  const previous = {
+    active: true,
+    goldName: true,
+    expiresAt: '2090-01-01T00:00:00Z',
+    decorationCode: 'jiading-lake',
+  }
+  const saved = { ...previous, expiresAt: '2090-02-01T00:00:00Z', decorationCode: 'tongji-gold' }
+  const session = useSessionStore()
+  session.profile = {
+    id: 1001,
+    displayName: '同学甲',
+    avatarUrl: null,
+    campus: 'SIPING',
+    membership: previous,
+  }
+  vi.mocked(api.getMyMembership).mockResolvedValueOnce(previous)
+  vi.mocked(api.listDecorations).mockResolvedValueOnce({
+    items: [
+      {
+        code: 'jiading-lake',
+        name: '嘉定星湖',
+        previewPath: '/decorations/jiading-lake.svg',
+        vipOnly: true,
+      },
+      {
+        code: 'tongji-gold',
+        name: '同济金辉',
+        previewPath: '/decorations/tongji-gold.svg',
+        vipOnly: true,
+      },
+    ],
+  })
+  vi.spyOn(api, 'setMyDecoration').mockResolvedValue(saved)
+  await open()
+  await wrapper.get('input[value="tongji-gold"]').setValue()
+  let finish!: (value: MembershipView) => void
+  vi.mocked(api.getMyMembership).mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve
+    }),
+  )
+  window.dispatchEvent(new Event('focus'))
+  expect(api.getMyMembership).toHaveBeenCalledTimes(2)
+  await wrapper.get('.decor-actions .primary').trigger('click')
+  await flushPromises()
+  expect(session.profile?.membership).toEqual(saved)
+  finish(previous)
+  await flushPromises()
+  expect(wrapper.get('time').attributes('datetime')).toBe(saved.expiresAt)
+  expect(wrapper.get('.decorations-head').text()).toContain('当前生效装扮：同济金辉')
+  expect(session.profile?.membership).toEqual(saved)
+})
 
 describe('US-22 VIP 套餐与下单', () => {
   it('updates exact cent prices and disables unavailable channels after a viewport change', async () => {

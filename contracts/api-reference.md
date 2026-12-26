@@ -126,6 +126,8 @@
 
 [US-26](../docs/development/us26-vip-renewal.md) 已实现 `GET /membership/me`。按会话返回本人会员状态，到期时保留历史期限，停止金名和生效装扮。支付结果仍待渠道接入。
 
+[US-25](../docs/development/us25-vip-decoration.md) 已实现 `GET /membership/decorations` 与 `PUT /membership/me/decoration`。仅提供平台内置装扮目录，普通账号可查看目录或传 `null` 清除，设置非空装扮要求有效 VIP（否则返回 `403 VIP_REQUIRED`）。
+
 [US-22](../docs/development/us22-vip-orders.md) 已实现下表前三个操作。下单仅接受表中列出的 JSON 字段，查询参数、购买人、价格或权益字段均返回 `400 INVALID_REQUEST`。新订单只允许在售套餐（否则返回 `404 NOT_FOUND`），所选渠道至少有一种模式启用。服务端在校验当前账号后先核对请求编号，套餐改价或下架不影响原单重试。开发环境可演示下单，真实付款与权益发放尚未接入。
 
 | 接口                                         | 用途（operationId）                                        | 请求                                   | 正常响应             | 其他状态                          |
@@ -138,9 +140,9 @@
 | `POST /membership/orders/{orderId}/checkout` | 获取本人订单的支付入口（`checkoutOrder`）                  | `clientType`（`DESKTOP` 或 `MOBILE`）  | `200 Checkout`       | 400、401、403、404、409、500、503 |
 | `POST /membership/orders/{orderId}/refresh`  | 向支付平台查单并恢复一致结果（`refreshOrder`）             | —                                      | `200 Order`          | 400、401、403、404、429、500、503 |
 | `POST /membership/orders/{orderId}/close`    | 核对渠道状态后关闭未支付订单（`closeOrder`）               | —                                      | `200 Order`          | 400、401、403、404、500、503      |
-| `GET /membership/me`                         | 读取本人实时会员状态（`getMyMembership`）                  | —                                      | `200 MembershipView` | 400、401、403、500                |
-| `GET /membership/decorations`                | 读取平台内置装扮目录（`listDecorations`）                  | —                                      | `200 DecorationList` | 400、401、403、500                |
-| `PUT /membership/me/decoration`              | 设置或清除本人装扮（`setMyDecoration`）                    | `decorationCode`，传 `null` 表示清除   | `200 MembershipView` | 400、401、403、404、500           |
+| `GET /membership/me`                         | **已实现**。读取本人实时会员状态（`getMyMembership`）      | —                                      | `200 MembershipView` | 400、401、403、500                |
+| `GET /membership/decorations`                | **已实现**。读取平台内置装扮目录（`listDecorations`）      | —                                      | `200 DecorationList` | 400、401、403、500                |
+| `PUT /membership/me/decoration`              | **已实现**。设置或清除本人装扮（`setMyDecoration`）        | `decorationCode`，传 `null` 表示清除   | `200 MembershipView` | 400、401、403、404、500           |
 
 - `PlanList.items` 返回 `Plan`，含 `id`、`name`、`priceFen`、`currency`、`durationDays`、`enabled`。金额以人民币分计（1–100000000），`currency` 固定 `CNY`，购买时长 1–3650 天，每天按 24 小时计算。`PaymentOptions.items` 固定包含 `ALIPAY`、`WECHAT_PAY` 两个 `channel`，各自提供 `desktopEnabled`、`mobileEnabled`。
 - `Order` 含 `id`、`channel`、`plan` 快照（`planId`、`name`、`priceFen`、`currency`、`durationDays`）、`paymentStatus`、`grantStatus`、`createdAt`、`expiresAt`、`paidAt`、`grantedAt`、`grantedUntil`。支付状态为 `PENDING`、`SUCCEEDED` 或 `CLOSED`，权益状态为 `NOT_GRANTED` 或 `GRANTED`，支付与发放时间及发放后有效期可为空。`OrderPage.items` 返回订单数组。

@@ -45,6 +45,8 @@
 - [US-08 删除本人内容](docs/development/us08-delete.md)说明如何确认删除帖子或评论，以及如何验证作者权限和删除后的可见性。
 - [US-09 搜索与校区筛选](docs/development/us09-search.md)说明如何在广场搜索标题或正文、组合板块和校区条件，以及验证可见性和分页。
 - [US-22 选择 VIP 套餐与下单](docs/development/us22-vip-orders.md)说明如何验证渠道选择、订单快照、防篡改和重复请求。
+- [US-25 金色昵称与主页装扮](docs/development/us25-vip-decoration.md)说明如何验证平台装扮目录、VIP 专属设置／清除、个人主页装扮与全站金色昵称展示。
+- [US-26 会员续费与到期](docs/development/us26-vip-renewal.md)说明本人会员状态、续费累加及到期规则。
 - [项目框架与协作开发约定](docs/development/project-bootstrap-and-collaboration.md)：记录 Vue 3／Spring Boot／MySQL 技术栈、工程目录、业务模块、Issue 与 PR 流程、CI、框架验收标准和三个增量安排。
 - [用户故事分工与验收安排](docs/development/user-story-assignment.md)：28 条故事的四人分配、逐条验收要点、跨组接口和手动建立 Issue 的步骤。
 - [US-07 编辑本人帖子](docs/development/us07-edit.md)说明作者如何从详情页修改帖子、移动板块，以及如何核对权限与失败回滚。
