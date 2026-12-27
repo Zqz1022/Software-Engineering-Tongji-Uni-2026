@@ -2,7 +2,35 @@ name: CI
 
 on:
   push:
+    paths:
+      - 'frontend/**'
+      - 'backend/**'
+      - 'contracts/**'
+      - 'scripts/**'
+      - 'deploy/**'
+      - '.github/workflows/ci.yml'
+      - '.nvmrc'
+      - '.editorconfig'
+      - '.gitattributes'
+      - '.gitignore'
+      - '.dockerignore'
+      - '.env.example'
+      - 'compose.yaml'
   pull_request:
+    paths:
+      - 'frontend/**'
+      - 'backend/**'
+      - 'contracts/**'
+      - 'scripts/**'
+      - 'deploy/**'
+      - '.github/workflows/ci.yml'
+      - '.nvmrc'
+      - '.editorconfig'
+      - '.gitattributes'
+      - '.gitignore'
+      - '.dockerignore'
+      - '.env.example'
+      - 'compose.yaml'
   workflow_dispatch:
 
 permissions:
