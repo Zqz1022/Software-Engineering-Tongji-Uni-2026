@@ -6,7 +6,10 @@ import { useSessionStore } from '../auth/session'
 import { useVipOrder } from './useVipOrder'
 import MembershipStatus from './MembershipStatus.vue'
 import DecorationPicker from './DecorationPicker.vue'
+import { amount, beijingTime, channelNames, paymentStates, grantStates } from './orderFormat'
+import VipOrderList from './VipOrderList.vue'
 
+const orderList = ref<InstanceType<typeof VipOrderList>>()
 const session = useSessionStore()
 const membershipStatus = ref<InstanceType<typeof MembershipStatus>>()
 const currentMembership = ref<MembershipView | null>(null)
@@ -21,8 +24,6 @@ watch(
   },
 )
 const { plans, options, loading, sending, error, receipt, retry, startOver, submit } = useVipOrder()
-const channelNames = { ALIPAY: '支付宝', WECHAT_PAY: '微信支付' }
-const paymentStates = { PENDING: '待支付', SUCCEEDED: '已支付', CLOSED: '已关闭' }
 const planId = ref<number>()
 const channel = ref<OrderInput['channel']>()
 const selected = computed(() => plans.value.find((plan) => plan.id === planId.value))
@@ -49,6 +50,9 @@ watch(plans, (items) => {
 watch(available, (items) => {
   if (!items.some((method) => method.channel === channel.value)) channel.value = undefined
 })
+watch(receipt, (created) => {
+  if (created) void orderList.value?.reload()
+})
 watch([receipt, retry], () => resultHeading.value?.focus(), { flush: 'post' })
 
 function placeOrder() {
@@ -60,18 +64,6 @@ function placeOrder() {
     return
   void submit({ planId: selected.value.id, channel: channel.value })
 }
-
-function amount(fen: number) {
-  const digits = String(fen).padStart(3, '0')
-  return '¥' + digits.slice(0, -2) + '.' + digits.slice(-2)
-}
-
-const beijing = new Intl.DateTimeFormat('zh-CN', {
-  timeZone: 'Asia/Shanghai',
-  dateStyle: 'medium',
-  timeStyle: 'medium',
-  hour12: false,
-})
 </script>
 
 <template>
@@ -89,8 +81,7 @@ const beijing = new Intl.DateTimeFormat('zh-CN', {
     <section v-if="receipt" class="sheet result" aria-labelledby="order-heading">
       <h2 id="order-heading" ref="resultHeading" tabindex="-1">订单已创建</h2>
       <p role="status">
-        {{ paymentStates[receipt.paymentStatus] }} ·
-        {{ receipt.grantStatus === 'GRANTED' ? '权益已发放' : '权益未发放' }}
+        {{ paymentStates[receipt.paymentStatus] }} · 权益{{ grantStates[receipt.grantStatus] }}
       </p>
       <dl>
         <dt>订单号</dt>
@@ -104,14 +95,15 @@ const beijing = new Intl.DateTimeFormat('zh-CN', {
           <strong>{{ amount(receipt.plan.priceFen) }}</strong>
         </dd>
         <dt>创建时间</dt>
-        <dd>{{ beijing.format(new Date(receipt.createdAt)) }}</dd>
+        <dd>{{ beijingTime(receipt.createdAt) }}</dd>
         <dt>支付截止</dt>
-        <dd>{{ beijing.format(new Date(receipt.expiresAt)) }}</dd>
+        <dd>{{ beijingTime(receipt.expiresAt) }}</dd>
       </dl>
       <p class="hint">
         时间按北京时间显示。{{ receipt.paymentStatus === 'PENDING' ? '暂未开放付款。' : '' }}
       </p>
       <button type="button" class="secondary" @click="startOver">返回套餐</button>
+      <RouterLink class="detail-link" :to="'/vip/orders/' + receipt.id">查看订单详情</RouterLink>
     </section>
 
     <section v-else-if="retry" class="sheet result" aria-labelledby="retry-heading">
@@ -193,6 +185,7 @@ const beijing = new Intl.DateTimeFormat('zh-CN', {
         <p class="hint">订单保留 30 分钟。暂未开放付款，下单不会扣款或开通会员。</p>
       </aside>
     </form>
+    <VipOrderList v-if="session.user" ref="orderList" :key="'orders-' + session.user.id" />
     <DecorationPicker
       v-if="session.user"
       :key="'decor-' + session.user.id"
@@ -286,6 +279,7 @@ h2 {
   border-color: var(--action);
 }
 .choice:has(:focus-visible),
+.detail-link:focus-visible,
 button:focus-visible {
   outline: 2px solid var(--action);
   outline-offset: 3px;
@@ -387,6 +381,14 @@ aside .primary {
 .result {
   max-width: 42rem;
   margin: auto;
+}
+.detail-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 1rem;
+  color: var(--action);
+  font-weight: 600;
 }
 .result .secondary {
   margin-top: 0.9rem;

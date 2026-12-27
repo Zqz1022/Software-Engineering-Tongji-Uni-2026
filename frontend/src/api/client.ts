@@ -17,6 +17,7 @@ export type MembershipView = components['schemas']['MembershipView']
 export type PaymentOptions = components['schemas']['PaymentOptions']
 export type OrderInput = components['schemas']['OrderInput']
 export type Order = components['schemas']['Order']
+export type OrderPage = components['schemas']['OrderPage']
 export type Report = components['schemas']['Report']
 export type ReportInput = components['schemas']['ReportInput']
 export type ReportPage = components['schemas']['ReportPage']
@@ -209,6 +210,10 @@ export const api = {
     write<MembershipView>('PUT', '/membership/me/decoration', input),
   listPaymentOptions: () => request<PaymentOptions>('/membership/payment-options'),
   createOrder: (input: OrderInput) => write<Order>('POST', '/membership/orders', input),
+  listOrders: (page = 1, size = 20) =>
+    request<OrderPage>(`/membership/orders?page=${page}&size=${size}`, { cache: 'no-store' }),
+  getOrder: (orderId: string) =>
+    request<Order>(`/membership/orders/${encodeURIComponent(orderId)}`, { cache: 'no-store' }),
   refreshOrder: (orderId: string) => write<Order>('POST', `/membership/orders/${orderId}/refresh`),
   closeOrder: (orderId: string) => write<Order>('POST', `/membership/orders/${orderId}/close`),
   publicProfile: (id: number) => request<PublicUser>(`/users/${id}/profile`),

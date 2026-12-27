@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
@@ -38,6 +39,28 @@ class MembershipOrderService {
     List<PaymentChannels.Option> listPaymentOptions(long buyerId) {
         accounts.requireActive(buyerId);
         return channels.options();
+    }
+
+    @Transactional(readOnly = true)
+    public MembershipOrderPage listOrders(long buyerId, MembershipOrderQuery query) {
+        accounts.requireActive(buyerId);
+        long total = orders.countByBuyer(buyerId);
+        if (query.beyondLastPage(total)) {
+            return new MembershipOrderPage(List.of(), query.page(), query.size(), total);
+        }
+        var items = orders.listByBuyer(buyerId, query.size(), (query.page() - 1) * query.size())
+                .stream().map(MembershipOrderMapper.Row::view).toList();
+        return new MembershipOrderPage(items, query.page(), query.size(), total);
+    }
+
+    MembershipOrder getOrder(long buyerId, String orderId) {
+        accounts.requireActive(buyerId);
+        if (!VerifiedPayment.ORDER_ID.matcher(orderId).matches()) {
+            throw new BusinessException(400, "INVALID_REQUEST", "订单编号格式不正确");
+        }
+        var order = orders.findOwned(orderId, buyerId);
+        if (order == null) throw new BusinessException(404, "NOT_FOUND", "订单不存在");
+        return order.view();
     }
 
     MembershipOrder createOrder(long buyerId, OrderInput input) {

@@ -138,6 +138,11 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
                 component: () => import('../modules/membership/VipPage.vue'),
               },
               {
+                path: 'vip/orders/:orderId',
+                name: 'vip-order',
+                component: () => import('../modules/membership/VipOrderDetailPage.vue'),
+              },
+              {
                 path: 'users/:userId',
                 name: 'user-profile',
                 component: () => import('../modules/user/PublicProfilePage.vue'),

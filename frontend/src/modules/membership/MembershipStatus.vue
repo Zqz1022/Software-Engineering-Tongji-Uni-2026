@@ -1,17 +1,12 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { api, type MembershipView } from '../../api/client'
+import { beijingTime } from './orderFormat'
 import { membershipNow, nextCheck } from './membershipTime'
 
 const emit = defineEmits<{ updated: [MembershipView | undefined] }>()
 const status = ref<MembershipView>()
 const unavailable = ref(false)
-const beijing = new Intl.DateTimeFormat('zh-CN', {
-  timeZone: 'Asia/Shanghai',
-  dateStyle: 'medium',
-  timeStyle: 'medium',
-  hour12: false,
-})
 let timer: ReturnType<typeof setTimeout> | undefined
 let version = 0
 
@@ -50,7 +45,7 @@ function apply(value: MembershipView) {
   }
 }
 
-defineExpose({ apply })
+defineExpose({ apply, refresh })
 
 onMounted(() => {
   void refresh()
@@ -71,16 +66,23 @@ onBeforeUnmount(() => {
     <template v-else-if="!status">正在查询会员状态…</template>
     <template v-else-if="status.expiresAt">
       {{ status.active ? 'VIP 有效至' : 'VIP 已到期于' }}
-      <time :datetime="status.expiresAt">{{
-        beijing.format(new Date(status.expiresAt))
-      }}</time>（北京时间）
+      <time :datetime="status.expiresAt">{{ beijingTime(status.expiresAt) }}</time>（北京时间）
     </template>
     <template v-else>普通账号 · 会员享有金色昵称和个人主页装扮。</template>
   </p>
 </template>
 
 <style scoped>
+p {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+button:focus-visible {
+  outline: 2px solid #1d5a7a;
+  outline-offset: 2px;
+}
 button {
+  min-height: 44px;
   border: 0;
   background: none;
   color: var(--el-color-primary);

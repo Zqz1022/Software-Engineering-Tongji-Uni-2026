@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError, type MembershipView, type Order, type Plan } from '../../api/client'
 import { useSessionStore } from '../auth/session'
+import { pendingOrder as order } from './orderFixtures'
 import VipPage from './VipPage.vue'
 
 vi.mock('vue-router', () => ({ useRouter: () => ({ replace: vi.fn() }) }))
@@ -17,24 +18,14 @@ const options = {
     { channel: 'WECHAT_PAY' as const, desktopEnabled: false, mobileEnabled: true },
   ],
 }
-const order: Order = {
-  id: '1234567890abcdef1234567890abcdef',
-  channel: 'ALIPAY',
-  plan: { planId: 1, name: '下单时的套餐', priceFen: 1234, currency: 'CNY', durationDays: 31 },
-  paymentStatus: 'PENDING',
-  grantStatus: 'NOT_GRANTED',
-  createdAt: '2026-11-30T16:00:00.000Z',
-  expiresAt: '2026-11-30T16:30:00.000Z',
-  paidAt: null,
-  grantedAt: null,
-  grantedUntil: null,
-}
+
 let wrapper: ReturnType<typeof mount>
 let screen: EventTarget
 
 beforeEach(() => {
   setActivePinia(createPinia())
   useSessionStore().user = { id: 1001, displayName: '同学甲', status: 'ACTIVE' }
+  vi.spyOn(api, 'listOrders').mockResolvedValue({ items: [], page: 1, size: 10, total: 0 })
   vi.spyOn(api, 'listPlans').mockResolvedValue({ items: plans })
   vi.spyOn(api, 'getMyMembership').mockResolvedValue({
     active: false,
@@ -158,6 +149,9 @@ describe('US-22 VIP 套餐与下单', () => {
     expect(wrapper.text()).not.toContain('订单已创建')
     finish(order)
     await flushPromises()
+    expect(wrapper.get('.detail-link').attributes('to')).toBe('/vip/orders/' + order.id)
+    expect(api.listOrders).toHaveBeenCalledTimes(2)
+    expect(api.listOrders).toHaveBeenLastCalledWith(1, 10)
     for (const text of [
       order.id,
       '下单时的套餐',

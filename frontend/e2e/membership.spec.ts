@@ -60,7 +60,7 @@ test('US-22 支付宝下单只发送选择项，原单可重试，冲突及伪�
   expect(order.paymentStatus).toBe('PENDING')
   expect(order.grantStatus).toBe('NOT_GRANTED')
   await expect(page.getByRole('heading', { name: '订单已创建' })).toBeFocused()
-  await expect(page.getByText(order.id)).toBeVisible()
+  await expect(page.locator('.result').getByText(order.id)).toBeVisible()
   await expect(page.getByText('待支付 · 权益未发放')).toBeVisible()
   await page.screenshot({ path: info.outputPath('vip-receipt.png'), fullPage: true })
 
@@ -107,7 +107,7 @@ test('US-22 手机微信订单的确认丢失后，刷新再重试取回同一�
   expect(replay.request().postDataJSON()).toEqual(input!)
   expect(await replay.json()).toEqual(original!)
   expect(original!.channel).toBe('WECHAT_PAY')
-  await expect(page.getByText(original!.id)).toBeVisible()
+  await expect(page.locator('.result').getByText(original!.id)).toBeVisible()
   await fits(page)
   await page.screenshot({ path: info.outputPath('vip-phone-receipt.png'), fullPage: true })
 })
@@ -162,6 +162,91 @@ test('US-22 极限套餐名称与金额适配窄屏，设备切换清除不可�
   await expect(page.getByRole('radio', { name: /微信支付/ })).toBeEnabled()
   await expect(page.getByRole('button', { name: '创建订单' })).toBeDisabled()
   await expect(page.getByRole('complementary', { name: '订单确认' })).toContainText('¥1000000.00')
+})
+
+test('US-27 本人订单、会员总期限、刷新限流与跨账号隔离', async ({ page, browser }, info) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await openVip(page)
+  const membership: MembershipView = await (await page.request.get('/api/v1/membership/me')).json()
+  await page.getByRole('radio', { name: '支付宝' }).check()
+  const creation = page.waitForResponse(
+    (response) => response.url().endsWith(orders) && response.request().method() === 'POST',
+  )
+  await page.getByRole('button', { name: '创建订单' }).click()
+  const response = await creation
+  expect(response.status()).toBe(201)
+  const order: Order = await response.json()
+  const history = page.getByRole('region', { name: '我的充值订单' })
+  const item = history.getByRole('listitem').filter({ hasText: order.id })
+  const createdAt = new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai',
+    dateStyle: 'medium',
+    timeStyle: 'medium',
+    hour12: false,
+  }).format(new Date(order.createdAt))
+  for (const text of ['月度会员', '支付宝', '¥10.00', '待支付', '未发放', createdAt])
+    await expect(item).toContainText(text)
+  await fits(page)
+  await page.screenshot({ path: info.outputPath('us27-vip-orders.png'), fullPage: true })
+  for (const width of [320, 375]) {
+    await page.setViewportSize({ width, height: 812 })
+    await fits(page)
+  }
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await item.getByRole('link', { name: '查看详情' }).click()
+  const path = '/vip/orders/' + order.id
+  await expect(page).toHaveURL(path)
+  const card = page.getByRole('region', { name: '订单记录' })
+  const summary = page.getByRole('region', { name: '当前会员总期限' })
+  if (membership.expiresAt)
+    await expect(summary.locator('time')).toHaveAttribute('datetime', membership.expiresAt)
+  else await expect(summary).toContainText('普通账号')
+  for (const text of [order.id, '支付宝', '¥10.00 CNY', '待支付', '未发放', createdAt, '北京时间'])
+    await expect(card).toContainText(text)
+  await fits(page)
+  await page.screenshot({ path: info.outputPath('us27-order-detail-desktop.png'), fullPage: true })
+  for (const width of [320, 375]) {
+    await page.setViewportSize({ width, height: 812 })
+    await fits(page)
+  }
+  await page.screenshot({ path: info.outputPath('us27-order-detail-mobile.png'), fullPage: true })
+  const refresh = card.getByRole('button')
+  for (const expected of [200, 429]) {
+    const result = page.waitForResponse(
+      (res) =>
+        res.url().endsWith(orders + '/' + order.id + '/refresh') &&
+        res.request().method() === 'POST',
+    )
+    await refresh.click()
+    const response = await result
+    expect(response.status()).toBe(expected)
+    if (expected === 200) await expect(card.getByRole('status')).toContainText('仍为待支付')
+    else {
+      expect(await response.json()).toMatchObject({ code: 'RATE_LIMITED' })
+      expect(Number(response.headers()['retry-after'])).toBeGreaterThan(0)
+    }
+  }
+  await expect(refresh).toBeDisabled()
+  await expect(refresh).toHaveText(/秒后可刷新/)
+  await expect(card.getByRole('alert')).toContainText('查询过于频繁')
+  await expect(card).toContainText(order.id)
+  await expect(card).toContainText('待支付')
+  await fits(page)
+  const context = await browser.newContext()
+  try {
+    const other = await context.newPage()
+    await other.goto('/login')
+    await other.getByLabel('选择联调账号').selectOption('1004')
+    await other.getByRole('button', { name: '进入论坛' }).click()
+    await expect(other.getByRole('heading', { name: '广场', exact: true })).toBeVisible()
+    const denied = other.waitForResponse((res) => res.url().endsWith(orders + '/' + order.id))
+    await other.goto(path)
+    expect((await denied).status()).toBe(404)
+    await expect(other.getByText('订单不存在或无权查看')).toBeVisible()
+    expect((await other.request.get(orders + '?buyerId=1001')).status()).toBe(400)
+  } finally {
+    await context.close()
+  }
 })
 
 test('US-25 有效 VIP 统一显示金色昵称并保存主页装扮，普通、管理身份与到期状态均受约束', async ({

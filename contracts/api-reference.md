@@ -130,7 +130,9 @@
 
 [US-22](../docs/development/us22-vip-orders.md) 已实现下表前三个操作。下单仅接受表中列出的 JSON 字段，查询参数、购买人、价格或权益字段均返回 `400 INVALID_REQUEST`。新订单只允许在售套餐（否则返回 `404 NOT_FOUND`），所选渠道至少有一种模式启用。服务端在校验当前账号后先核对请求编号，套餐改价或下架不影响原单重试。开发环境可演示下单，不发起真实扣款。
 
-[US-28](../docs/development/us28-payment-idempotency.md) 已实现本人刷新与关闭，要求会话和 CSRF，拒绝查询参数。刷新超限返回 `429 RATE_LIMITED` 和 `Retry-After` 秒数；渠道不可用返回 `503 PROVIDER_UNAVAILABLE`。真实商户 HTTP 调用、结账、订单列表和详情不在本次实现内。
+[US-28](../docs/development/us28-payment-idempotency.md) 已实现本人刷新与关闭，要求会话和 CSRF，拒绝查询参数。刷新超限返回 `429 RATE_LIMITED` 和 `Retry-After` 秒数；渠道不可用返回 `503 PROVIDER_UNAVAILABLE`。真实商户 HTTP 调用、结账仍待 US-23／24 接入。
+
+[US-27](../docs/development/us27-vip-orders-query.md) 已实现 `listOrders` 与 `getOrder`。列表只接受各一次的 `page`（1～9007199254740991，默认 1）和 `size`（1～100，默认 20），越界页保留总数并返回空数组。详情只接受 32 位小写十六进制订单号，不接受查询参数。参数错误返回 `400 INVALID_REQUEST`，他人订单与不存在的订单均返回 `404 NOT_FOUND`。两者只读本地快照，`grantedUntil` 不代替 `GET /membership/me` 的当前 `expiresAt`。
 
 | 接口                                         | 用途（operationId）                                        | 请求                                   | 正常响应             | 其他状态                          |
 | -------------------------------------------- | ---------------------------------------------------------- | -------------------------------------- | -------------------- | --------------------------------- |

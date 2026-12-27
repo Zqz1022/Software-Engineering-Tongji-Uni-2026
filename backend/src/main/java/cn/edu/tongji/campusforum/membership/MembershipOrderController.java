@@ -5,6 +5,7 @@ import java.security.Principal;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,6 +24,18 @@ class MembershipOrderController {
     MembershipOrderController(MembershipOrderService orders, MembershipOrderRecoveryService recovery) {
         this.orders = orders;
         this.recovery = recovery;
+    }
+
+    @GetMapping("/orders")
+    MembershipOrderPage listOrders(Principal principal, @RequestParam MultiValueMap<String, String> params) {
+        return orders.listOrders(Long.parseLong(principal.getName()), MembershipOrderQuery.parse(params));
+    }
+
+    @GetMapping("/orders/{orderId}")
+    MembershipOrder getOrder(Principal principal, @PathVariable String orderId,
+            @RequestParam Map<String, String> params) {
+        rejectParameters(params);
+        return orders.getOrder(Long.parseLong(principal.getName()), orderId);
     }
 
     @PostMapping("/orders/{orderId}/refresh")

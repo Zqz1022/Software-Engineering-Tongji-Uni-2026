@@ -1467,7 +1467,7 @@ paths:
         - Membership
       summary: 分页读取本人订单
       description: createdAt DESC,id DESC；不接受 buyerId。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-27
       responses:
@@ -1512,7 +1512,7 @@ paths:
         - Membership
       summary: 读取本人订单已保存结果
       description: 纯读取，不触发外部查单或发放；不属于本人时 404。
-      x-implementation: planned
+      x-implementation: implemented
       x-user-stories:
         - US-27
       responses:
