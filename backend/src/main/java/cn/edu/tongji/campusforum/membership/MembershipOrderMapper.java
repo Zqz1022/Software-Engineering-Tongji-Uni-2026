@@ -60,6 +60,12 @@ interface MembershipOrderMapper {
             """)
     int closePending(String orderId);
 
+    @Update("""
+            UPDATE membership_order SET provider_request_started = TRUE
+            WHERE id = #{orderId} AND payment_status = 'PENDING' AND grant_status = 'NOT_GRANTED'
+            """)
+    int markProviderRequestStarted(String orderId);
+
     @Select(ORDERS + " WHERE buyer_id = #{buyerId} AND client_request_id = #{key}")
     Row findByRequest(long buyerId, String key);
 

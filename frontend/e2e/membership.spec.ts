@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import type { MembershipView, Order, OrderInput } from '../src/api/client'
+import type { Checkout, MembershipView, Order, OrderInput } from '../src/api/client'
 
 const orders = '/api/v1/membership/orders'
 
@@ -164,6 +164,103 @@ test('US-22 极限套餐名称与金额适配窄屏，设备切换清除不可�
   await expect(page.getByRole('complementary', { name: '订单确认' })).toContainText('¥1000000.00')
 })
 
+test('US-23 支付宝充值发起、回跳服务端核对、取消关单与手机适配', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await openVip(page)
+  const membership = async () => (await page.request.get('/api/v1/membership/me')).json()
+  const before = await membership()
+  const responseFor = (path: string) =>
+    page.waitForResponse(
+      (response) => response.url().endsWith(path) && response.request().method() === 'POST',
+    )
+  await page.getByRole('radio', { name: '支付宝' }).check()
+  const creation = responseFor(orders)
+  await page.getByRole('button', { name: '创建订单' }).click()
+  const order: Order = await (await creation).json()
+  const pay = page.getByRole('button', { name: '前往支付宝支付' })
+  await expect(pay).toBeVisible()
+  await fits(page)
+  await page.screenshot({
+    path: info.outputPath('us23-alipay-receipt-desktop.png'),
+    fullPage: true,
+  })
+  const path = `${orders}/${order.id}`
+  const card = page.getByRole('region', { name: '订单记录' })
+  async function launch(clientType: 'DESKTOP' | 'MOBILE', method: string) {
+    type Capture = { status: number; posted: unknown; result: Checkout }
+    let resolveCheckout!: (capture: Capture) => void
+    const checkout = new Promise<Capture>((resolve) => {
+      resolveCheckout = resolve
+    })
+    await page.route(
+      '**' + path + '/checkout',
+      async (route) => {
+        const posted = route.request().postDataJSON()
+        const fetched = await route.fetch()
+        const status = fetched.status()
+        const result = (await fetched.json()) as Checkout
+        await route.fulfill({ response: fetched })
+        resolveCheckout({ status, posted, result })
+      },
+      { times: 1 },
+    )
+    const refresh = responseFor(path + '/refresh')
+    await pay.click()
+    const [{ status, posted, result }, checked] = await Promise.all([checkout, refresh])
+    expect(status).toBe(200)
+    expect(posted).toEqual({ clientType })
+    expect(result).toMatchObject({
+      orderId: order.id,
+      mode: 'REDIRECT',
+      expiresAt: order.expiresAt,
+    })
+    const url = new URL(result.url)
+    expect(url.origin).toBe(new URL(page.url()).origin)
+    expect(url.pathname).toBe('/vip/orders/' + order.id)
+    expect(url.searchParams.get('method')).toBe(method)
+    expect(url.searchParams.get('sign_type')).toBe('RSA2')
+    expect(url.searchParams.get('sign')).toBeTruthy()
+    expect(clientType === 'DESKTOP' ? [503] : [503, 429]).toContain(checked.status())
+    await expect(page).toHaveURL(url.toString())
+    await expect(card.getByRole('alert')).toContainText(/支付渠道暂时不可用|查询过于频繁/)
+    await expect(card.locator('dl')).toContainText('待支付')
+    await expect(card.locator('dl')).toContainText('未发放')
+    await fits(page)
+  }
+  await launch('DESKTOP', 'alipay.trade.page.pay')
+  await page.screenshot({ path: info.outputPath('us23-alipay-detail-desktop.png'), fullPage: true })
+  for (const width of [320, 375]) {
+    await page.setViewportSize({ width, height: 812 })
+    await fits(page)
+  }
+  await page.screenshot({ path: info.outputPath('us23-alipay-detail-mobile.png'), fullPage: true })
+  await launch('MOBILE', 'alipay.trade.wap.pay')
+  async function create(channel: OrderInput['channel']): Promise<Order> {
+    const response = await post(page, orders, {
+      channel,
+      planId: 1,
+      clientRequestId: crypto.randomUUID(),
+    })
+    expect(response.status()).toBe(201)
+    return response.json()
+  }
+  const unstarted = await create('ALIPAY')
+  await page.goto('/vip/orders/' + unstarted.id)
+  await card.getByRole('button', { name: '取消并关闭订单' }).click()
+  await expect(card.locator('dl')).toContainText('已关闭')
+  await expect(card.getByRole('status')).toContainText('原有会员权益保持不变')
+  const wechat = await create('WECHAT_PAY')
+  for (const [id, status, code] of [
+    [unstarted.id, 409, 'ORDER_NOT_PAYABLE'],
+    [wechat.id, 503, 'FEATURE_UNAVAILABLE'],
+  ] as const) {
+    const response = await post(page, `${orders}/${id}/checkout`, { clientType: 'MOBILE' })
+    expect(response.status()).toBe(status)
+    expect(await response.json()).toMatchObject({ code })
+  }
+  expect(await membership()).toEqual(before)
+})
+
 test('US-27 本人订单、会员总期限、刷新限流与跨账号隔离', async ({ page, browser }, info) => {
   await page.setViewportSize({ width: 1280, height: 720 })
   await openVip(page)
@@ -210,7 +307,7 @@ test('US-27 本人订单、会员总期限、刷新限流与跨账号隔离', as
     await fits(page)
   }
   await page.screenshot({ path: info.outputPath('us27-order-detail-mobile.png'), fullPage: true })
-  const refresh = card.getByRole('button')
+  const refresh = card.locator('button.refresh')
   for (const expected of [200, 429]) {
     const result = page.waitForResponse(
       (res) =>

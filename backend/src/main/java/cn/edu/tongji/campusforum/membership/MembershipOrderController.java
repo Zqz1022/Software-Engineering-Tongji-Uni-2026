@@ -20,8 +20,11 @@ import org.springframework.web.bind.annotation.RestController;
 class MembershipOrderController {
     private final MembershipOrderService orders;
     private final MembershipOrderRecoveryService recovery;
+    private final MembershipCheckoutService checkout;
 
-    MembershipOrderController(MembershipOrderService orders, MembershipOrderRecoveryService recovery) {
+    MembershipOrderController(MembershipOrderService orders, MembershipOrderRecoveryService recovery,
+            MembershipCheckoutService checkout) {
+        this.checkout = checkout;
         this.orders = orders;
         this.recovery = recovery;
     }
@@ -66,6 +69,13 @@ class MembershipOrderController {
     @GetMapping("/payment-options")
     Items<PaymentChannels.Option> listPaymentOptions(Principal principal) {
         return new Items<>(orders.listPaymentOptions(Long.parseLong(principal.getName())));
+    }
+
+    @PostMapping("/orders/{orderId}/checkout")
+    PaymentCheckout checkoutOrder(Principal principal, @PathVariable String orderId,
+            @RequestBody CheckoutInput input, @RequestParam Map<String, String> params) {
+        rejectParameters(params);
+        return checkout.checkoutOrder(Long.parseLong(principal.getName()), orderId, input);
     }
 
     @PostMapping("/orders")

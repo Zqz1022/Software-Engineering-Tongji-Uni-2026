@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { checkoutError, detectClientType, openCheckout } from './checkoutRedirect'
+import { membershipNow, nextCheck } from './membershipTime'
 import { useRoute } from 'vue-router'
 import { api, ApiError, type Order } from '../../api/client'
 import { useSessionStore } from '../auth/session'
@@ -16,6 +18,20 @@ const order = ref<Order>()
 const loading = ref(false)
 const missing = ref(false)
 const refreshing = ref(false)
+const paying = ref(false)
+const closing = ref(false)
+const busy = computed(() => refreshing.value || paying.value || closing.value)
+const canPay = ref(false)
+watch(order, (saved, _, cleanup) => {
+  let expiryTimer: ReturnType<typeof setTimeout> | undefined
+  function checkExpiry() {
+    const remaining = saved ? Date.parse(saved.expiresAt) - membershipNow() : 0
+    canPay.value = saved?.channel === 'ALIPAY' && saved.paymentStatus === 'PENDING' && remaining > 0
+    if (canPay.value) expiryTimer = setTimeout(checkExpiry, nextCheck(remaining))
+  }
+  checkExpiry()
+  cleanup(() => clearTimeout(expiryTimer))
+})
 const notice = ref('')
 const error = ref('')
 const countdown = ref(0)
@@ -29,6 +45,7 @@ function reset() {
   order.value = undefined
   missing.value = false
   loading.value = false
+  paying.value = closing.value = false
   refreshing.value = false
   notice.value = ''
   error.value = ''
@@ -46,7 +63,16 @@ async function load() {
   loading.value = true
   try {
     const saved = await api.getOrder(id)
-    if (current === version) order.value = saved
+    if (current !== version) return
+    order.value = saved
+    const { from, method } = route.query
+    if (
+      saved.channel === 'ALIPAY' &&
+      saved.paymentStatus === 'PENDING' &&
+      (from === 'alipay' || method === 'alipay.trade.page.pay' || method === 'alipay.trade.wap.pay')
+    ) {
+      void refresh()
+    }
   } catch (cause) {
     if (current !== version || denied(cause)) return
     if (cause instanceof ApiError && [400, 404].includes(cause.status)) missing.value = true
@@ -63,8 +89,47 @@ function waitForRetry(seconds: number) {
   }, 1000)
 }
 
+async function act(action: 'pay' | 'close') {
+  if (!order.value || busy.value || order.value.paymentStatus !== 'PENDING') return
+  const current = version
+  const id = order.value.id
+  const pending = action === 'pay' ? paying : closing
+  pending.value = true
+  notice.value = error.value = ''
+  try {
+    if (action === 'pay') {
+      if (Date.parse(order.value.expiresAt) > membershipNow()) {
+        await openCheckout(id, detectClientType(), () => current === version)
+      } else error.value = '支付时间已过，请刷新支付结果。'
+      return
+    }
+    const updated = await api.closeOrder(id)
+    if (current !== version) return
+    order.value = updated
+    void membershipStatus.value?.refresh()
+    notice.value = {
+      CLOSED: '订单已关闭，原有会员权益保持不变。',
+      SUCCEEDED: '检测到该订单已支付成功，已保留并同步发放会员权益。',
+      PENDING: '订单仍待核对，请稍后刷新支付结果。',
+    }[updated.paymentStatus]
+  } catch (cause) {
+    if (current !== version || denied(cause)) return
+    if (cause instanceof ApiError && cause.status === 404) {
+      order.value = undefined
+      missing.value = true
+    } else if (action === 'pay') error.value = checkoutError(cause)
+    else
+      error.value =
+        cause instanceof ApiError && cause.code === 'PROVIDER_UNAVAILABLE'
+          ? '支付渠道暂时不可用，暂未关闭订单，请稍后重试或刷新支付结果。'
+          : '未能确认关单结果，请刷新支付结果。'
+  } finally {
+    if (current === version) pending.value = false
+  }
+}
+
 async function refresh() {
-  if (!order.value || refreshing.value || countdown.value) return
+  if (!order.value || busy.value || countdown.value) return
   const current = version
   refreshing.value = true
   notice.value = ''
@@ -116,17 +181,45 @@ onBeforeUnmount(reset)
       <h2 id="expiry-title">当前会员总期限</h2>
       <MembershipStatus ref="membershipStatus" :key="session.user.id" />
     </section>
-    <section class="panel" aria-label="订单记录" :aria-busy="loading || refreshing">
+    <section class="panel" aria-label="订单记录" :aria-busy="loading || busy">
       <p v-if="loading" role="status">正在加载订单…</p>
       <h2 v-else-if="missing" role="alert">订单不存在或无权查看</h2>
       <template v-else-if="order">
         <header class="row">
           <OrderBadges :order="order" />
-          <button type="button" :disabled="refreshing || countdown > 0" @click="refresh">
-            {{ countdown ? countdown + ' 秒后可刷新' : refreshing ? '正在核对…' : '刷新支付结果' }}
-          </button>
+          <div v-if="order.paymentStatus !== 'SUCCEEDED'" class="row actions">
+            <button
+              v-if="canPay"
+              class="primary"
+              type="button"
+              :disabled="busy"
+              @click="act('pay')"
+            >
+              {{ paying ? '正在跳转支付宝…' : '前往支付宝支付' }}
+            </button>
+            <button
+              class="refresh"
+              :class="{ primary: !canPay }"
+              type="button"
+              :disabled="busy || countdown > 0"
+              @click="refresh"
+            >
+              {{
+                countdown ? countdown + ' 秒后可刷新' : refreshing ? '正在核对…' : '刷新支付结果'
+              }}
+            </button>
+            <button
+              v-if="order.paymentStatus === 'PENDING'"
+              class="cancel"
+              type="button"
+              :disabled="busy"
+              @click="act('close')"
+            >
+              {{ closing ? '正在关闭…' : '取消并关闭订单' }}
+            </button>
+          </div>
         </header>
-        <p v-if="countdown" class="feedback" role="alert">
+        <p v-if="countdown && !error && !notice" class="feedback" role="alert">
           查询过于频繁，请 {{ countdown }} 秒后再试。
         </p>
         <p v-else-if="error" class="feedback" role="alert">{{ error }}</p>
@@ -188,11 +281,22 @@ h1 {
 .summary :deep(p) {
   margin: 0.35rem 0 0;
 }
-header button:enabled {
+.actions {
+  gap: 0.5rem;
+  min-width: 0;
+}
+.cancel:enabled {
+  color: #983831;
+  background: transparent;
+}
+.cancel:hover:enabled {
+  background: #fdf2f1;
+}
+.primary:enabled {
   background: #1d5a7a;
   color: white;
 }
-header button:hover:enabled {
+.primary:hover:enabled {
   background: #164867;
 }
 dl {
@@ -221,6 +325,7 @@ dd {
   dt:not(:first-child) {
     margin-top: 0.75rem;
   }
+  .actions,
   header button {
     width: 100%;
   }

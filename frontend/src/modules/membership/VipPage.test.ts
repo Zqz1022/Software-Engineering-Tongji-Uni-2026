@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError, type MembershipView, type Order, type Plan } from '../../api/client'
 import { useSessionStore } from '../auth/session'
 import { pendingOrder as order } from './orderFixtures'
+import { checkoutNavigator } from './checkoutRedirect'
 import VipPage from './VipPage.vue'
 
 vi.mock('vue-router', () => ({ useRouter: () => ({ replace: vi.fn() }) }))
@@ -111,6 +112,63 @@ it('US-25 ignores an older focus read after a decoration save', async () => {
   expect(session.profile?.membership).toEqual(saved)
 })
 
+describe('US-23 支付宝订单回执', () => {
+  it.each(['DESKTOP', 'MOBILE'] as const)(
+    'checks out the same receipt on %s',
+    async (clientType) => {
+      const go = vi.spyOn(checkoutNavigator, 'go').mockImplementation(() => {})
+      const url = 'https://openapi.alipay.com/gateway.do?sign=example'
+      vi.spyOn(api, 'checkoutOrder').mockResolvedValue({
+        orderId: order.id,
+        mode: 'REDIRECT',
+        url,
+        expiresAt: order.expiresAt,
+      })
+      await open()
+      await submit()
+      if (clientType === 'MOBILE')
+        screen.dispatchEvent(Object.assign(new Event('change'), { matches: true }))
+      const pay = wrapper.get('.receipt-actions .primary')
+      expect(pay.text()).toBe('前往支付宝支付')
+      await pay.trigger('click')
+      await flushPromises()
+      expect(api.checkoutOrder).toHaveBeenCalledWith(order.id, { clientType })
+      expect(go).toHaveBeenCalledWith(url)
+      expect(api.createOrder).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it.each([
+    [409, 'ORDER_NOT_PAYABLE', '刷新'],
+    [503, 'FEATURE_UNAVAILABLE', '暂未开放'],
+    [503, 'PROVIDER_UNAVAILABLE', '稍后重试'],
+  ] as const)('preserves the receipt on %s %s', async (status, code, hint) => {
+    vi.spyOn(api, 'checkoutOrder').mockRejectedValue(new ApiError(status, code, ''))
+    await open()
+    await submit()
+    await wrapper.get('.receipt-actions .primary').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.result [role=alert]').text()).toContain(hint)
+    expect(wrapper.get('.result').text()).toContain(order.id)
+    expect(api.createOrder).toHaveBeenCalledTimes(1)
+    await wrapper.get('.receipt-actions .secondary').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role=alert]').exists()).toBe(false)
+  })
+
+  it('does not offer Alipay for WeChat receipts', async () => {
+    vi.mocked(api.createOrder).mockResolvedValueOnce({ ...order, channel: 'WECHAT_PAY' })
+    await open()
+    screen.dispatchEvent(Object.assign(new Event('change'), { matches: true }))
+    await flushPromises()
+    await wrapper.get('input[value="WECHAT_PAY"]').setValue()
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('.result').text()).toContain('微信支付入口暂未开放')
+    expect(wrapper.text()).not.toContain('前往支付宝支付')
+  })
+})
+
 describe('US-22 VIP 套餐与下单', () => {
   it('updates exact cent prices and disables unavailable channels after a viewport change', async () => {
     await open()
@@ -164,7 +222,7 @@ describe('US-22 VIP 套餐与下单', () => {
       expect(wrapper.text()).toContain(text)
     }
     expect(sessionStorage.length).toBe(0)
-    await wrapper.get('button').trigger('click')
+    await wrapper.get('.receipt-actions .secondary').trigger('click')
     await flushPromises()
     await submit()
     const calls = vi.mocked(api.createOrder).mock.calls
@@ -253,13 +311,13 @@ describe('US-22 VIP 套餐与下单', () => {
       .mockResolvedValueOnce({ items: [{ ...plans[0], enabled: false }] })
     await open()
     expect(wrapper.get('[role="alert"]').text()).toContain('加载失败')
-    await wrapper.get('button').trigger('click')
+    await wrapper.get('.notice button').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('暂无在售套餐')
     vi.mocked(api.listPaymentOptions).mockResolvedValueOnce({
       items: options.items.map((method) => ({ ...method, desktopEnabled: false })),
     })
-    await wrapper.get('button').trigger('click')
+    await wrapper.get('.notice button').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('当前设备暂无可用支付方式')
     expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()

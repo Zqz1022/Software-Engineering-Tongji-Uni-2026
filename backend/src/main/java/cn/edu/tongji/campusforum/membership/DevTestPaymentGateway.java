@@ -6,12 +6,14 @@ import cn.edu.tongji.campusforum.membership.MembershipOrderMapper.Row;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.PublicKey;
 import java.security.SecureRandom;
 import java.security.Signature;
 import java.time.Clock;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
@@ -22,6 +24,9 @@ import tools.jackson.databind.ObjectMapper;
 
 final class DevTestPaymentGateway extends PaymentGateway {
     static final String SERIAL = "dev-wechat-serial-1";
+    private final Set<String> checkoutFailures = ConcurrentHashMap.newKeySet();
+    private final AlipayCheckoutSigner signer;
+    private final String origin;
     private final KeyPair alipayKeys;
     private final KeyPair wechatKeys;
     private final byte[] secret;
@@ -31,13 +36,20 @@ final class DevTestPaymentGateway extends PaymentGateway {
     private final Map<String, ProviderCloseOutcome> closes = new ConcurrentHashMap<>();
 
     DevTestPaymentGateway(ObjectMapper json, Clock clock) throws GeneralSecurityException {
-        this(json, clock, keys(), keys(), new SecureRandom().generateSeed(32));
+        this(json, clock, "http://127.0.0.1:5173");
     }
 
-    private DevTestPaymentGateway(ObjectMapper json, Clock clock, KeyPair alipayKeys, KeyPair wechatKeys, byte[] secret) {
+    DevTestPaymentGateway(ObjectMapper json, Clock clock, String origin) throws GeneralSecurityException {
+        this(json, clock, origin, keys(), keys(), new SecureRandom().generateSeed(32));
+    }
+
+    private DevTestPaymentGateway(ObjectMapper json, Clock clock, String origin, KeyPair alipayKeys,
+            KeyPair wechatKeys, byte[] secret) {
         super(new AlipayNotificationVerifier("dev-alipay-app", "dev-alipay-seller", alipayKeys.getPublic(), clock),
                 new WechatNotificationVerifier("dev-wechat-app", "dev-wechat-mch", SERIAL,
                         wechatKeys.getPublic(), secret, json, clock));
+        this.origin = origin;
+        this.signer = new AlipayCheckoutSigner("dev-alipay-app", origin, alipayKeys.getPrivate(), json, clock);
         this.alipayKeys = alipayKeys;
         this.wechatKeys = wechatKeys;
         this.secret = secret;
@@ -52,8 +64,18 @@ final class DevTestPaymentGateway extends PaymentGateway {
     }
 
     void reset() {
+        checkoutFailures.clear();
         queries.clear();
         closes.clear();
+    }
+
+    PublicKey alipayPublicKey() { return alipayKeys.getPublic(); }
+    void stubCheckoutFailure(String orderId) { checkoutFailures.add(orderId); }
+
+    @Override
+    PaymentCheckout createAlipayCheckout(Row order, CheckoutClientType type) {
+        if (checkoutFailures.contains(order.id())) throw new PaymentGatewayUnavailableException();
+        return signer.checkout(order, type, origin + "/vip/orders/" + order.id());
     }
 
     void stubQuery(String id, Supplier<VerifiedPayment> result) { queries.put(id, result); }

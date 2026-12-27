@@ -22,6 +22,10 @@ class PaymentGateway {
         return wechat.verify(rawBody, headers);
     }
 
+    PaymentCheckout createAlipayCheckout(Row order, CheckoutClientType clientType) {
+        throw new PaymentGatewayUnavailableException();
+    }
+
     VerifiedPayment queryOrder(Row order) { throw new PaymentGatewayUnavailableException(); }
 
     ProviderCloseOutcome closeOrder(Row order) { throw new PaymentGatewayUnavailableException(); }

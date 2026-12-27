@@ -8,6 +8,7 @@ import {
   type Plan,
 } from '../../api/client'
 import { useSessionStore } from '../auth/session'
+import { checkoutError, openCheckout } from './checkoutRedirect'
 import { readPending, savePending } from './pendingOrder'
 
 const rejectionMessages: Record<string, string> = {
@@ -44,6 +45,7 @@ export function useVipOrder() {
   const sending = ref(false)
   const error = ref('')
   const receipt = ref<Order>()
+  const paying = ref(false)
   const retry = ref<OrderInput>()
   let version = 0
 
@@ -65,8 +67,23 @@ export function useVipOrder() {
     }
   }
 
+  async function pay(mobile: boolean) {
+    if (!receipt.value || paying.value) return
+    const current = version
+    paying.value = true
+    error.value = ''
+    try {
+      await openCheckout(receipt.value.id, mobile ? 'MOBILE' : 'DESKTOP', () => version === current)
+    } catch (cause) {
+      if (version === current && !denied(cause)) error.value = checkoutError(cause)
+    } finally {
+      if (version === current) paying.value = false
+    }
+  }
+
   function startOver() {
     if (sending.value || !session.user) return
+    paying.value = false
     savePending(session.user.id)
     retry.value = undefined
     receipt.value = undefined
@@ -117,7 +134,7 @@ export function useVipOrder() {
     () => session.user?.id,
     (buyer) => {
       version++
-      sending.value = loading.value = false
+      paying.value = sending.value = loading.value = false
       receipt.value = undefined
       plans.value = []
       options.value = []
@@ -129,5 +146,5 @@ export function useVipOrder() {
   )
   onBeforeUnmount(() => version++)
 
-  return { plans, options, loading, sending, error, receipt, retry, startOver, submit }
+  return { plans, options, loading, sending, error, receipt, retry, startOver, submit, paying, pay }
 }
