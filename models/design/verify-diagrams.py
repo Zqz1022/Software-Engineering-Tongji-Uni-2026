@@ -1,4 +1,4 @@
-"""Validate the lesson 6 ER HTML sources against the SQL design snapshot.
+"""Validate the design previews and the lesson 6 ER model against its SQL snapshot.
 
 Python standard library only. The SQL parser supports the explicit CREATE TABLE
 syntax used by this snapshot, not arbitrary MySQL. HTML is the editable diagram
@@ -78,7 +78,7 @@ def parse_schema(text):
 
 
 def svg_tree(path):
-    source = path.read_text()
+    source = path.read_text(encoding='utf-8')
     match = re.search(r'<svg\b.*?</svg>', source, re.S)
     assert match, f'No SVG: {path.name}'
     tree = ET.fromstring(match[0])
@@ -97,7 +97,7 @@ def drawing_geometry(tree):
 
 
 def main():
-    tables = parse_schema((ROOT / 'database-schema.sql').read_text())
+    tables = parse_schema((ROOT / 'database-schema.sql').read_text(encoding='utf-8'))
     expected = {(name, field, parent) for name, t in tables.items()
                 for field, parent, _ in t['foreign']}
     entities, relationships, shown_fields, associations = set(), [], {}, []
@@ -172,10 +172,14 @@ def main():
         ('report-target', 'COMMENT'), ('report-target', 'MESSAGE')}, 'Application association coverage mismatch'
     for child, field, _ in expected:
         assert field in shown_fields[child], (child, field, 'FK field not shown')
-    for slug in (*ER_FILES, 'architecture', 'application-architecture'):
+    figures = (*ER_FILES, 'architecture', 'application-architecture', 'deployment')
+    for slug in figures:
         html = svg_tree(ROOT / f'{slug}.html')
         svg = svg_tree(ROOT / f'{slug}.svg')
         assert drawing_geometry(html) == drawing_geometry(svg), f'{slug}.svg is stale'
+        if slug == 'deployment':
+            # The deployment preview also shares the inline styles, markers and descriptions.
+            assert ET.tostring(html) == ET.tostring(svg), 'deployment.svg differs from the HTML source'
         assert html.get('role') == 'img', slug
         assert list(html)[0].tag == 'title', slug
         name = Path(slug).name
@@ -183,7 +187,7 @@ def main():
         assert html.find('desc').get('id') == f'{name}-desc', slug
     print(f'{len(tables)} tables / {len(expected)} FK-backed relationships / 4 application associations: coverage OK.')
     print('7 business ER views + 2 technical appendix views: SQL and application cardinalities checked separately.')
-    print('11 HTML / SVG pairs: geometry, labels and accessible figures synchronized.')
+    print(f'{len(figures)} HTML / SVG pairs: geometry, labels and accessible figures synchronized.')
 
 
 if __name__ == '__main__':
