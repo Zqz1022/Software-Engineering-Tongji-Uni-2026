@@ -35,7 +35,7 @@ final class AlipayLiveGateway extends PaymentGateway {
     }
 
     @Override
-    PaymentCheckout createAlipayCheckout(Row order, CheckoutClientType type) {
+    PaymentCheckout createCheckout(Row order, CheckoutClientType type) {
         if (order.channel() != PaymentChannel.ALIPAY) throw new PaymentGatewayUnavailableException();
         return signer.checkout(order, type, config.gateway().toString());
     }

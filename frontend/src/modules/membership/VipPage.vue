@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { MembershipView, OrderInput } from '../../api/client'
+import { useRouter } from 'vue-router'
+import WechatQrPanel from './WechatQrPanel.vue'
+import { checkoutLabel } from './checkoutRedirect'
 import AppIcon from '../../components/AppIcon.vue'
 import { useSessionStore } from '../auth/session'
 import { useVipOrder } from './useVipOrder'
@@ -9,6 +12,7 @@ import DecorationPicker from './DecorationPicker.vue'
 import { amount, beijingTime, channelNames, paymentStates, grantStates } from './orderFormat'
 import VipOrderList from './VipOrderList.vue'
 
+const router = useRouter()
 const orderList = ref<InstanceType<typeof VipOrderList>>()
 const session = useSessionStore()
 const membershipStatus = ref<InstanceType<typeof MembershipStatus>>()
@@ -23,11 +27,22 @@ watch(
     currentMembership.value = null
   },
 )
-const { plans, options, loading, sending, error, receipt, retry, startOver, submit, paying, pay } =
-  useVipOrder()
-const canPay = computed(
-  () => receipt.value?.channel === 'ALIPAY' && receipt.value.paymentStatus === 'PENDING',
-)
+const {
+  plans,
+  options,
+  loading,
+  sending,
+  error,
+  receipt,
+  retry,
+  startOver,
+  submit,
+  paying,
+  pay,
+  qrCheckout,
+  clearQr,
+} = useVipOrder()
+const canPay = computed(() => receipt.value?.paymentStatus === 'PENDING')
 const planId = ref<number>()
 const channel = ref<OrderInput['channel']>()
 const selected = computed(() => plans.value.find((plan) => plan.id === planId.value))
@@ -37,6 +52,7 @@ const smallScreen = window.matchMedia?.('(max-width: 760px)')
 const mobile = ref(smallScreen?.matches ?? false)
 function updateScreen(event: MediaQueryListEvent) {
   mobile.value = event.matches
+  if (mobile.value) clearQr()
 }
 smallScreen?.addEventListener('change', updateScreen)
 onBeforeUnmount(() => smallScreen?.removeEventListener('change', updateScreen))
@@ -103,17 +119,34 @@ function placeOrder() {
         <dt>支付截止</dt>
         <dd>{{ beijingTime(receipt.expiresAt) }}</dd>
       </dl>
-      <p v-if="canPay" class="hint">
+      <p v-if="canPay && receipt.channel === 'ALIPAY'" class="hint">
         时间按北京时间显示。点击「前往支付宝支付」将按当前设备跳转支付宝页面；完成后返回订单详情页由服务端核对支付结果。
       </p>
       <p v-else-if="receipt.paymentStatus === 'PENDING'" class="hint">
-        时间按北京时间显示。微信支付入口暂未开放，当前仅保留待支付订单。
+        时间按北京时间显示。{{
+          mobile
+            ? '点击「前往微信支付」通过 H5 跳转支付，返回后由服务端核对结果。'
+            : '点击「微信扫码支付」获取二维码，用手机微信扫码后核对支付结果。'
+        }}
       </p>
       <p v-else class="hint">时间按北京时间显示。</p>
       <p v-if="error" role="alert">{{ error }}</p>
+      <WechatQrPanel
+        v-if="qrCheckout"
+        :checkout="qrCheckout"
+        :order="receipt"
+        @check="router.push('/vip/orders/' + receipt.id + '?from=wechat')"
+        @close="clearQr"
+      />
       <div class="receipt-actions">
-        <button v-if="canPay" type="button" class="primary" :disabled="paying" @click="pay(mobile)">
-          {{ paying ? '正在跳转支付宝…' : '前往支付宝支付' }}
+        <button
+          v-if="canPay && !qrCheckout"
+          type="button"
+          class="primary"
+          :disabled="paying"
+          @click="pay(mobile)"
+        >
+          {{ checkoutLabel(receipt.channel, mobile, paying) }}
         </button>
         <RouterLink class="detail-link" :to="'/vip/orders/' + receipt.id">查看订单详情</RouterLink>
         <button type="button" class="secondary" @click="startOver">返回套餐</button>

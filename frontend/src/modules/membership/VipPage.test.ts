@@ -7,7 +7,8 @@ import { pendingOrder as order } from './orderFixtures'
 import { checkoutNavigator } from './checkoutRedirect'
 import VipPage from './VipPage.vue'
 
-vi.mock('vue-router', () => ({ useRouter: () => ({ replace: vi.fn() }) }))
+const push = vi.fn()
+vi.mock('vue-router', () => ({ useRouter: () => ({ replace: vi.fn(), push }) }))
 
 const plans: Plan[] = [
   { id: 1, name: '月度会员', priceFen: 1000, currency: 'CNY', durationDays: 30, enabled: true },
@@ -24,6 +25,7 @@ let wrapper: ReturnType<typeof mount>
 let screen: EventTarget
 
 beforeEach(() => {
+  vi.clearAllMocks()
   setActivePinia(createPinia())
   useSessionStore().user = { id: 1001, displayName: '同学甲', status: 'ACTIVE' }
   vi.spyOn(api, 'listOrders').mockResolvedValue({ items: [], page: 1, size: 10, total: 0 })
@@ -155,18 +157,46 @@ describe('US-23 支付宝订单回执', () => {
     await flushPromises()
     expect(wrapper.find('[role=alert]').exists()).toBe(false)
   })
+})
 
-  it('does not offer Alipay for WeChat receipts', async () => {
-    vi.mocked(api.createOrder).mockResolvedValueOnce({ ...order, channel: 'WECHAT_PAY' })
-    await open()
-    screen.dispatchEvent(Object.assign(new Event('change'), { matches: true }))
-    await flushPromises()
-    await wrapper.get('input[value="WECHAT_PAY"]').setValue()
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
-    expect(wrapper.get('.result').text()).toContain('微信支付入口暂未开放')
-    expect(wrapper.text()).not.toContain('前往支付宝支付')
-  })
+describe('US-24 微信支付订单回执', () => {
+  it.each(['DESKTOP', 'MOBILE'] as const)(
+    'opens the appropriate payment mode for %s',
+    async (clientType) => {
+      const desktop = clientType === 'DESKTOP'
+      const go = vi.spyOn(checkoutNavigator, 'go').mockImplementation(() => {})
+      const url = desktop ? 'weixin://wxpay/bizpayurl?pr=test' : 'https://pay.example.org/h5'
+      vi.mocked(api.listPaymentOptions).mockResolvedValueOnce({
+        items: [{ channel: 'WECHAT_PAY', desktopEnabled: true, mobileEnabled: true }],
+      })
+      vi.mocked(api.createOrder).mockResolvedValueOnce({ ...order, channel: 'WECHAT_PAY' })
+      vi.spyOn(api, 'checkoutOrder').mockResolvedValue({
+        orderId: order.id,
+        expiresAt: order.expiresAt,
+        mode: desktop ? 'QR_CODE' : 'REDIRECT',
+        url,
+      })
+      Object.assign(screen, { matches: !desktop })
+      await open()
+      await wrapper.get('input[value="WECHAT_PAY"]').setValue()
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      const pay = wrapper.get('.receipt-actions .primary')
+      expect(pay.text()).toBe(desktop ? '微信扫码支付' : '前往微信支付')
+      await pay.trigger('click')
+      await flushPromises()
+      if (desktop) {
+        expect(wrapper.find('svg[role="img"][aria-label="微信支付二维码"]').exists()).toBe(true)
+        expect(wrapper.get('.wechat-qr code').text()).toBe(url)
+        expect(go).not.toHaveBeenCalled()
+        await wrapper.get('.qr-actions button:first-child').trigger('click')
+        expect(push).toHaveBeenCalledWith(`/vip/orders/${order.id}?from=wechat`)
+        await wrapper.get('.qr-actions button:last-child').trigger('click')
+        expect(wrapper.find('.wechat-qr').exists()).toBe(false)
+      } else expect(go).toHaveBeenCalledWith(url)
+      expect(api.checkoutOrder).toHaveBeenCalledWith(order.id, { clientType })
+    },
+  )
 })
 
 describe('US-22 VIP 套餐与下单', () => {

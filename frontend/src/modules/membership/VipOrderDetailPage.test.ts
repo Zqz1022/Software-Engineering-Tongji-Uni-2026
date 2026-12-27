@@ -31,6 +31,7 @@ const deniedErrors = [
 ]
 afterEach(() => {
   wrapper.unmount()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
   vi.useRealTimers()
 })
@@ -134,7 +135,87 @@ it.each(['CLOSED', 'SUCCEEDED'] as const)(
     expect(wrapper.find('.refresh').exists()).toBe(outcome === 'CLOSED')
   },
 )
-it('US-23 keeps pending WeChat snapshot on close outage without offering Alipay', async () => {
+const wechat: Order = { ...payable, channel: 'WECHAT_PAY' }
+const qr = {
+  orderId: wechat.id,
+  expiresAt: wechat.expiresAt,
+  mode: 'QR_CODE' as const,
+  url: 'weixin://wxpay/bizpayurl?pr=test',
+}
+async function launchWechat() {
+  const pay = wrapper.get('header .primary')
+  expect(pay.text()).toBe('微信扫码支付')
+  await pay.trigger('click')
+  await flushPromises()
+}
+it('US-24 rejects unsafe QR links and clears the QR after verified success', async () => {
+  vi.mocked(api.getOrder).mockResolvedValueOnce(wechat)
+  vi.mocked(api.refreshOrder).mockResolvedValueOnce({ ...paid, channel: 'WECHAT_PAY' })
+  const go = vi.spyOn(checkoutNavigator, 'go').mockImplementation(() => {})
+  vi.spyOn(api, 'checkoutOrder')
+    .mockResolvedValueOnce({ ...qr, url: 'javascript:alert(1)' })
+    .mockResolvedValue(qr)
+  await open()
+  expect(api.refreshOrder).not.toHaveBeenCalled()
+  await launchWechat()
+  expect(wrapper.get('[role=alert]').text()).toContain('已保留原订单')
+  expect(wrapper.find('.wechat-qr').exists()).toBe(false)
+  await launchWechat()
+  expect(api.checkoutOrder).toHaveBeenCalledWith(wechat.id, { clientType: 'DESKTOP' })
+  expect(go).not.toHaveBeenCalled()
+  expect(wrapper.find('svg[aria-label="微信支付二维码"]').exists()).toBe(true)
+  await wrapper.get('.qr-actions button').trigger('click')
+  await flushPromises()
+  expect(api.refreshOrder).toHaveBeenCalledWith(wechat.id)
+  expect(wrapper.get('dl').text()).toContain('已发放')
+  expect(wrapper.find('.wechat-qr').exists()).toBe(false)
+})
+it('US-24 switches from Native to H5 without keeping an obsolete QR', async () => {
+  const screen = Object.assign(new EventTarget(), { matches: false })
+  vi.stubGlobal('matchMedia', () => screen)
+  const go = vi.spyOn(checkoutNavigator, 'go').mockImplementation(() => {})
+  vi.mocked(api.getOrder).mockResolvedValueOnce(wechat)
+  const url = 'https://pay.example.org/h5'
+  vi.spyOn(api, 'checkoutOrder')
+    .mockResolvedValueOnce(qr)
+    .mockResolvedValueOnce({ ...qr, mode: 'REDIRECT', url })
+  await open()
+  await launchWechat()
+  screen.dispatchEvent(Object.assign(new Event('change'), { matches: true }))
+  await flushPromises()
+  expect(wrapper.find('.wechat-qr').exists()).toBe(false)
+  const pay = wrapper.get('header .primary')
+  expect(pay.text()).toBe('前往微信支付')
+  await pay.trigger('click')
+  await flushPromises()
+  expect(api.checkoutOrder).toHaveBeenLastCalledWith(wechat.id, { clientType: 'MOBILE' })
+  expect(go).toHaveBeenCalledWith(url)
+})
+it('US-24 checks a WeChat return once and ignores forged success claims', async () => {
+  route.query.from = 'wechat'
+  route.query.total_amount = '0.01'
+  vi.mocked(api.getOrder).mockResolvedValueOnce(wechat)
+  vi.mocked(api.refreshOrder).mockResolvedValueOnce(wechat)
+  await open()
+  expect(api.refreshOrder).toHaveBeenCalledTimes(1)
+  expect(wrapper.get('dl').text()).toContain('待支付')
+  expect(wrapper.get('dl').text()).toContain('未发放')
+})
+it('US-24 removes the QR after closing and retains membership', async () => {
+  vi.mocked(api.getOrder).mockResolvedValueOnce(wechat)
+  vi.mocked(api.getMyMembership).mockResolvedValue(renewed)
+  vi.spyOn(api, 'checkoutOrder').mockResolvedValue(qr)
+  vi.spyOn(api, 'closeOrder').mockResolvedValue({ ...wechat, paymentStatus: 'CLOSED' })
+  await open()
+  await launchWechat()
+  expect(wrapper.find('.wechat-qr').exists()).toBe(true)
+  await wrapper.get('.cancel').trigger('click')
+  await flushPromises()
+  expect(wrapper.find('.wechat-qr').exists()).toBe(false)
+  expect(wrapper.get('.feedback').text()).toContain('原有会员权益保持不变')
+  expect(wrapper.get('.summary').text()).toContain('2090年4月2日')
+})
+it('US-24 keeps pending WeChat snapshot on close outage without offering Alipay', async () => {
   vi.mocked(api.getOrder).mockResolvedValueOnce({ ...payable, channel: 'WECHAT_PAY' })
   vi.spyOn(api, 'closeOrder').mockRejectedValue(new ApiError(503, 'PROVIDER_UNAVAILABLE', ''))
   await open()

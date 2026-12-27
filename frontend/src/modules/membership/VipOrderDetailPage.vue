@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { checkoutError, detectClientType, openCheckout } from './checkoutRedirect'
+import { checkoutError, checkoutLabel, openCheckout } from './checkoutRedirect'
 import { membershipNow, nextCheck } from './membershipTime'
 import { useRoute } from 'vue-router'
-import { api, ApiError, type Order } from '../../api/client'
+import { api, ApiError, type Checkout, type Order } from '../../api/client'
 import { useSessionStore } from '../auth/session'
 import { useOrderAccess } from './useVipOrder'
 import { amount, beijingTime, channelNames, paymentStates, grantStates } from './orderFormat'
 import MembershipStatus from './MembershipStatus.vue'
+import WechatQrPanel from './WechatQrPanel.vue'
 import OrderBadges from './OrderBadges.vue'
 
 const route = useRoute()
@@ -15,6 +16,15 @@ const session = useSessionStore()
 const denied = useOrderAccess()
 const membershipStatus = ref<InstanceType<typeof MembershipStatus>>()
 const order = ref<Order>()
+const qrCheckout = ref<Checkout>()
+const screen = window.matchMedia?.('(max-width: 760px)')
+const mobile = ref(screen?.matches ?? false)
+function updateScreen(event: MediaQueryListEvent) {
+  mobile.value = event.matches
+  if (mobile.value) qrCheckout.value = undefined
+}
+screen?.addEventListener('change', updateScreen)
+onBeforeUnmount(() => screen?.removeEventListener('change', updateScreen))
 const loading = ref(false)
 const missing = ref(false)
 const refreshing = ref(false)
@@ -26,7 +36,8 @@ watch(order, (saved, _, cleanup) => {
   let expiryTimer: ReturnType<typeof setTimeout> | undefined
   function checkExpiry() {
     const remaining = saved ? Date.parse(saved.expiresAt) - membershipNow() : 0
-    canPay.value = saved?.channel === 'ALIPAY' && saved.paymentStatus === 'PENDING' && remaining > 0
+    canPay.value = saved?.paymentStatus === 'PENDING' && remaining > 0
+    if (!canPay.value) qrCheckout.value = undefined
     if (canPay.value) expiryTimer = setTimeout(checkExpiry, nextCheck(remaining))
   }
   checkExpiry()
@@ -40,6 +51,7 @@ let version = 0
 
 function reset() {
   version++
+  qrCheckout.value = undefined
   clearInterval(timer)
   countdown.value = 0
   order.value = undefined
@@ -67,9 +79,12 @@ async function load() {
     order.value = saved
     const { from, method } = route.query
     if (
-      saved.channel === 'ALIPAY' &&
       saved.paymentStatus === 'PENDING' &&
-      (from === 'alipay' || method === 'alipay.trade.page.pay' || method === 'alipay.trade.wap.pay')
+      ((saved.channel === 'WECHAT_PAY' && from === 'wechat') ||
+        (saved.channel === 'ALIPAY' &&
+          (from === 'alipay' ||
+            method === 'alipay.trade.page.pay' ||
+            method === 'alipay.trade.wap.pay')))
     ) {
       void refresh()
     }
@@ -99,7 +114,13 @@ async function act(action: 'pay' | 'close') {
   try {
     if (action === 'pay') {
       if (Date.parse(order.value.expiresAt) > membershipNow()) {
-        await openCheckout(id, detectClientType(), () => current === version)
+        const small = mobile.value
+        const result = await openCheckout(
+          id,
+          small ? 'MOBILE' : 'DESKTOP',
+          () => current === version && small === mobile.value && canPay.value,
+        )
+        if (result) qrCheckout.value = result
       } else error.value = '支付时间已过，请刷新支付结果。'
       return
     }
@@ -189,13 +210,13 @@ onBeforeUnmount(reset)
           <OrderBadges :order="order" />
           <div v-if="order.paymentStatus !== 'SUCCEEDED'" class="row actions">
             <button
-              v-if="canPay"
+              v-if="canPay && !qrCheckout"
               class="primary"
               type="button"
               :disabled="busy"
               @click="act('pay')"
             >
-              {{ paying ? '正在跳转支付宝…' : '前往支付宝支付' }}
+              {{ checkoutLabel(order.channel, mobile, paying) }}
             </button>
             <button
               class="refresh"
@@ -224,6 +245,14 @@ onBeforeUnmount(reset)
         </p>
         <p v-else-if="error" class="feedback" role="alert">{{ error }}</p>
         <p v-else-if="notice" class="feedback" role="status">{{ notice }}</p>
+        <WechatQrPanel
+          v-if="qrCheckout"
+          :checkout="qrCheckout"
+          :order="order"
+          :checking="refreshing || closing || countdown > 0"
+          @check="refresh"
+          @close="qrCheckout = undefined"
+        />
         <dl>
           <dt>订单号</dt>
           <dd class="order-id">{{ order.id }}</dd>

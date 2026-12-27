@@ -249,15 +249,98 @@ test('US-23 支付宝充值发起、回跳服务端核对、取消关单与手�
   await card.getByRole('button', { name: '取消并关闭订单' }).click()
   await expect(card.locator('dl')).toContainText('已关闭')
   await expect(card.getByRole('status')).toContainText('原有会员权益保持不变')
-  const wechat = await create('WECHAT_PAY')
-  for (const [id, status, code] of [
-    [unstarted.id, 409, 'ORDER_NOT_PAYABLE'],
-    [wechat.id, 503, 'FEATURE_UNAVAILABLE'],
-  ] as const) {
-    const response = await post(page, `${orders}/${id}/checkout`, { clientType: 'MOBILE' })
-    expect(response.status()).toBe(status)
-    expect(await response.json()).toMatchObject({ code })
+  const closed = await post(page, orders + '/' + unstarted.id + '/checkout', {
+    clientType: 'MOBILE',
+  })
+  expect(closed.status()).toBe(409)
+  expect(await closed.json()).toMatchObject({ code: 'ORDER_NOT_PAYABLE' })
+  expect(await membership()).toEqual(before)
+})
+
+test('US-24 微信支付桌面扫码、手机 H5 跳转核对与未支付关闭', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await openVip(page)
+  const membership = async () => (await page.request.get('/api/v1/membership/me')).json()
+  const before = await membership()
+  const responseFor = (path: string) =>
+    page.waitForResponse(
+      (response) => response.url().endsWith(path) && response.request().method() === 'POST',
+    )
+  await page.getByRole('radio', { name: '微信支付' }).check()
+  const created = responseFor(orders)
+  await page.getByRole('button', { name: '创建订单' }).click()
+  const order: Order = await (await created).json()
+  expect(order.channel).toBe('WECHAT_PAY')
+  const path = orders + '/' + order.id
+  const image = page.getByRole('img', { name: '微信支付二维码' })
+  const card = page.getByRole('region', { name: '订单记录' })
+  for (const file of ['us24-wechat-qr-desktop.png', 'us24-wechat-detail-desktop.png']) {
+    if (file.includes('detail')) await page.goto('/vip/orders/' + order.id)
+    const checkout = responseFor(path + '/checkout')
+    await page.getByRole('button', { name: '微信扫码支付' }).click()
+    const response = await checkout
+    expect(response.request().postDataJSON()).toEqual({ clientType: 'DESKTOP' })
+    expect(response.status()).toBe(200)
+    expect(await response.json()).toMatchObject({
+      orderId: order.id,
+      mode: 'QR_CODE',
+      url: expect.stringMatching(/^weixin:\/\//),
+    })
+    await expect(image).toBeVisible()
+    await fits(page)
+    await page.screenshot({ path: info.outputPath(file), fullPage: true })
   }
+  const pay = page.getByRole('button', { name: '前往微信支付' })
+  for (const width of [320, 375]) {
+    await page.setViewportSize({ width, height: 812 })
+    await expect(image).toBeHidden()
+    await expect(pay).toBeVisible()
+    await fits(page)
+  }
+  await page.screenshot({ path: info.outputPath('us24-wechat-detail-mobile.png'), fullPage: true })
+  let capture: { posted: unknown; status: number; result: Checkout } | undefined
+  await page.route(
+    '**' + path + '/checkout',
+    async (route) => {
+      const fetched = await route.fetch()
+      capture = {
+        posted: route.request().postDataJSON(),
+        status: fetched.status(),
+        result: await fetched.json(),
+      }
+      await route.fulfill({ response: fetched })
+    },
+    { times: 1 },
+  )
+  const refresh = responseFor(path + '/refresh')
+  const back = new URL('/vip/orders/' + order.id + '?from=wechat&mode=h5', page.url()).href
+  await pay.click()
+  expect([503, 429]).toContain((await refresh).status())
+  expect(capture).toMatchObject({
+    posted: { clientType: 'MOBILE' },
+    status: 200,
+    result: { orderId: order.id, mode: 'REDIRECT', url: back },
+  })
+  await expect(page).toHaveURL(back)
+  await expect(card.getByRole('alert')).toContainText(/支付渠道暂时不可用|查询过于频繁/)
+  await expect(card.locator('dl')).toContainText('待支付')
+  await expect(card.locator('dl')).toContainText('未发放')
+  await fits(page)
+  const next = await post(page, orders, {
+    planId: 1,
+    channel: 'WECHAT_PAY',
+    clientRequestId: crypto.randomUUID(),
+  })
+  expect(next.status()).toBe(201)
+  const unstarted: Order = await next.json()
+  await page.goto('/vip/orders/' + unstarted.id)
+  await card.getByRole('button', { name: '取消并关闭订单' }).click()
+  await expect(card.locator('dl')).toContainText('已关闭')
+  const closed = await post(page, orders + '/' + unstarted.id + '/checkout', {
+    clientType: 'MOBILE',
+  })
+  expect(closed.status()).toBe(409)
+  expect(await closed.json()).toMatchObject({ code: 'ORDER_NOT_PAYABLE' })
   expect(await membership()).toEqual(before)
 })
 

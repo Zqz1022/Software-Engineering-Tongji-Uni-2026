@@ -24,7 +24,7 @@ US-03 广场使用 `GET /boards`、`GET /campuses` 和 `GET /posts`。[US-09 搜
 
 [US-22 套餐与下单](../docs/development/us22-vip-orders.md) 已实现 `GET /membership/plans`、`GET /membership/payment-options` 和 `POST /membership/orders`。dev/test 可验证两种渠道的待支付订单与幂等重试。
 
-[US-23 支付宝充值](../docs/development/us23-alipay-checkout.md) 已实现 `checkoutOrder` 的支付宝桌面与移动跳转。微信支付入口待 US-24，当前返回 `503 FEATURE_UNAVAILABLE`；真实商户联调尚未验证。
+[US-23 支付宝充值](../docs/development/us23-alipay-checkout.md) 已实现 `checkoutOrder` 的支付宝桌面与移动跳转。[US-24 微信支付](../docs/development/us24-wechat-pay-checkout.md) 已实现桌面 Native `QR_CODE` 与移动 H5 `REDIRECT`，未启用的模式返回 `503 FEATURE_UNAVAILABLE`；真实商户联调尚未验证。
 
 [US-27 本人订单与会员期限](../docs/development/us27-vip-orders-query.md) 已实现 `listOrders` 和 `getOrder`。两个 GET 仅返回会话本人已保存的订单，不调用支付渠道。
 

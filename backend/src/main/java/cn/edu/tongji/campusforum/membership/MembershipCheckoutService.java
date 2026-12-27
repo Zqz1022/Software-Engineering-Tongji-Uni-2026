@@ -42,7 +42,7 @@ class MembershipCheckoutService {
                 if (!"PENDING".equals(order.paymentStatus()) || !clock.instant().isBefore(order.expiresAtUtc())) {
                     throw notPayable();
                 }
-                if (order.channel() != PaymentChannel.ALIPAY || !channels.modeAvailable(order.channel(), input.clientType())) {
+                if (!channels.modeAvailable(order.channel(), input.clientType())) {
                     throw new BusinessException(503, "FEATURE_UNAVAILABLE", "当前设备的支付入口暂未开放");
                 }
                 if (order.providerRequestStarted()) return order;
@@ -53,9 +53,9 @@ class MembershipCheckoutService {
             throw missing();
         }
         try {
-            return gateway.createAlipayCheckout(snapshot, input.clientType());
+            return gateway.createCheckout(snapshot, input.clientType());
         } catch (PaymentGatewayUnavailableException failure) {
-            throw new BusinessException(503, "PROVIDER_UNAVAILABLE", "支付宝支付服务暂时不可用，请稍后重试或刷新订单");
+            throw new BusinessException(503, "PROVIDER_UNAVAILABLE", "支付服务暂时不可用，请稍后重试或刷新订单");
         }
     }
 

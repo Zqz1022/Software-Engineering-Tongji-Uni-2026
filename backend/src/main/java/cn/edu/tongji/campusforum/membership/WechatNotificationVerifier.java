@@ -41,16 +41,8 @@ class WechatNotificationVerifier {
 
     VerifiedPayment verify(byte[] body, WechatNotificationHeaders headers) {
         require(body != null && body.length > 0 && headers != null);
-        for (String value : new String[]{headers.timestamp(), headers.nonce(), headers.serial(), headers.signature()}) {
-            require(value != null && !value.isBlank() && value.length() <= 2048);
-        }
-        require(headers.serial().equals(serial) && headers.timestamp().matches("[0-9]+"));
         try {
-            long timestamp = Long.parseLong(headers.timestamp());
-            long now = clock.instant().getEpochSecond();
-            require(timestamp >= now - 300 && timestamp <= now + 300);
-            byte[] prefix = (headers.timestamp() + "\n" + headers.nonce() + "\n").getBytes(UTF_8);
-            PaymentSignature.verify(key, headers.signature(), prefix, body, new byte[]{'\n'});
+            WechatPayApiSigner.verify(body, headers, serial, key, clock);
             var envelope = parse(body);
             for (String field : new String[]{"id", "event_type", "resource_type"}) {
                 require(text(envelope, field).length() <= 255);
@@ -73,14 +65,14 @@ class WechatNotificationVerifier {
         }
     }
 
-    private JsonNode parse(byte[] bytes) {
+    JsonNode parse(byte[] bytes) {
         JsonNode value = json.reader().with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
                 .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(bytes);
         require(value != null && value.isObject());
         return value;
     }
 
-    private VerifiedPayment transaction(JsonNode payment) {
+    VerifiedPayment transaction(JsonNode payment) {
         require(text(payment, "appid").equals(appId) && text(payment, "mchid").equals(mchId));
         var amount = payment.path("amount");
         var total = amount.path("total");

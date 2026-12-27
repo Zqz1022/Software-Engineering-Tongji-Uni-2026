@@ -49,8 +49,8 @@ record AlipayLiveConfig(URI gateway, String appId, String sellerId, PrivateKey p
             String seller = env.getRequiredProperty("ALIPAY_SELLER_ID");
             require(app.matches("[A-Za-z0-9_-]{1,128}") && seller.matches("[A-Za-z0-9_-]{1,128}"));
             var factory = KeyFactory.getInstance("RSA");
-            var privateKey = factory.generatePrivate(new PKCS8EncodedKeySpec(pem(env, "PRIVATE")));
-            var publicKey = factory.generatePublic(new X509EncodedKeySpec(pem(env, "PUBLIC")));
+            var privateKey = factory.generatePrivate(new PKCS8EncodedKeySpec(pem(env, "ALIPAY_PRIVATE_KEY_PATH", "PRIVATE")));
+            var publicKey = factory.generatePublic(new X509EncodedKeySpec(pem(env, "ALIPAY_PUBLIC_KEY_PATH", "PUBLIC")));
             int connect = env.getProperty("OUTBOUND_CONNECT_TIMEOUT_MS", Integer.class, 3000);
             int read = env.getProperty("OUTBOUND_READ_TIMEOUT_MS", Integer.class, 5000);
             require(connect > 0 && read > 0);
@@ -61,8 +61,8 @@ record AlipayLiveConfig(URI gateway, String appId, String sellerId, PrivateKey p
         }
     }
 
-    private static byte[] pem(Environment env, String type) throws IOException {
-        String text = Files.readString(Path.of(env.getRequiredProperty("ALIPAY_" + type + "_KEY_PATH"))).strip();
+    static byte[] pem(Environment env, String property, String type) throws IOException {
+        String text = Files.readString(Path.of(env.getRequiredProperty(property))).strip();
         String begin = "-----BEGIN " + type + " KEY-----";
         String end = "-----END " + type + " KEY-----";
         require(text.startsWith(begin) && text.endsWith(end));

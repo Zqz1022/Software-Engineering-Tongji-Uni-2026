@@ -124,13 +124,13 @@
 
 ### 套餐、订单与装扮
 
-[US-26](../docs/development/us26-vip-renewal.md) 已实现 `GET /membership/me`。按会话返回本人会员状态，到期时保留历史期限，停止金名和生效装扮。真实商户查单仍待接入。
+[US-26](../docs/development/us26-vip-renewal.md) 已实现 `GET /membership/me`。按会话返回本人会员状态，到期时保留历史期限，停止金名和生效装扮。真实商户查单联调待验证。
 
 [US-25](../docs/development/us25-vip-decoration.md) 已实现 `GET /membership/decorations` 与 `PUT /membership/me/decoration`。仅提供平台内置装扮目录，普通账号可查看目录或传 `null` 清除，设置非空装扮要求有效 VIP（否则返回 `403 VIP_REQUIRED`）。
 
 [US-22](../docs/development/us22-vip-orders.md) 已实现下表前三个操作。下单仅接受表中列出的 JSON 字段，查询参数、购买人、价格或权益字段均返回 `400 INVALID_REQUEST`。新订单只允许在售套餐（否则返回 `404 NOT_FOUND`），所选渠道至少有一种模式启用。服务端在校验当前账号后先核对请求编号，套餐改价或下架不影响原单重试。开发环境可演示下单，不发起真实扣款。
 
-[US-23](../docs/development/us23-alipay-checkout.md) 已实现支付宝 `checkoutOrder`，要求会话和 CSRF，仅接受 `clientType`，拒绝查询参数。重试沿用原订单，回跳只触发服务端刷新，不依据浏览器参数发放。真实商户联调待验证。
+[US-23](../docs/development/us23-alipay-checkout.md) 与 [US-24](../docs/development/us24-wechat-pay-checkout.md) 已实现双渠道 `checkoutOrder`，要求会话和 CSRF，仅接受 `clientType`，拒绝查询参数。重试沿用原订单，回跳只触发服务端刷新，不依据浏览器参数发放。真实商户联调待验证。
 
 [US-28](../docs/development/us28-payment-idempotency.md) 已实现本人刷新与关闭，要求会话和 CSRF，拒绝查询参数。刷新超限返回 `429 RATE_LIMITED` 和 `Retry-After` 秒数；渠道不可用返回 `503 PROVIDER_UNAVAILABLE`。
 
@@ -153,7 +153,7 @@
 - `PlanList.items` 返回 `Plan`，含 `id`、`name`、`priceFen`、`currency`、`durationDays`、`enabled`。金额以人民币分计（1–100000000），`currency` 固定 `CNY`，购买时长 1–3650 天，每天按 24 小时计算。`PaymentOptions.items` 固定包含 `ALIPAY`、`WECHAT_PAY` 两个 `channel`，各自提供 `desktopEnabled`、`mobileEnabled`。
 - `Order` 含 `id`、`channel`、`plan` 快照（`planId`、`name`、`priceFen`、`currency`、`durationDays`）、`paymentStatus`、`grantStatus`、`createdAt`、`expiresAt`、`paidAt`、`grantedAt`、`grantedUntil`。支付状态为 `PENDING`、`SUCCEEDED` 或 `CLOSED`，权益状态为 `NOT_GRANTED` 或 `GRANTED`，支付与发放时间及发放后有效期可为空。`OrderPage.items` 返回订单数组。
 - 订单有效期为 30 分钟。下单按购买人和 `clientRequestId` 去重，相同请求仍返回原订单及 `201`，换套餐或渠道返回 `409 IDEMPOTENCY_CONFLICT`。未启用的渠道或支付模式返回 `503 FEATURE_UNAVAILABLE`。结账只接受本人未过期的待支付订单，状态不符时返回 `409 ORDER_NOT_PAYABLE`。
-- `Checkout` 含 `orderId`、`mode`、`url`、`expiresAt`。支付宝桌面与移动端均返回 `REDIRECT`。微信支付入口待 US-24，当前返回 `503 FEATURE_UNAVAILABLE`。
+- `Checkout` 含 `orderId`、`mode`、`url`、`expiresAt`。支付宝桌面与移动端均返回 `REDIRECT`。[US-24 微信支付](../docs/development/us24-wechat-pay-checkout.md) 已实现桌面 Native `QR_CODE` 与移动 H5 `REDIRECT`，未启用的模式返回 `503 FEATURE_UNAVAILABLE`。
 - 普通详情读取数据库中已有的状态。主动查单按购买人和订单每 5 秒最多一次，第三方失败保留原状态。关闭时以渠道核验结果为准，若支付已成功，则返回成功订单并发放权益。未调用过支付平台的订单可以在本站直接关闭。
 - `MembershipView` 含 `active`、`expiresAt`、`goldName`、`decorationCode`，其中到期时间和装扮代码可为空。服务器当前时间早于 `expiresAt` 时会员有效，续费从原到期时间与发放时刻的较晚者累加。到期后停用金色昵称和专属装扮。`DecorationList.items` 的每项含 `code`、`name`、`previewPath`、`vipOnly`。普通账号可查看目录或清除选择，设置装扮要求有效 VIP，否则返回 `403 VIP_REQUIRED`。
 
