@@ -108,6 +108,20 @@ export const api = {
     write<components['schemas']['AdminUser']>('PUT', '/admin/users/' + id + '/roles', input),
   adminRestriction: (id: number, input: components['schemas']['RestrictionUpdate']) =>
     write<components['schemas']['AdminUser']>('PUT', '/admin/users/' + id + '/restriction', input),
+  adminPlans: () => request<components['schemas']['PlanList']>('/admin/membership/plans'),
+  createPlan: (input: components['schemas']['PlanInput']) =>
+    write<components['schemas']['Plan']>('POST', '/admin/membership/plans', input),
+  updatePlan: (id: number, input: components['schemas']['PlanInput']) =>
+    write<components['schemas']['Plan']>('PUT', '/admin/membership/plans/' + id, input),
+  adminOrders: (query: { page?: number; buyerId?: string; orderId?: string } = {}) =>
+    request<components['schemas']['AdminOrderPage']>(
+      '/admin/membership/orders?' +
+        new URLSearchParams(
+          Object.entries(query)
+            .filter(([, value]) => value !== undefined && value !== '')
+            .map(([key, value]) => [key, String(value)]),
+        ),
+    ),
   adminBoards: () => request<components['schemas']['BoardAdminList']>('/admin/boards'),
   createBoard: (input: components['schemas']['BoardCreate']) =>
     write<components['schemas']['BoardAdmin']>('POST', '/admin/boards', input),

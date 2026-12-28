@@ -1095,7 +1095,7 @@ export interface paths {
         put?: never;
         /**
          * 管理员创建套餐
-         * @description 管理员创建套餐
+         * @description 仅正常管理员，需 CSRF 及操作理由；创建与 CREATE_MEMBERSHIP_PLAN 审计同事务。金额单位为分，币种为 CNY。
          */
         post: operations["createPlan"];
         delete?: never;
@@ -1114,7 +1114,7 @@ export interface paths {
         get?: never;
         /**
          * 管理员修改或下架套餐
-         * @description 只改变未来订单使用的配置；既有订单的名称、金额、币种和时长快照不变。
+         * @description 仅正常管理员，需 CSRF 及操作理由；更新与 UPDATE_MEMBERSHIP_PLAN 审计同事务。修改及下架只改变未来订单使用的配置；既有订单的名称、金额、币种和时长快照不变，未付款旧订单仍按原快照支付。套餐写锁与下单快照读锁互斥；多个管理员的完整更新按锁顺序提交，后提交者生效。无物理删除接口。
          */
         put: operations["updatePlan"];
         post?: never;
@@ -1133,7 +1133,7 @@ export interface paths {
         };
         /**
          * 管理员查询订单
-         * @description 只读查询，createdAt DESC,id DESC；不能直接标记支付成功或发放会员，不返回平台密钥。
+         * @description 仅正常管理员。只读查询，createdAt DESC,id DESC；buyerId 与 orderId 均为精确匹配且取交集。购买人显示名为当前昵称，plan 为下单时快照。不会主动查询支付渠道、关闭超时订单、标记支付成功或发放会员，不返回交易凭据、渠道原始报文及密钥。未知、重复或格式非法的查询参数返回 400，越界页返回空列表及真实 total。
          */
         get: operations["listAdminOrders"];
         put?: never;
@@ -2083,6 +2083,7 @@ export interface components {
             reason: string;
         };
         AdminOrder: {
+            buyerDisplayName: string;
             id: components["schemas"]["OrderId"];
             channel: components["schemas"]["PaymentChannel"];
             plan: components["schemas"]["PlanSnapshot"];
@@ -4417,7 +4418,7 @@ export interface operations {
                 size?: number;
                 actorRole?: "ADMINISTRATOR" | "MODERATOR";
                 actorName?: string;
-                targetType?: "USER" | "BOARD" | "POST" | "COMMENT" | "MESSAGE";
+                targetType?: "USER" | "BOARD" | "POST" | "COMMENT" | "MESSAGE" | "PLAN";
                 reportRelated?: boolean;
             };
             header?: never;

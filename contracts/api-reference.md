@@ -223,7 +223,7 @@ US-17 已实现 GET /admin/message-reports（page、size、status；PrivateRepor
 
 ### 管理员后台
 
-以下接口均要求管理员授权。账号、板块、审计查询及账号 VIP 改期已实现；套餐和订单接口仍为后续 planned。管理写操作提交理由，并记录操作者、对象和时间。
+以下接口均要求管理员授权。账号、板块、审计查询、账号 VIP 改期、套餐维护和订单只读查询已实现。管理写操作提交理由，并记录操作者、对象和时间。
 
 | 接口                                    | 用途（operationId）                                     | 请求                                                                 | 正常响应             | 其他状态                     |
 | --------------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------- | -------------------- | ---------------------------- |
@@ -241,7 +241,9 @@ US-17 已实现 GET /admin/message-reports（page、size、status；PrivateRepor
 
 - `BoardAdmin` 由普通板块字段加 `sortOrder` 和 `enabled` 组成。`BoardAdminList.items` 按 `sortOrder`、`id` 升序。创建时的 `code` 限 1–40 字符，以小写字母开头，其余可为小写字母、数字或连字符，创建后固定。重复代码返回 `409 BOARD_CODE_CONFLICT`。停用后该板块的内容从普通列表、搜索和详情中隐藏，重新启用时只恢复未删除、未隐藏的内容。
 - `AdminUser` 含 `id`、`displayName`、`status`、`permissions`（`PermissionSet`），`AdminUserPage.items` 返回账号数组。限制账号会关闭该账号的 WebSocket 并拒绝新的业务访问。禁止限制本人或限制、撤权最后一个正常管理员，冲突码为 `LAST_ADMIN_PROTECTED`。替换管理授权时校验板块均存在。
-- 套餐变更只影响新订单。`AdminOrderPage.items` 中的 `AdminOrder` 比普通 `Order` 多 `buyerId`，查询只读。`AuditPage.items` 返回审计记录数组。
+- 套餐变更只影响新订单。`AdminOrderPage.items` 中的 `AdminOrder` 比普通 `Order` 多 `buyerId` 和 `buyerDisplayName`（当前昵称），查询只读。`AuditPage.items` 返回审计记录数组。
+
+套餐名称去首尾空白后为 1—60 字，金额 1—100000000 分，时长 1—3650 天，币种仅 CNY；enabled 及 reason 必填。套餐写操作同事务保存 CREATE_MEMBERSHIP_PLAN / UPDATE_MEMBERSHIP_PLAN 审计（targetType=PLAN），平台审计可按 VIP 套餐筛选。下架不影响已创建订单继续按原快照支付，套餐没有物理删除接口。套餐修改与新订单快照读取互斥，完整更新按锁顺序提交。订单查询不调用支付渠道、不关闭超时订单、不发放会员；buyerId / orderId 精确匹配并取交集，未知或重复参数返回 400，越界页返回空 items 和实际 total。
 
 ## 开发环境
 

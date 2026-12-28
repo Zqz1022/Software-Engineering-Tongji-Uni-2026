@@ -9,6 +9,8 @@ import cn.edu.tongji.campusforum.user.api.AccountPolicy;
 import cn.edu.tongji.campusforum.membership.api.MembershipAdministration;
 import cn.edu.tongji.campusforum.membership.api.MembershipAdministration.ExpiryUpdate;
 import cn.edu.tongji.campusforum.membership.api.MembershipReader;
+import cn.edu.tongji.campusforum.membership.api.MembershipOperations;
+import cn.edu.tongji.campusforum.membership.api.MembershipOperations.*;
 import cn.edu.tongji.campusforum.membership.api.MembershipView;
 import cn.edu.tongji.campusforum.user.api.PermissionSet;
 import java.time.Clock;
@@ -29,12 +31,13 @@ public class AdminService {
     private final BoardAdministration boards;
     private final MembershipAdministration membershipAdmin;
     private final MembershipReader memberships;
+    private final MembershipOperations membershipOperations;
     private final Clock clock;
     private final AuditWriter audits;
     private final JdbcTemplate db;
     private final TransactionTemplate tx;
-    public AdminService(AccountAdministration users,AccountPolicy accounts,BoardAdministration boards,AuditWriter audits,JdbcTemplate db,TransactionTemplate tx,MembershipAdministration membershipAdmin,MembershipReader memberships,Clock clock) {
-        this.users=users; this.accounts=accounts; this.boards=boards; this.audits=audits; this.db=db; this.tx=tx; this.membershipAdmin=membershipAdmin; this.memberships=memberships; this.clock=clock;
+    public AdminService(AccountAdministration users,AccountPolicy accounts,BoardAdministration boards,AuditWriter audits,JdbcTemplate db,TransactionTemplate tx,MembershipAdministration membershipAdmin,MembershipReader memberships,Clock clock,MembershipOperations membershipOperations) {
+        this.users=users; this.accounts=accounts; this.boards=boards; this.audits=audits; this.db=db; this.tx=tx; this.membershipAdmin=membershipAdmin; this.memberships=memberships; this.clock=clock; this.membershipOperations=membershipOperations;
     }
     <T> T execute(long actor,Set<Long> ids,boolean guard,Supplier<T> task) {
         for(int attempt=0;;attempt++) {
@@ -65,6 +68,28 @@ public class AdminService {
             if(change.changed()) audits.appendMembership(actor,target,input.reason(),change.previousExpiresAt(),change.newExpiresAt());
             return change.membership();
         });
+    }
+    public PlanList plans(long actor) {
+        return execute(actor,Set.of(actor),false,() -> membershipOperations.plans(actor));
+    }
+    public Plan createPlan(long actor,PlanInput input) {
+        input.validate();
+        return execute(actor,Set.of(actor),false,() -> {
+            var plan=membershipOperations.createPlan(actor,input);
+            audits.append(actor,"CREATE_MEMBERSHIP_PLAN","PLAN",Long.toString(plan.id()),input.reason());
+            return plan;
+        });
+    }
+    public Plan updatePlan(long actor,long id,PlanInput input) {
+        AdminQuery.id(id); input.validate();
+        return execute(actor,Set.of(actor),false,() -> {
+            var plan=membershipOperations.updatePlan(actor,id,input);
+            audits.append(actor,"UPDATE_MEMBERSHIP_PLAN","PLAN",Long.toString(id),input.reason());
+            return plan;
+        });
+    }
+    public OrderPage orders(long actor,OrderQuery query) {
+        return execute(actor,Set.of(actor),false,() -> membershipOperations.orders(actor,query));
     }
     public ManagedUser restriction(long actor,long target,RestrictionUpdate input) {
         AdminQuery.id(target); input.validate();

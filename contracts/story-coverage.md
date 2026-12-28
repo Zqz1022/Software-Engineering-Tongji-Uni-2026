@@ -35,4 +35,4 @@
 
 框架中的 createDevelopmentSession 只用于联调，不满足 US-01 或 US-21。续费、到期和幂等还包含服务端内部行为，不能只凭 HTTP 接口数量认定故事已完成。接口增删时同步本表、x-user-stories 和验收清单。
 
-US-17 增量：PUT /admin/users/{id}/membership（adjustMembershipExpiry，implemented），GET /admin/users 返回 membership；验收对应管理员人工改期、旧期限并发校验及前后时间审计。套餐／订单管理保留后续 planned。
+US-17 增量：PUT /admin/users/{id}/membership（adjustMembershipExpiry，implemented），GET /admin/users 返回 membership；验收对应管理员人工改期、旧期限并发校验及前后时间审计。套餐／订单管理的四个操作也已实现，验证与联调见 [会员运营说明](../docs/development/us17-membership-operations.md)。

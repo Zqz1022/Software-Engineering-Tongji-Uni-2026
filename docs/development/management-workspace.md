@@ -19,11 +19,12 @@
 | /moderation/reports/:targetType/:targetId 举报详情 | ManagementLayout | 后端另核验该对象当前所属板块 | US-16 已实现 |
 | /moderation/actions 处理记录；/moderation/content/:targetType/:targetId 内容详情与恢复 | ManagementLayout | 版主限当前授权板块，管理员全站公开内容 | US-16 已实现 |
 | /admin 管理概览；/admin/users、boards、message-reports、audit | ManagementLayout | 正常管理员；私信详情核验正常管理员权限 | US-17 第一阶段已实现 |
+| /admin/membership/plans、/admin/membership/orders 套餐与订单 | ManagementLayout | 正常管理员，订单仅只读 | US-17 会员运营增量已实现 |
 | /forbidden 无权访问 | AppLayout | 正常登录账号 | 本次新增 |
 
 版主工作台提供公开举报和处理记录；管理员工作台另提供管理概览，复用相同的公开举报、处理记录及恢复页面。板块范围来自 /auth/permissions；名称由 /boards 匹配，停用或无法读取名称时显示板块编号，不能据此推断授权消失。
 
-US-17 第一阶段已增加 /admin/users、/admin/boards、/admin/message-reports（及 /:reportId 详情）、/admin/audit，复用 ManagementLayout。用户与角色页支持查看和调整 VIP 期限；充值订单查询继续标为“开发中”，套餐维护保留后续规划。私信证据限正常管理员；公开举报页面不加载私信证据。接口、联调账号和验收见 [US-17](us17-administration.md)。
+US-17 第一阶段已增加 /admin/users、/admin/boards、/admin/message-reports（及 /:reportId 详情）、/admin/audit，复用 ManagementLayout。用户与角色页支持查看和调整 VIP 期限；套餐维护与充值订单查询已接入导航，详见 [会员运营增量](us17-membership-operations.md)。私信证据限正常管理员；公开举报页面不加载私信证据。接口、联调账号和验收见 [US-17](us17-administration.md)。
 
 ## 3. 权限与异常行为
 
@@ -37,11 +38,11 @@ US-17 第一阶段已增加 /admin/users、/admin/boards、/admin/message-report
 
 1. 普通用户、仅有 VIP 权益的用户无管理入口；直达管理路由被拒绝，管理接口仍由后端拒绝越权。
 2. 版主进入独立布局，只看到本人授权范围；举报队列、详情、处置与手机布局可用，帖子详情的快捷管理保留。
-3. 管理员看到概览及全站公开举报；未交付功能标明开发中，没有无效菜单。
+3. 管理员看到概览及全站公开举报、套餐维护和充值订单查询入口，没有无效菜单。
 4. 返回论坛恢复普通导航；工作台可编辑本人账号、查看本人举报与退出；切换布局不重复启动聊天或通知订阅。
 5. 权限撤回后导航被拒绝；管理接口返回权限错误时清理证据并离开工作台；退出后后退／直达管理地址均要求登录。
 
-本次为 US-16 界面组织调整及 US-17 管理入口准备，不代表 US-17 全部业务完成。
+以下 2026-12-22 记录对应最初的 US-16 布局交付；US-17 业务和会员运营验证分别见上述开发说明。
 
 ## 5. 验证记录（2026-12-22）
 

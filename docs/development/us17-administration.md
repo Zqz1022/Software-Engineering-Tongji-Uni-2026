@@ -6,7 +6,7 @@
 
 本阶段交付管理员账号与角色、账号限制及恢复、私信举报直接核查与处理、板块维护、平台审计及管理员初始化命令。复用 US-16 的公开举报、内容处理历史和恢复展示。
 
-合并 US-22、US-26 后，本轮 VIP 管理按 [会员管理变更](../requirements/changes/CR-2026-12-23-vip-administration.md)交付“按账号调整 VIP 到期时间”。套餐编辑及只读订单查询作为后续独立能力保留 planned，本轮不计为已完成；US-17 仍使用 Refs，不关闭尚有后续任务的父故事。
+合并 US-22、US-26 后，本轮 VIP 管理按 [会员管理变更](../requirements/changes/CR-2026-12-23-vip-administration.md)交付“按账号调整 VIP 到期时间”。套餐编辑及只读订单查询现已在后续分支补齐，见 [US-17 会员运营](us17-membership-operations.md)。下文按日期保留各阶段验证记录；最终验收按现行需求及增量说明执行。
 
 同一 Vue 工程使用 ManagementLayout；账号、会话、API client 与论坛共用。管理员头像菜单进入 /admin，版主仍只进入 /moderation，不开放平台管理菜单。
 
@@ -16,6 +16,8 @@
 | /admin/boards | 创建、原位编辑、排序、停用及启用；删除已停用板块 |
 | /admin/message-reports | 私信举报元数据队列；按状态筛选；进入详情直接处理 |
 | /admin/message-reports/:reportId | 正常管理员核查选中证据；成立并限制账号，或驳回 |
+| /admin/membership/plans | 新增、原位编辑、上架/下架 VIP 套餐 |
+| /admin/membership/orders | 全站或指定购买人订单；订单号精确查询；只读详情及分页 |
 | /admin/audit | 按操作人角色及昵称、实际对象类型及举报关联查询 |
 
 用户与角色的授权、限制及 VIP 表单在当前账号卡片内展开，取消恢复原卡片；其他管理员的三个操作按钮均禁用。板块编辑和删除同样在原位展开。私信列表只提供详情入口，详情页没有原列表混排。
