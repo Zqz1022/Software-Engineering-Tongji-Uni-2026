@@ -13,5 +13,7 @@ playwright-report/
 test-results/
 *.log
 .cache/
+.backups/
+deploy/secrets/
 CLAUDE.md
 AGENTS.md

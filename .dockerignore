@@ -9,3 +9,5 @@
 **/coverage
 **/*.log
 **/.cache
+**/.backups
+deploy/secrets

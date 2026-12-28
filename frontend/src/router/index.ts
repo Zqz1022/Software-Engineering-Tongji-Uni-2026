@@ -5,13 +5,38 @@ declare module 'vue-router' {
   interface RouteMeta {
     requiresAuth?: boolean
     management?: 'moderator' | 'administrator'
+    publicPage?: boolean
   }
 }
 
 export function createAppRouter(history: RouterHistory = createWebHistory()) {
   const router = createRouter({
     history,
+    scrollBehavior(to) {
+      if (to.name === 'about' && to.hash === '#features') return { el: '#features', top: 24 }
+      if (to.meta.publicPage) return { top: 0 }
+    },
     routes: [
+      {
+        path: '/about',
+        component: () => import('../modules/public/PublicLayout.vue'),
+        meta: { publicPage: true },
+        children: [
+          { path: '', name: 'about', component: () => import('../modules/public/AboutPage.vue') },
+          {
+            path: '/terms',
+            name: 'terms',
+            component: () => import('../modules/public/LegalPage.vue'),
+            props: { kind: 'terms' },
+          },
+          {
+            path: '/privacy',
+            name: 'privacy',
+            component: () => import('../modules/public/LegalPage.vue'),
+            props: { kind: 'privacy' },
+          },
+        ],
+      },
       { path: '/login', name: 'login', component: () => import('../modules/auth/LoginPage.vue') },
       {
         path: '/',
