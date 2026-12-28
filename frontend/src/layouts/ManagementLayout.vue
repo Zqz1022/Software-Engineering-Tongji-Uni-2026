@@ -84,6 +84,12 @@ watch(
             <RouterLink to="/admin/boards" active-class="is-active"
               ><AppIcon name="plaza" />板块管理</RouterLink
             >
+            <RouterLink to="/admin/membership/plans" active-class="is-active"
+              ><AppIcon name="vip" />VIP 套餐</RouterLink
+            >
+            <RouterLink to="/admin/membership/orders" active-class="is-active"
+              ><AppIcon name="book" />充值订单</RouterLink
+            >
             <RouterLink to="/admin/audit" active-class="is-active"
               ><AppIcon name="book" />平台操作审计</RouterLink
             >

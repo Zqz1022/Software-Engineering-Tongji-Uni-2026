@@ -1089,13 +1089,13 @@ export interface paths {
         };
         /**
          * 管理员查看全部套餐
-         * @description 仅管理员，含下架套餐，id ASC；调用 membership。
+         * @description 仅管理员，含下架套餐、排除已删除套餐，id ASC；调用 membership。
          */
         get: operations["listAdminPlans"];
         put?: never;
         /**
          * 管理员创建套餐
-         * @description 管理员创建套餐
+         * @description 仅正常管理员，需 CSRF 及操作理由；创建与 CREATE_MEMBERSHIP_PLAN 审计同事务。金额单位为分，币种为 CNY。
          */
         post: operations["createPlan"];
         delete?: never;
@@ -1114,11 +1114,15 @@ export interface paths {
         get?: never;
         /**
          * 管理员修改或下架套餐
-         * @description 只改变未来订单使用的配置；既有订单的名称、金额、币种和时长快照不变。
+         * @description 仅正常管理员，需 CSRF 及操作理由；更新与 UPDATE_MEMBERSHIP_PLAN 审计同事务。修改及下架只改变未来订单使用的配置；既有订单的名称、金额、币种和时长快照不变，未付款旧订单仍按原快照支付。套餐写锁与下单快照读锁互斥；多个管理员的完整更新按锁顺序提交，后提交者生效。已删除套餐不可编辑或重新上架（404）；删除接口保留历史引用。
          */
         put: operations["updatePlan"];
         post?: never;
-        delete?: never;
+        /**
+         * 删除已下架 VIP 套餐
+         * @description 仅正常管理员，需 CSRF 和删除理由；在售套餐返回 409 PLAN_NOT_DISABLED。删除后退出用户和管理套餐列表，不可编辑或重新上架；保留套餐引用、历史订单快照、支付及会员权益，未付款旧单仍按原快照处理。删除与 DELETE_MEMBERSHIP_PLAN 审计同事务。重复删除返回 204，不重复写审计；不存在的编号返回 404。
+         */
+        delete: operations["deletePlan"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1133,7 +1137,7 @@ export interface paths {
         };
         /**
          * 管理员查询订单
-         * @description 只读查询，createdAt DESC,id DESC；不能直接标记支付成功或发放会员，不返回平台密钥。
+         * @description 仅正常管理员。只读查询，createdAt DESC,id DESC；buyerId 与 orderId 均为精确匹配且取交集。购买人显示名为当前昵称，plan 为下单时快照。不会主动查询支付渠道、关闭超时订单、标记支付成功或发放会员，不返回交易凭据、渠道原始报文及密钥。未知、重复或格式非法的查询参数返回 400，越界页返回空列表及真实 total。
          */
         get: operations["listAdminOrders"];
         put?: never;
@@ -2071,6 +2075,9 @@ export interface components {
             moderatedBoardIds: number[];
             reason: string;
         };
+        PlanDelete: {
+            reason: string;
+        };
         PlanInput: {
             name: string;
             /** Format: int64 */
@@ -2083,6 +2090,7 @@ export interface components {
             reason: string;
         };
         AdminOrder: {
+            buyerDisplayName: string;
             id: components["schemas"]["OrderId"];
             channel: components["schemas"]["PaymentChannel"];
             plan: components["schemas"]["PlanSnapshot"];
@@ -4381,6 +4389,39 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    deletePlan: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 由 /auth/csrf 返回的 token；登录或注销后重新获取。 */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                planId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanDelete"];
+            };
+        };
+        responses: {
+            /** @description 已删除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     listAdminOrders: {
         parameters: {
             query?: {
@@ -4417,7 +4458,7 @@ export interface operations {
                 size?: number;
                 actorRole?: "ADMINISTRATOR" | "MODERATOR";
                 actorName?: string;
-                targetType?: "USER" | "BOARD" | "POST" | "COMMENT" | "MESSAGE";
+                targetType?: "USER" | "BOARD" | "POST" | "COMMENT" | "MESSAGE" | "PLAN";
                 reportRelated?: boolean;
             };
             header?: never;

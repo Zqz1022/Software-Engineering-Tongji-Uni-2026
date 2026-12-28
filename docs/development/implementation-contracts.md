@@ -39,7 +39,7 @@
 | ChatAccess（chat，周禹佟） | canOpen(actorId,targetId): boolean；只判定双方状态、自聊及双向拉黑，不创建会话 | forum/user 的私聊入口与 PostPermissions；实际打开/发送再次验证 |
 | ChatEvidence（chat，周禹佟） | snapshotReceived(actorId,List<Long> messageIds): MessageEvidence；MessageEvidence=(conversationId,senderId,messages) | moderation；1—20 条，同一发送者/会话，actor 是接收者；只返回所选消息 |
 | BoardAdministration（forum，刘笑云） | list(actorId)、create(actorId,BoardCreate)、update(actorId,boardId,BoardUpdate)、delete(actorId,boardId) | moderation 的 admin HTTP 入口；创建/更新返回 BoardAdmin；delete 返回是否首次删除，内部核验管理员 |
-| MembershipAdministration（membership，李灏文） | adjustExpiry(actorId,userId,ExpiryUpdate): ExpiryChange；套餐维护及订单查询仍为后续能力 | moderation 的 admin HTTP 入口；参数/返回与 OpenAPI 对齐；人工改期使用独立审计，不修改交易或发放历史；必须在调用方事务内执行 |
+| MembershipAdministration（membership，李灏文） | adjustExpiry(actorId,userId,ExpiryUpdate): ExpiryChange；套餐及订单由 MembershipOperations 提供 | moderation 的 admin HTTP 入口；参数/返回与 OpenAPI 对齐；人工改期使用独立审计，不修改交易或发放历史；必须在调用方事务内执行 |
 | AccountAdministration（user，张启政） | setRestriction(actorId,targetId,restricted)、replaceRoles(actorId,targetId,RoleUpdate)、removeBoardScope(actorId,boardId)；前者理由由治理编排层校验并与变更同事务写审计 | moderation；执行最后管理员保护与账号状态更新；删除板块时在同一事务清理 user 拥有的版主范围表 |
 | ReportScopeUpdater（moderation，张启政） | movePublicContentScope(postId,newBoardId): void；更新该帖及评论已有举报的 board_id | forum 编辑跨板块时在同一事务发布 PostMoved 领域事件，由 moderation 同步监听调用；不直接修改治理表 |
 | SystemNotifications（notifications，张启政） | reportUpheld(recipientId,auditId,type,targetId,label,reason): void；调用方先锁作者账号 | moderation；成立消息与处置同事务，source_audit_id 防止重复；仅作者可读 |
@@ -48,6 +48,8 @@
 US-15 已提供 ForumModeration.snapshotForReport 和 ReportScopeUpdater；公开证据新增 createdAt，保留被举报内容的创建时间；locateForReport 查询当前可访问对象的标题／摘要及定位地址。举报生命周期以[撤回与个人删除变更](../requirements/changes/CR-2026-12-21-us15-report-management.md)为准，治理不把个人删除当作删除证据。US-15 在举报人账号锁内拦截本人 OPEN 的重复对象及任意私信证据重叠，返回 REPORT_ALREADY_PENDING，整次失败不写入部分证据；结束状态不阻止新举报。US-16 已实现 ForumModeration.applyAction 与治理队列、公开证据、处置和审计；lockForModeration 先锁当前板块和内容，允许治理在锁举报前固定权限范围。详见 [版主治理实现](us16-moderation.md)，提交举报本身不直接处置内容。
 
 PublicUser 由输出组装层组合 UserBasic 和 MembershipReader，auth/user 核心身份服务不反向依赖 membership；否则 membership→user→membership 会形成依赖环。MembershipReader 缺少记录返回 inactive/null，不得把查询失败伪装成普通会员。公共 auth/me 的原有 User 结构保持，资料和授权分别走新增端点。
+
+MembershipOperations（membership.api）提供 plans/createPlan/updatePlan/deletePlan/orders；moderation.AdminService 编排事务，套餐写入和审计同事务。查询通过 UserDirectory.getBatch 组装当前购买人昵称，不返回支付凭据。
 
 管理 Controller 与事务编排统一放 moderation；实际表由领域模块写。内容所属板块和举报证据从服务端查得，不能信任请求中的板块、作者或被举报人。跨模块事务和锁顺序见数据设计。
 

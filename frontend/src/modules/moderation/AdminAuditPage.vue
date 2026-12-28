@@ -22,6 +22,9 @@ const { data, error, loading, retry } = useAdminData(() =>
   }),
 )
 const actions: Record<string, string> = {
+  DELETE_MEMBERSHIP_PLAN: '删除 VIP 套餐',
+  CREATE_MEMBERSHIP_PLAN: '创建 VIP 套餐',
+  UPDATE_MEMBERSHIP_PLAN: '更新 VIP 套餐',
   ADJUST_MEMBERSHIP_EXPIRY: '调整 VIP 到期时间',
   RESTRICT_ACCOUNT: '限制账号',
   RESTORE_ACCOUNT: '恢复账号',
@@ -47,6 +50,7 @@ const roles: Record<string, string> = {
   NONE: '无管理授权',
 }
 const types: Record<string, string> = {
+  PLAN: 'VIP 套餐',
   USER: '账号',
   BOARD: '板块',
   POST: '帖子',
@@ -95,6 +99,7 @@ const types: Record<string, string> = {
           <option value="MESSAGE">私信</option>
           <option value="POST">帖子</option>
           <option value="COMMENT">评论</option>
+          <option value="PLAN">VIP 套餐</option>
         </select></label
       >
       <label
@@ -118,6 +123,11 @@ const types: Record<string, string> = {
             {{ types[item.objectType ?? ''] ?? '历史对象' }} ·
             {{ item.reportRelated ? '举报' : '非举报' }}
           </p>
+          <RouterLink
+            v-if="item.objectType === 'PLAN' && item.action !== 'DELETE_MEMBERSHIP_PLAN'"
+            to="/admin/membership/plans"
+            >查看套餐</RouterLink
+          >
           <p v-if="item.action === 'ADJUST_MEMBERSHIP_EXPIRY'">
             到期时间（北京时间）：{{ formatExpiry(item.previousExpiresAt) }} →
             {{ formatExpiry(item.newExpiresAt) }}

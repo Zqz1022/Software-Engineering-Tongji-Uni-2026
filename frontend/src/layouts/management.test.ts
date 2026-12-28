@@ -115,7 +115,7 @@ describe('management workspace access', () => {
     expect(router.currentRoute.value.path).toBe('/forbidden')
   })
 
-  it('gives administrators a shared public queue and clearly unavailable future features', async () => {
+  it('gives administrators public moderation and membership operations entries', async () => {
     roles.administrator = true
     const router = await open('/')
     expect(await menuItems()).toContain('管理后台')
@@ -123,8 +123,13 @@ describe('management workspace access', () => {
     await flushPromises()
     expect(wrapper!.get('h1').text()).toBe('管理概览')
     expect(wrapper!.get('.management-scope').text()).toContain('全站公开内容')
-    expect(wrapper!.findAll('.upcoming-tools li')).toHaveLength(1)
-    expect(wrapper!.findAll('.upcoming-tools a, .upcoming-tools button')).toHaveLength(0)
+    expect(wrapper!.get('.management-content a[href="/admin/membership/plans"]').text()).toContain(
+      'VIP 套餐',
+    )
+    expect(wrapper!.get('.management-content a[href="/admin/membership/orders"]').text()).toContain(
+      '充值订单',
+    )
+    expect(wrapper!.find('.upcoming-tools').exists()).toBe(false)
     await router.push('/moderation')
     await flushPromises()
     expect(wrapper!.get('.management-header').text()).toContain('管理后台')

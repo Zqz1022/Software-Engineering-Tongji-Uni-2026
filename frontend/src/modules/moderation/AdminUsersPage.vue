@@ -157,6 +157,9 @@ async function save() {
           <p v-if="isOtherAdministrator(user)" class="muted">
             不能修改其他管理员的授权、账号状态或 VIP 期限。
           </p>
+          <RouterLink :to="{ path: '/admin/membership/orders', query: { buyerId: user.id } }"
+            >查看充值订单</RouterLink
+          >
           <form v-if="selected?.id === user.id" class="admin-editor" @submit.prevent="save">
             <h2>
               {{

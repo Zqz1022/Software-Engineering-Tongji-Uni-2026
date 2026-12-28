@@ -14,7 +14,7 @@ public record AdminQuery(long page, int size, String keyword, String status, Str
         if (status!=null && !Set.of("OPEN","RESOLVED","REJECTED").contains(status)) throw invalid();
         String type=one(params,"targetType"), related=one(params,"reportRelated");
         String role=one(params,"actorRole"), name=one(params,"actorName");
-        if (type!=null && !Set.of("USER","BOARD","POST","COMMENT","MESSAGE").contains(type)) throw invalid();
+        if (type!=null && !Set.of("USER","BOARD","POST","COMMENT","MESSAGE","PLAN").contains(type)) throw invalid();
         if (related!=null && !Set.of("true","false").contains(related)) throw invalid();
         if (role!=null && !Set.of("ADMINISTRATOR","MODERATOR").contains(role)) throw invalid();
         if (name!=null && name.codePointCount(0,name.length())>40) throw invalid();

@@ -17,9 +17,18 @@ const available = [
     path: '/admin/boards',
     description: '创建板块，维护排序与状态，删除已停用板块。',
   },
+  {
+    title: 'VIP 套餐',
+    path: '/admin/membership/plans',
+    description: '维护套餐价格、时长和上下架状态。',
+  },
+  {
+    title: '充值订单',
+    path: '/admin/membership/orders',
+    description: '查询购买记录、支付结果及权益发放状态。',
+  },
   { title: '平台操作审计', path: '/admin/audit', description: '查询管理操作、处理人和执行时间。' },
 ]
-const upcoming = [{ title: '充值订单', description: '查询订单与支付结果。' }]
 </script>
 
 <template>
@@ -57,16 +66,6 @@ const upcoming = [{ title: '充值订单', description: '查询订单与支付�
       </div>
       <span>进入管理 →</span>
     </RouterLink>
-    <h2 class="upcoming-heading">更多管理功能</h2>
-    <ul class="upcoming-tools">
-      <li v-for="item in upcoming" :key="item.title">
-        <div>
-          <h3>{{ item.title }}</h3>
-          <span>开发中</span>
-        </div>
-        <p>{{ item.description }}</p>
-      </li>
-    </ul>
   </section>
 </template>
 
@@ -108,44 +107,5 @@ const upcoming = [{ title: '充值订单', description: '查询订单与支付�
 .available-tool > span {
   font-size: 0.9rem;
   color: #1d5a7a;
-}
-.upcoming-heading {
-  margin-top: 2.5rem;
-}
-.upcoming-tools {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
-  gap: 1rem;
-  padding: 0;
-  list-style: none;
-}
-.upcoming-tools li {
-  padding: 1.25rem;
-  border: 1px solid #e0e8ec;
-  border-radius: 12px;
-  background: white;
-}
-.upcoming-tools li > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-.upcoming-tools h3 {
-  margin: 0;
-  font-size: 1rem;
-}
-.upcoming-tools span {
-  white-space: nowrap;
-  font-size: 0.72rem;
-  padding: 0.25rem 0.5rem;
-  background: #f1f5f7;
-  color: #607583;
-  border-radius: 5px;
-}
-.upcoming-tools p {
-  margin: 0.8rem 0 0;
-  font-size: 0.85rem;
-  color: #607583;
 }
 </style>

@@ -167,3 +167,11 @@ US-17 交互修订：新增 V15__board_deletion.sql，forum_board.deleted_at DAT
 ### US-25 平台内置主页装扮目录
 
 新增 [V16__membership_decorations.sql](../../backend/src/main/resources/db/migration/V16__membership_decorations.sql)，向 V3 创建的 `membership_decoration` 写入四项平台内置静态装扮（`jiading-lake`、`siping-sakura`、`tongji-gold`、`wutong-autumn`，均为 `vip_only=TRUE`，预览路径指向同源静态 SVG），不新增表、不插入测试权益。设置或清除装扮沿用账号 → 权益的锁顺序，非空装扮要求 `now < expires_at` 且目录存在；清除仅更新 `selected_decoration_code=NULL`，不改写 `expires_at`。
+
+
+## US-17 套餐与管理员查单增量（2026-12-28）
+
+[V17](../../backend/src/main/resources/db/migration/V17__membership_order_admin_index.sql) 仅为 membership_order 增加 (created_at,id) 索引，服务全站订单倒序分页；按购买人查询复用 V11 的 ix_order_buyer。不修改既有迁移、套餐/订单字段或支付历史。套餐维护复用 membership_plan，锁顺序为操作者账号 → 套餐 → 审计，与下单的购买人账号 → 套餐共享锁兼容；多个完整套餐更新按锁序提交。查询购买人昵称通过 UserDirectory 批量读取。规则及验收见 [会员运营说明](us17-membership-operations.md)。
+
+
+套餐删除增量使用 [V18](../../backend/src/main/resources/db/migration/V18__membership_plan_deletion.sql)：membership_plan 新增 deleted_at（DATETIME(3)，可空）及 ck_membership_plan_deleted_disabled，保证已删除套餐不能处于在售状态。后台删除与更新共用套餐行锁，仅未删除且已下架时设置删除时间；普通及管理列表排除已删除行。套餐实体保留，membership_order 外键与快照、payment_transaction、membership_grant 及已有权益不变。DELETE_MEMBERSHIP_PLAN 与删除同事务，重试不重复写审计。

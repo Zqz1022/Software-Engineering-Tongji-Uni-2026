@@ -66,6 +66,16 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
                 component: () => import('../modules/moderation/AdminBoardsPage.vue'),
               },
               {
+                path: 'membership/plans',
+                name: 'admin-plans',
+                component: () => import('../modules/moderation/AdminPlansPage.vue'),
+              },
+              {
+                path: 'membership/orders',
+                name: 'admin-orders',
+                component: () => import('../modules/moderation/AdminOrdersPage.vue'),
+              },
+              {
                 path: 'audit',
                 name: 'admin-audit',
                 component: () => import('../modules/moderation/AdminAuditPage.vue'),
