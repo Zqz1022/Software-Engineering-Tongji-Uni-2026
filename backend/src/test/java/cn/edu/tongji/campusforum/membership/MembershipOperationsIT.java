@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import cn.edu.tongji.campusforum.membership.api.MembershipOperations.PlanInput;
+import cn.edu.tongji.campusforum.membership.api.MembershipOperations.PlanDelete;
+import cn.edu.tongji.campusforum.common.BusinessException;
 import cn.edu.tongji.campusforum.moderation.AdminService;
 import cn.edu.tongji.campusforum.moderation.AuditWriter;
 import java.util.*;
@@ -38,6 +40,7 @@ class MembershipOperationsIT {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate db;
     @Autowired ObjectMapper json;
+    @Autowired org.apache.ibatis.session.SqlSession sql;
     @Autowired AdminService admin;
     @Autowired MembershipOrderService orders;
     @MockitoSpyBean AuditWriter audits;
@@ -134,6 +137,9 @@ class MembershipOperationsIT {
                 .andExpect(status().isForbidden());
         db.update("UPDATE app_user SET status='RESTRICTED' WHERE id=1006");
         db.update("UPDATE app_user SET administrator=FALSE WHERE id=1005");
+        // JdbcTemplate fixtures bypass MyBatis invalidation inside this shared test transaction.
+        // Real HTTP requests each open a fresh transaction/session.
+        sql.clearCache();
         for (String actor : List.of("1005", "1006")) {
             mvc.perform(get(ORDERS).with(user(actor))).andExpect(status().isForbidden());
             mvc.perform(update(1, INPUT).with(user(actor))).andExpect(status().isForbidden());
@@ -193,4 +199,123 @@ class MembershipOperationsIT {
             db.update("DELETE FROM membership_plan WHERE id=?", id);
         }
     }
+    MockHttpServletRequestBuilder remove(long id) {
+        return delete(PLANS + "/" + id).with(user("1005")).with(csrf().asHeader())
+                .contentType("application/json").content("{\"reason\":\"清理下架套餐\"}");
+    }
+
+    @Test void deletesOnlyWithdrawnPlansAndPreservesHistoryWithIdempotentAudit() throws Exception {
+        long id = plan();
+        String order = order(1001, id);
+        var snapshot = db.queryForMap("SELECT * FROM membership_order WHERE id=?", order);
+        mvc.perform(remove(id)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PLAN_NOT_DISABLED"));
+        mvc.perform(update(id, INPUT.replace("true", "false"))).andExpect(status().isOk());
+        mvc.perform(remove(id)).andExpect(status().isNoContent());
+        var deleted = db.queryForMap("SELECT * FROM membership_plan WHERE id=?", id);
+        assertThat(deleted.get("deleted_at")).isNotNull();
+        mvc.perform(remove(id)).andExpect(status().isNoContent());
+        assertThat(db.queryForMap("SELECT * FROM membership_plan WHERE id=?", id)).isEqualTo(deleted);
+        for (String endpoint : List.of(PLANS, "/api/v1/membership/plans"))
+            mvc.perform(get(endpoint).with(user("1005"))).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items[?(@.id == " + id + ")]").isEmpty());
+        mvc.perform(update(id, INPUT)).andExpect(status().isNotFound());
+        mvc.perform(get(ORDERS + "?orderId=" + order).with(user("1005"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].plan.name").value("管理套餐"));
+        assertThat(db.queryForMap("SELECT * FROM membership_order WHERE id=?", order)).isEqualTo(snapshot);
+        assertThat(orders.createOrder(1001, new OrderInput(id, PaymentChannel.ALIPAY,
+                (String) snapshot.get("client_request_id"))).id()).isEqualTo(order);
+        assertThatThrownBy(() -> order(1001, id)).hasMessageContaining("套餐不存在或已下架");
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM audit_event WHERE action='DELETE_MEMBERSHIP_PLAN' AND target_id=?",
+                Long.class, Long.toString(id))).isEqualTo(1);
+        assertThat(db.queryForMap("SELECT actor_id,reason FROM audit_event WHERE action='DELETE_MEMBERSHIP_PLAN' AND target_id=?",
+                Long.toString(id))).containsEntry("actor_id", 1005L).containsEntry("reason", "清理下架套餐");
+        assertThatThrownBy(() -> db.update("UPDATE membership_plan SET enabled=TRUE WHERE id=?", id))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class)
+                .hasMessageContaining("ck_membership_plan_deleted_disabled");
+    }
+
+    @Test void deletionRequiresCurrentAdminCsrfReasonAndValidIdentifier() throws Exception {
+        long id = plan();
+        mvc.perform(update(id, INPUT.replace("true", "false"))).andExpect(status().isOk());
+        mvc.perform(delete(PLANS + "/" + id).with(csrf().asHeader()).contentType("application/json")
+                .content("{\"reason\":\"清理下架套餐\"}")).andExpect(status().isUnauthorized());
+        mvc.perform(delete(PLANS + "/" + id).with(user("1005")).contentType("application/json")
+                .content("{\"reason\":\"清理下架套餐\"}")).andExpect(status().isForbidden());
+        for (String actor : List.of("1001", "1002", "1004"))
+            mvc.perform(remove(id).with(user(actor))).andExpect(status().isForbidden());
+        for (String input : List.of("{}", "{\"reason\":null}", "{\"reason\":\" \"}",
+                "{\"reason\":true}", "{\"reason\":\"原因\",\"enabled\":false}"))
+            mvc.perform(remove(id).content(input)).andExpect(status().isBadRequest());
+        mvc.perform(remove(id).param("enabled", "false")).andExpect(status().isBadRequest());
+        mvc.perform(remove(0)).andExpect(status().isBadRequest());
+        mvc.perform(remove(9007199254740991L)).andExpect(status().isNotFound());
+        db.update("UPDATE app_user SET status='RESTRICTED' WHERE id=1006");
+        db.update("UPDATE app_user SET administrator=FALSE WHERE id=1005");
+        // JdbcTemplate fixtures bypass MyBatis invalidation inside this shared test transaction.
+        // Real HTTP requests each open a fresh transaction/session.
+        sql.clearCache();
+        for (String actor : List.of("1005", "1006"))
+            mvc.perform(remove(id).with(user(actor))).andExpect(status().isForbidden());
+        assertThat(db.queryForObject("SELECT deleted_at FROM membership_plan WHERE id=?", java.time.LocalDateTime.class, id)).isNull();
+    }
+
+    @Test @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void deletionAuditFailureRollsBackAndConcurrentDeletesAppendOnlyOneEvent() throws Exception {
+        long id = admin.createPlan(1005, new PlanInput("待删除套餐", 1000, "CNY", 30, false, "删除测试")).id();
+        AuditWriter target = org.springframework.test.util.AopTestUtils.getUltimateTargetObject(audits);
+        var before = db.queryForMap("SELECT * FROM membership_plan WHERE id=?", id);
+        try {
+            doThrow(new IllegalStateException("audit unavailable")).when(target)
+                    .append(anyLong(), eq("DELETE_MEMBERSHIP_PLAN"), eq("PLAN"), anyString(), anyString());
+            assertThatThrownBy(() -> admin.deletePlan(1005, id, new PlanDelete("故障验证"))).hasMessageContaining("audit unavailable");
+            assertThat(db.queryForMap("SELECT * FROM membership_plan WHERE id=?", id)).isEqualTo(before);
+            reset(target);
+            var barrier = new CyclicBarrier(2);
+            try (var pool = Executors.newFixedThreadPool(2)) {
+                var one = pool.submit(() -> { barrier.await(5, TimeUnit.SECONDS); admin.deletePlan(1005,id,new PlanDelete("删除一")); return true; });
+                var two = pool.submit(() -> { barrier.await(5, TimeUnit.SECONDS); admin.deletePlan(1006,id,new PlanDelete("删除二")); return true; });
+                assertThat(one.get(15, TimeUnit.SECONDS)).isTrue();
+                assertThat(two.get(15, TimeUnit.SECONDS)).isTrue();
+            }
+            assertThat(db.queryForObject("SELECT COUNT(*) FROM audit_event WHERE target_type='PLAN' AND target_id=? AND action='DELETE_MEMBERSHIP_PLAN'",
+                    Long.class, Long.toString(id))).isEqualTo(1);
+        } finally {
+            reset(target);
+            db.update("DELETE FROM audit_event WHERE target_type='PLAN' AND target_id=?", Long.toString(id));
+            db.update("DELETE FROM membership_plan WHERE id=?", id);
+        }
+    }
+
+    @Test @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void racingDeletionAndRelistingCannotResurrectADeletedPlan() throws Exception {
+        var input = new PlanInput("下架套餐", 1000, "CNY", 30, false, "并发验证");
+        long id = admin.createPlan(1005, input).id();
+        var barrier = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var deleting = pool.submit(() -> {
+                barrier.await(5, TimeUnit.SECONDS);
+                try { admin.deletePlan(1005,id,new PlanDelete("删除")); return "DELETED"; }
+                catch (BusinessException failure) { return failure.code(); }
+            });
+            var relisting = pool.submit(() -> {
+                barrier.await(5, TimeUnit.SECONDS);
+                try { admin.updatePlan(1006,id,new PlanInput("重新上架",1000,"CNY",30,true,"上架")); return "RELISTED"; }
+                catch (BusinessException failure) { return failure.code(); }
+            });
+            var outcome = List.of(deleting.get(15,TimeUnit.SECONDS),relisting.get(15,TimeUnit.SECONDS));
+            assertThat(outcome).isIn(List.of("DELETED","NOT_FOUND"), List.of("PLAN_NOT_DISABLED","RELISTED"));
+            var row = db.queryForMap("SELECT enabled,deleted_at FROM membership_plan WHERE id=?",id);
+            if(outcome.getFirst().equals("DELETED")) {
+                assertThat(row.get("enabled")).isEqualTo(false);
+                assertThat(row.get("deleted_at")).isNotNull();
+            } else {
+                assertThat(row.get("enabled")).isEqualTo(true);
+                assertThat(row.get("deleted_at")).isNull();
+            }
+        } finally {
+            db.update("DELETE FROM audit_event WHERE target_type='PLAN' AND target_id=?", Long.toString(id));
+            db.update("DELETE FROM membership_plan WHERE id=?", id);
+        }
+    }
+
 }

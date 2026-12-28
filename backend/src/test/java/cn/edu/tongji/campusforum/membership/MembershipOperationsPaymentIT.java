@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import cn.edu.tongji.campusforum.membership.api.MembershipOperations.PlanInput;
+import cn.edu.tongji.campusforum.membership.api.MembershipOperations.PlanDelete;
 import cn.edu.tongji.campusforum.moderation.AdminService;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
@@ -14,12 +15,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 class MembershipOperationsPaymentIT extends MembershipPaymentSupport {
     @Autowired AdminService admin;
 
-    @Test void aWithdrawnRepricedPlanStillPaysAndGrantsUsingTheOriginalOrder() throws Exception {
+    @Test void aWithdrawnRepricedPlanStillPaysAndGrantsUsingTheOriginalOrder() throws Exception { verifyHistory(false); }
+    @Test void aDeletedPlanStillPaysAndGrantsUsingTheOriginalOrder() throws Exception { verifyHistory(true); }
+
+    private void verifyHistory(boolean delete) throws Exception {
         isolated(() -> {
             long plan = admin.createPlan(1005, new PlanInput("原价45天", 1000, "CNY", 45, true, "验证原价订单")).id();
             try {
                 String id = order(PaymentChannel.ALIPAY, plan, true);
                 admin.updatePlan(1006, plan, new PlanInput("新价90天", 2500, "CNY", 90, false, "改价并下架"));
+                if (delete) admin.deletePlan(1005, plan, new PlanDelete("删除旧套餐"));
                 notifyAli(signed(id, "TRADE_SUCCESS"), "success");
                 state(id, "SUCCEEDED"); expiry(45);
                 var saved = db.queryForMap("SELECT * FROM membership_order WHERE id=?", id);

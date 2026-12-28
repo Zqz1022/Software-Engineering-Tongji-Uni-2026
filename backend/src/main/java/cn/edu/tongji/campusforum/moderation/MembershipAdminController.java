@@ -29,6 +29,11 @@ public class MembershipAdminController {
             @RequestParam MultiValueMap<String, String> query) {
         noQuery(query); return admin.updatePlan(actor(principal), planId, input);
     }
+    @DeleteMapping("/plans/{planId}") @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(Principal principal, @PathVariable long planId, @RequestBody PlanDelete input,
+            @RequestParam MultiValueMap<String, String> query) {
+        noQuery(query); admin.deletePlan(actor(principal), planId, input);
+    }
     @GetMapping("/orders")
     public OrderPage orders(Principal principal, @RequestParam MultiValueMap<String, String> query) {
         return admin.orders(actor(principal), OrderQuery.parse(query));

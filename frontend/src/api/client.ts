@@ -113,6 +113,8 @@ export const api = {
     write<components['schemas']['Plan']>('POST', '/admin/membership/plans', input),
   updatePlan: (id: number, input: components['schemas']['PlanInput']) =>
     write<components['schemas']['Plan']>('PUT', '/admin/membership/plans/' + id, input),
+  deletePlan: (id: number, input: components['schemas']['PlanDelete']) =>
+    write<void>('DELETE', '/admin/membership/plans/' + id, input),
   adminOrders: (query: { page?: number; buyerId?: string; orderId?: string } = {}) =>
     request<components['schemas']['AdminOrderPage']>(
       '/admin/membership/orders?' +

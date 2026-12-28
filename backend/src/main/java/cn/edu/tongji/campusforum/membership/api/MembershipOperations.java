@@ -15,6 +15,7 @@ public interface MembershipOperations {
     PlanList plans(long actorId);
     Plan createPlan(long actorId, PlanInput input);
     Plan updatePlan(long actorId, long planId, PlanInput input);
+    boolean deletePlan(long actorId, long planId);
     OrderPage orders(long actorId, OrderQuery query);
 
     record Plan(long id, String name, long priceFen, String currency, int durationDays, boolean enabled) {}
@@ -24,6 +25,10 @@ public interface MembershipOperations {
             String paymentStatus, String grantStatus, Instant createdAt, Instant expiresAt, Instant paidAt,
             Instant grantedAt, Instant grantedUntil) {}
     record OrderPage(List<AdminOrder> items, long page, int size, long total) {}
+
+    record PlanDelete(String reason) {
+        public void validate() { ActionReason.validate(reason); }
+    }
 
     record PlanInput(String name, long priceFen, String currency, int durationDays, boolean enabled, String reason) {
         @JsonCreator

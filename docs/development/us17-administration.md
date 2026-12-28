@@ -16,7 +16,7 @@
 | /admin/boards | 创建、原位编辑、排序、停用及启用；删除已停用板块 |
 | /admin/message-reports | 私信举报元数据队列；按状态筛选；进入详情直接处理 |
 | /admin/message-reports/:reportId | 正常管理员核查选中证据；成立并限制账号，或驳回 |
-| /admin/membership/plans | 新增、原位编辑、上架/下架 VIP 套餐 |
+| /admin/membership/plans | 新增、原位编辑、上架/下架及删除已下架 VIP 套餐 |
 | /admin/membership/orders | 全站或指定购买人订单；订单号精确查询；只读详情及分页 |
 | /admin/audit | 按操作人角色及昵称、实际对象类型及举报关联查询 |
 

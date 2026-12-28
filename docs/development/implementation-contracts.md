@@ -49,7 +49,7 @@ US-15 已提供 ForumModeration.snapshotForReport 和 ReportScopeUpdater；公�
 
 PublicUser 由输出组装层组合 UserBasic 和 MembershipReader，auth/user 核心身份服务不反向依赖 membership；否则 membership→user→membership 会形成依赖环。MembershipReader 缺少记录返回 inactive/null，不得把查询失败伪装成普通会员。公共 auth/me 的原有 User 结构保持，资料和授权分别走新增端点。
 
-MembershipOperations（membership.api）提供 plans/createPlan/updatePlan/orders；moderation.AdminService 编排事务，套餐写入和审计同事务。查询通过 UserDirectory.getBatch 组装当前购买人昵称，不返回支付凭据。
+MembershipOperations（membership.api）提供 plans/createPlan/updatePlan/deletePlan/orders；moderation.AdminService 编排事务，套餐写入和审计同事务。查询通过 UserDirectory.getBatch 组装当前购买人昵称，不返回支付凭据。
 
 管理 Controller 与事务编排统一放 moderation；实际表由领域模块写。内容所属板块和举报证据从服务端查得，不能信任请求中的板块、作者或被举报人。跨模块事务和锁顺序见数据设计。
 

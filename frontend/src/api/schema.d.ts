@@ -1089,7 +1089,7 @@ export interface paths {
         };
         /**
          * 管理员查看全部套餐
-         * @description 仅管理员，含下架套餐，id ASC；调用 membership。
+         * @description 仅管理员，含下架套餐、排除已删除套餐，id ASC；调用 membership。
          */
         get: operations["listAdminPlans"];
         put?: never;
@@ -1114,11 +1114,15 @@ export interface paths {
         get?: never;
         /**
          * 管理员修改或下架套餐
-         * @description 仅正常管理员，需 CSRF 及操作理由；更新与 UPDATE_MEMBERSHIP_PLAN 审计同事务。修改及下架只改变未来订单使用的配置；既有订单的名称、金额、币种和时长快照不变，未付款旧订单仍按原快照支付。套餐写锁与下单快照读锁互斥；多个管理员的完整更新按锁顺序提交，后提交者生效。无物理删除接口。
+         * @description 仅正常管理员，需 CSRF 及操作理由；更新与 UPDATE_MEMBERSHIP_PLAN 审计同事务。修改及下架只改变未来订单使用的配置；既有订单的名称、金额、币种和时长快照不变，未付款旧订单仍按原快照支付。套餐写锁与下单快照读锁互斥；多个管理员的完整更新按锁顺序提交，后提交者生效。已删除套餐不可编辑或重新上架（404）；删除接口保留历史引用。
          */
         put: operations["updatePlan"];
         post?: never;
-        delete?: never;
+        /**
+         * 删除已下架 VIP 套餐
+         * @description 仅正常管理员，需 CSRF 和删除理由；在售套餐返回 409 PLAN_NOT_DISABLED。删除后退出用户和管理套餐列表，不可编辑或重新上架；保留套餐引用、历史订单快照、支付及会员权益，未付款旧单仍按原快照处理。删除与 DELETE_MEMBERSHIP_PLAN 审计同事务。重复删除返回 204，不重复写审计；不存在的编号返回 404。
+         */
+        delete: operations["deletePlan"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2069,6 +2073,9 @@ export interface components {
         RoleUpdate: {
             administrator: boolean;
             moderatedBoardIds: number[];
+            reason: string;
+        };
+        PlanDelete: {
             reason: string;
         };
         PlanInput: {
@@ -4379,6 +4386,39 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    deletePlan: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 由 /auth/csrf 返回的 token；登录或注销后重新获取。 */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                planId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanDelete"];
+            };
+        };
+        responses: {
+            /** @description 已删除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
         };
     };

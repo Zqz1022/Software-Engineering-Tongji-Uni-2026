@@ -22,6 +22,7 @@ const { data, error, loading, retry } = useAdminData(() =>
   }),
 )
 const actions: Record<string, string> = {
+  DELETE_MEMBERSHIP_PLAN: '删除 VIP 套餐',
   CREATE_MEMBERSHIP_PLAN: '创建 VIP 套餐',
   UPDATE_MEMBERSHIP_PLAN: '更新 VIP 套餐',
   ADJUST_MEMBERSHIP_EXPIRY: '调整 VIP 到期时间',
@@ -122,7 +123,9 @@ const types: Record<string, string> = {
             {{ types[item.objectType ?? ''] ?? '历史对象' }} ·
             {{ item.reportRelated ? '举报' : '非举报' }}
           </p>
-          <RouterLink v-if="item.objectType === 'PLAN'" to="/admin/membership/plans"
+          <RouterLink
+            v-if="item.objectType === 'PLAN' && item.action !== 'DELETE_MEMBERSHIP_PLAN'"
+            to="/admin/membership/plans"
             >查看套餐</RouterLink
           >
           <p v-if="item.action === 'ADJUST_MEMBERSHIP_EXPIRY'">

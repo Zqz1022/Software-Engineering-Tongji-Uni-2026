@@ -14,7 +14,7 @@ import org.apache.ibatis.annotations.Update;
 interface MembershipOrderMapper {
     String PLANS = """
             SELECT id, name, price_fen, currency, duration_days, enabled
-            FROM membership_plan WHERE enabled = TRUE
+            FROM membership_plan WHERE enabled = TRUE AND deleted_at IS NULL
             """;
 
     @Select(PLANS + " ORDER BY id")

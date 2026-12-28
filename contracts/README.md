@@ -109,3 +109,5 @@ GET /posts?page=1&size=20&boardId=1&campus=JIADING&keyword=组队；三个筛选
 US-17 管理员保护新增 409 ADMIN_PEER_PROTECTED：角色授权、账号限制/恢复、VIP 改期均不能操作其他管理员；这是目标保护冲突，不应清除操作者仍有效的管理员身份。用户列表额外返回全站 activeAdministratorCount；最后一名正常管理员的身份复选框禁用，自我撤权成功返回广场。
 
 US-17 人工改期新增 409 MEMBERSHIP_STATE_CHANGED，表示表单中的旧期限与数据库不符，应刷新后重新确认。PUT /admin/users/{id}/membership 只调整权益并记录前后值，不改写订单支付状态；详见 [接口说明](api-reference.md)。
+
+US-17 支持 DELETE /admin/membership/plans/{planId}（reason + CSRF）：仅已下架套餐可删除，在售返回 409 PLAN_NOT_DISABLED；删除后列表不可见且不能重新上架，历史订单与会员权益保留，重复删除不重复写审计。

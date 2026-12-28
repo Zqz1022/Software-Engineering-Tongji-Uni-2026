@@ -43,6 +43,15 @@ public class DatabaseMembershipOperations implements MembershipOperations {
         data.update(planId, input, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
         return data.lockPlan(planId);
     }
+    @Override public boolean deletePlan(long actorId, long planId) {
+        accounts.requireAdministrator(actorId); AdminQuery.id(planId);
+        var state = data.lockState(planId);
+        if (state == null) throw new BusinessException(404, "NOT_FOUND", "套餐不存在");
+        if (state.deletedAt() != null) return false;
+        if (state.enabled()) throw new BusinessException(409, "PLAN_NOT_DISABLED", "请先下架套餐，再删除");
+        data.delete(planId, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+        return true;
+    }
     @Override public OrderPage orders(long actorId, OrderQuery query) {
         accounts.requireAdministrator(actorId);
         long total = data.countOrders(query);

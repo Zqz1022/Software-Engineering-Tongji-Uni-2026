@@ -88,6 +88,14 @@ public class AdminService {
             return plan;
         });
     }
+    public void deletePlan(long actor,long id,PlanDelete input) {
+        AdminQuery.id(id); input.validate();
+        execute(actor,Set.of(actor),false,() -> {
+            if(membershipOperations.deletePlan(actor,id))
+                audits.append(actor,"DELETE_MEMBERSHIP_PLAN","PLAN",Long.toString(id),input.reason());
+            return null;
+        });
+    }
     public OrderPage orders(long actor,OrderQuery query) {
         return execute(actor,Set.of(actor),false,() -> membershipOperations.orders(actor,query));
     }

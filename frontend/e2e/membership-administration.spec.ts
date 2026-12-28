@@ -96,9 +96,35 @@ test('administrator maintains offers in place and looks up immutable buyer order
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.evaluate(() => window.scrollTo(0, 0))
     await page.screenshot({ path: info.outputPath('admin-plan-mobile.png'), fullPage: true })
+    await page.getByRole('button', { name: '取消', exact: true }).click()
+    await card.getByRole('button', { name: '删除套餐', exact: true }).click()
+    await expect(card.locator('.admin-editor')).toBeVisible()
+    await expect(card.getByRole('button', { name: '确认删除', exact: true })).toBeDisabled()
+    await card.getByLabel('删除理由', { exact: true }).fill('清理测试套餐 ' + name)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await page.screenshot({ path: info.outputPath('delete-plan-mobile.png'), fullPage: true })
+    await card.getByRole('button', { name: '确认删除', exact: true }).click()
+    await expect(card).toHaveCount(0)
+    const adminPlans = await (await page.request.get('/api/v1/admin/membership/plans')).json()
+    expect(adminPlans.items.some((p: { id: number }) => p.id === plan.id)).toBe(false)
+    const history = await (
+      await page.request.get('/api/v1/admin/membership/orders?orderId=' + order.id)
+    ).json()
+    expect(history.items[0].plan.priceFen).toBe(1234)
+    expect(
+      (await (await buyer.request.get('/api/v1/membership/orders/' + order.id)).json()).plan
+        .priceFen,
+    ).toBe(1234)
     await page.goto('/admin/audit?targetType=PLAN&reportRelated=false')
     const event = page.locator('.admin-card').filter({ hasText: '调价并下架 ' + name })
     await expect(event.getByRole('heading', { name: '更新 VIP 套餐' })).toBeVisible()
+    await expect(
+      page
+        .locator('.admin-card')
+        .filter({ hasText: '清理测试套餐 ' + name })
+        .getByRole('heading', { name: '删除 VIP 套餐' }),
+    ).toBeVisible()
   } finally {
     await buyerContext.close()
   }
