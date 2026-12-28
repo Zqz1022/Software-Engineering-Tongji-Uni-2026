@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Browser } from '@playwright/test'
+import type { SystemNotificationPage } from '../src/api/client'
 
 async function login(page: Page, id: number) {
   await page.goto('/login')
@@ -35,7 +36,7 @@ test('real administrator edits in place, deletes a disabled board and filters it
     .getByRole('link', { name: '板块管理', exact: true })
     .click()
   await page.getByRole('button', { name: '创建板块', exact: true }).click()
-  const code = 'browser-' + Date.now()
+  const code = 'browser-' + crypto.randomUUID().slice(0, 12)
   const name = '浏览器验收板块 ' + code
   await page.getByLabel('板块代码').fill(code)
   await page.getByLabel('板块名称').fill(name)
@@ -118,10 +119,9 @@ test('private report direct handling, all selected evidence, restriction and rec
       reason: '浏览器核查违规私信',
     })
     await admin.page.goto('/admin/message-reports')
-    const card = admin.page
-      .locator('.admin-card')
-      .filter({ hasText: '对开发管理员二的私信的举报' })
-      .last()
+    const detail = admin.page.locator(`a[href="/admin/message-reports/${report.id}"]`)
+    const card = admin.page.locator('.admin-card').filter({ has: detail })
+    await expect(card).toContainText('对开发管理员二的私信的举报')
     await expect(card).not.toContainText('私信核查选中消息一')
     await card.getByRole('link', { name: '核查详情' }).click()
     await expect(admin.page).toHaveURL(new RegExp('/admin/message-reports/' + report.id + '$'))
@@ -166,10 +166,18 @@ test('private report direct handling, all selected evidence, restriction and rec
       reason: '浏览器验收结束，恢复账号',
     })
     await login(sender.page, 1006)
+    const notifications: SystemNotificationPage = await (
+      await sender.page.request.get('/api/v1/notifications')
+    ).json()
+    const notice = notifications.items.find(
+      (item) => item.targetType === 'MESSAGE' && item.targetId === first.id,
+    )
+    expect(notice).toBeDefined()
     await sender.page.goto('/notifications')
-    await expect(
-      sender.page.getByRole('heading', { name: '私信举报处理通知' }).last(),
-    ).toBeVisible()
+    const message = sender.page.locator('.messages li').filter({
+      has: sender.page.locator(`time[datetime="${notice!.createdAt}"]`),
+    })
+    await expect(message.getByRole('heading', { name: '私信举报处理通知' })).toBeVisible()
     await admin.page.setViewportSize({ width: 390, height: 844 })
     expect(
       await admin.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
@@ -200,7 +208,7 @@ test('administrator adjusts and terminates VIP with Beijing dates and visible au
   await login(page, 1005)
   const users = await (await page.request.get('/api/v1/admin/users')).json()
   const original = users.items.find((u: { id: number }) => u.id === 1005).membership.expiresAt
-  const note = '浏览器验证会员改期 ' + Date.now()
+  const note = '浏览器验证会员改期 ' + crypto.randomUUID()
   try {
     await page.goto('/admin/users')
     const card = page

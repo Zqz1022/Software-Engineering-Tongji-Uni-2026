@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './forum-fixture'
 
 async function login(page: Page, id: number) {
   await page.goto('/login')
@@ -6,20 +7,11 @@ async function login(page: Page, id: number) {
   await page.getByRole('button', { name: '进入论坛' }).click()
   await expect(page).toHaveURL(new RegExp('/$'))
 }
-async function write(page: Page, path: string, data: unknown) {
-  const csrf = await (await page.request.get('/api/v1/auth/csrf')).json()
-  const response = await page.request.post('/api/v1' + path, {
-    data,
-    headers: { [csrf.headerName]: csrf.token },
-  })
-  expect(response.ok()).toBe(true)
-  return response.json()
-}
 
 for (const type of ['POST', 'COMMENT'] as const) {
   test(
     'direct ' + type + ' hiding has history and can be restored without a report',
-    async ({ browser }, info) => {
+    async ({ browser, forum }, info) => {
       const authorContext = await browser.newContext()
       const moderatorContext = await browser.newContext()
       const author = await authorContext.newPage()
@@ -27,19 +19,13 @@ for (const type of ['POST', 'COMMENT'] as const) {
       try {
         await login(author, 1004)
         await login(moderator, 1003)
-        const boards = (await (await author.request.get('/api/v1/boards')).json()).items
-        const post = await write(author, '/posts', {
-          title: '直接管理验收 ' + crypto.randomUUID(),
+        const post = await forum.createPost({
+          authorId: 1004,
+          title: '直接管理验收',
           body: '等待复核的正文',
-          boardId: boards.find((board: { code: string }) => board.code === 'team-up').id,
-          campus: 'JIADING',
         })
         const target =
-          type === 'POST'
-            ? post
-            : await write(author, '/posts/' + post.id + '/comments', {
-                body: '待复核评论 <img src=x>',
-              })
+          type === 'POST' ? post : await forum.createComment(post, '待复核评论 <img src=x>')
         await moderator.goto('/posts/' + post.id)
         if (type === 'POST')
           await moderator.getByRole('button', { name: '管理帖子', exact: true }).click()
