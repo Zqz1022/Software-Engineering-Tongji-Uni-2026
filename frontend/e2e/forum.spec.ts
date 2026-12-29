@@ -1,17 +1,33 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { csrfHeaders, test, type ForumData } from './forum-fixture'
 import type { Board, CommentPage, Post, PostPage, User } from '../src/api/client'
 
 async function login(page: Page, userId = '1003') {
-  // Dispose the previous app before a fresh login. After clearCookies(), its background
-  // 401 redirect must not race this document navigation when switching test accounts.
-  await page.goto('about:blank')
   await page.goto('/login')
   await page.getByLabel('选择联调账号').selectOption(userId)
   await page.getByRole('button', { name: '进入论坛' }).click()
   await expect(page.getByRole('heading', { name: '广场', exact: true })).toBeVisible()
 }
 
-async function expectBoardFeed(page: Page, board: Board, navigate: () => Promise<unknown>) {
+// Stop the current app before removing its session so background 401s can't redirect it.
+async function leaveSession(page: Page) {
+  await page.goto('about:blank')
+  await page.context().clearCookies()
+}
+
+async function createDiscussion(forum: ForumData) {
+  const post = await forum.createPost({ authorId: 1004, title: '软件工程课程设计，找一位前端伙伴' })
+  await forum.createComment(post, '有移动端的原型吗？', 1003)
+  await forum.createComment(post, '有的，可以一起看看。')
+  return post
+}
+
+async function expectBoardFeed(
+  page: Page,
+  board: Board,
+  post: Post,
+  navigate: () => Promise<unknown>,
+) {
   await expect(page.locator('.feed')).toHaveAttribute('aria-busy', 'false')
   // Compare with the response rendered by this navigation, not a later API read:
   // other browser tests can publish or moderate posts in the same board concurrently.
@@ -31,17 +47,23 @@ async function expectBoardFeed(page: Page, board: Board, navigate: () => Promise
   expect(response.ok()).toBe(true)
   const { items, page: currentPage }: PostPage = await response.json()
   expect(currentPage).toBe(1)
-  expect(items.length).toBeGreaterThan(0)
+  const published = items.find((item) => item.id === post.id)
+  expect(published).toMatchObject({ title: post.title, campus: post.campus })
   expect(items.every((post) => post.boardId === board.id)).toBe(true)
   await expect(page.getByRole('heading', { name: board.name, exact: true })).toBeVisible()
   await expect(page.locator('article h3')).toHaveText(items.map((post) => post.title))
   const campuses = { SIPING: '四平路', JIADING: '嘉定', HUXI: '沪西', HUBEI: '沪北' }
-  const first = page.getByRole('article').first()
-  await expect(first.locator('.campus')).toHaveText(campuses[items[0]!.campus])
-  await expect(first.locator('.comments')).toContainText(items[0]!.commentCount + ' 条评论')
+  const entry = page.getByRole('article').filter({
+    has: page.getByRole('link', { name: post.title, exact: true }),
+  })
+  await expect(entry.locator('.campus')).toHaveText(campuses[post.campus])
+  await expect(entry.locator('.comments')).toContainText(published!.commentCount + ' 条评论')
 }
 
-test('US-03 四个板块显示对应的帖子、校区和受保护的发帖与详情入口', async ({ page }, info) => {
+test('US-03 四个板块显示对应的帖子、校区和受保护的发帖与详情入口', async ({
+  page,
+  forum,
+}, info) => {
   await login(page)
   // Administrators may create boards in another browser test; exercise the four stable fixtures.
   const boards: Board[] = (await (await page.request.get('/api/v1/boards')).json()).items.filter(
@@ -54,9 +76,13 @@ test('US-03 四个板块显示对应的帖子、校区和受保护的发帖与�
     '校园生活',
     '活动信息',
   ])
+  const posts: Post[] = []
   for (const board of boards) {
+    const created = await forum.createPost({ board: board.code })
+    if (board.code === 'team-up') await forum.createComment(created, '一起参加')
+    posts.push(created)
     const tab = nav.getByRole('link', { name: board.name })
-    await expectBoardFeed(page, board, () => tab.click())
+    await expectBoardFeed(page, board, created, () => tab.click())
     await expect(tab).toHaveAttribute('aria-current', 'page')
     await expect(nav.locator('[aria-current=page]')).toHaveCount(1)
     await expect(page.getByRole('link', { name: '发帖' })).toHaveAttribute(
@@ -75,21 +101,24 @@ test('US-03 四个板块显示对应的帖子、校区和受保护的发帖与�
   await expect(page).toHaveURL(new RegExp('/posts/new[?]boardId=' + selected.id + '$'))
   await page.getByRole('link', { name: '返回广场' }).click()
   await expect(page.getByRole('heading', { name: selected.name, exact: true })).toBeVisible()
-  await page.locator('article h3 a').first().click()
-  await expect(page).toHaveURL(/\/posts\/\d+\?boardId=\d+$/)
+  const post = posts.find((item) => item.boardId === selected.id)!
+  await page.getByRole('link', { name: post.title, exact: true }).click()
+  await expect(page).toHaveURL(`/posts/${post.id}?boardId=${selected.id}`)
   await expect(page.getByRole('heading', { name: '帖子详情' })).toBeVisible()
   await page.goBack()
   await expect(page.getByRole('heading', { name: selected.name, exact: true })).toBeVisible()
-  await page.context().clearCookies()
+  await leaveSession(page)
   expect((await page.request.get('/api/v1/posts')).status()).toBe(401)
-  for (const path of ['/', '/posts/new', '/posts/1']) {
+  for (const path of ['/', '/posts/new', '/posts/' + post.id]) {
     await page.goto(path)
     await expect(page).toHaveURL(/\/login$/)
   }
 })
 
-test('US-03 手机端可切换板块，从无效板块和空页恢复', async ({ page }, info) => {
+test('US-03 手机端可切换板块，从无效板块和空页恢复', async ({ page, forum }, info) => {
   await page.setViewportSize({ width: 375, height: 812 })
+  const studyPost = await forum.createPost({ board: 'study', campus: 'SIPING' })
+  const teamPost = await forum.createPost({ board: 'team-up' })
   await login(page)
   const boards: Board[] = (await (await page.request.get('/api/v1/boards')).json()).items
   const study = boards.find((board) => board.code === 'study')!
@@ -97,20 +126,22 @@ test('US-03 手机端可切换板块，从无效板块和空页恢复', async ({
   await page.goto('/?boardId=999999')
   await expect(page.getByRole('alert')).toContainText('板块不存在或已停用')
   await expect(page.getByRole('link', { name: '发帖' })).toHaveCount(0)
-  await expectBoardFeed(page, study, () =>
+  await expectBoardFeed(page, study, studyPost, () =>
     page.getByRole('link', { name: study.name, exact: true }).click(),
   )
   await page.goto(page.url() + '&page=999999')
   await expect(page.getByRole('article')).toHaveCount(0)
-  await expectBoardFeed(page, study, () => page.getByRole('link', { name: '回到第一页' }).click())
-  await expectBoardFeed(page, team, () =>
+  await expectBoardFeed(page, study, studyPost, () =>
+    page.getByRole('link', { name: '回到第一页' }).click(),
+  )
+  await expectBoardFeed(page, team, teamPost, () =>
     page.getByRole('link', { name: team.name, exact: true }).click(),
   )
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: info.outputPath('forum-mobile.png'), fullPage: true })
 })
 
-test('US-04 切换发帖板块，发布后刷新详情并从对应广场重新打开', async ({ page }, info) => {
+test('US-04 切换发帖板块，发布后刷新详情并从对应广场重新打开', async ({ page, forum }, info) => {
   await login(page)
   const user: User = await (await page.request.get('/api/v1/auth/me')).json()
   const boards: Board[] = (await (await page.request.get('/api/v1/boards')).json()).items
@@ -120,7 +151,7 @@ test('US-04 切换发帖板块，发布后刷新详情并从对应广场重新�
   await expect(board).toHaveValue(String(boards[0]!.id))
   await board.selectOption(String(target.id))
   await page.getByLabel('校区', { exact: true }).selectOption({ label: '沪北' })
-  const title = '周末读书会 ' + Date.now()
+  const title = '周末读书会 ' + crypto.randomUUID()
   const body = '  周六下午三点，图书馆门口见。\n请带一本书 📚 <b>欢迎参加</b>  '
   await page.getByLabel('标题', { exact: true }).fill('　' + title + ' ')
   await page.getByLabel('正文', { exact: true }).fill(body)
@@ -133,6 +164,7 @@ test('US-04 切换发帖板块，发布后刷新详情并从对应广场重新�
   const response = await created
   expect(response.status()).toBe(201)
   const post: Post = await response.json()
+  forum.trackPost(post)
   expect(post).toMatchObject({
     title,
     body,
@@ -194,23 +226,19 @@ test('US-04 手机端拒绝空白，结果不明时保留输入且不自动重�
   await page.screenshot({ path: info.outputPath('post-recovery-mobile.png'), fullPage: true })
 })
 
-test('US-07 作者修改四项内容，刷新详情并核对新旧板块', async ({ page }, info) => {
+test('US-07 作者修改四项内容，刷新详情并核对新旧板块', async ({ page, forum }, info) => {
   await login(page)
-  const csrf = await (await page.request.get('/api/v1/auth/csrf')).json()
+
   const boards: Board[] = (await (await page.request.get('/api/v1/boards')).json()).items
   const source = boards.find((board) => board.code === 'events')!
   const target = boards.find((board) => board.code === 'campus')!
-  const created = await page.request.post('/api/v1/posts', {
-    headers: { [csrf.headerName]: csrf.token },
-    data: {
-      boardId: source.id,
-      title: '周末骑行 ' + Date.now(),
-      body: '周六出发。',
-      campus: 'SIPING',
-    },
+  const remaining = await forum.createPost({ board: source.code })
+  const post = await forum.createPost({
+    board: source.code,
+    title: '周末骑行',
+    body: '周六出发。',
+    campus: 'SIPING',
   })
-  expect(created.status()).toBe(201)
-  const post: Post = await created.json()
   const path = '/posts/' + post.id
   await page.goto(path + '?boardId=' + source.id + '&page=3')
   await page.getByRole('link', { name: '编辑帖子' }).click()
@@ -266,44 +294,51 @@ test('US-07 作者修改四项内容，刷新详情并核对新旧板块', async
   await expect(entry).toContainText('嘉定')
   await page.getByRole('link', { name: source.name, exact: true }).click()
   await expect(page.getByRole('heading', { name: source.name, exact: true })).toBeVisible()
-  await expect(page.getByRole('article').first()).toBeVisible()
+  await expect(page.getByRole('link', { name: remaining.title, exact: true })).toBeVisible()
   await expect(entry).toHaveCount(0)
   await expect(page.getByRole('link', { name: post.title, exact: true })).toHaveCount(0)
 })
 
-test('US-07 非作者手动访问编辑页和携带有效 CSRF 的 PUT 都被拒绝', async ({ page }) => {
+test('US-07 非作者手动访问编辑页和携带有效 CSRF 的 PUT 都被拒绝', async ({ page, forum }) => {
+  const post = await forum.createPost({ authorId: 1004 })
   await login(page)
-  const path = '/api/v1/posts/1'
+  const path = '/api/v1/posts/' + post.id
   const before: Post = await (await page.request.get(path)).json()
   expect(before.permissions.canEdit).toBe(false)
-  await page.goto('/posts/1')
+  await page.goto('/posts/' + post.id)
   await expect(page.getByRole('article')).toContainText(before.title)
   await expect(page.getByRole('link', { name: '编辑帖子' })).toHaveCount(0)
-  await page.goto('/posts/1/edit')
+  await page.goto(`/posts/${post.id}/edit`)
   await expect(page.getByRole('alert')).toContainText('只能编辑本人')
   await expect(page.getByLabel('正文', { exact: true })).toHaveCount(0)
-  const csrf = await (await page.request.get('/api/v1/auth/csrf')).json()
   const denied = await page.request.put(path, {
-    headers: { [csrf.headerName]: csrf.token },
+    headers: await csrfHeaders(page.request),
     data: { title: '越权修改', body: '不应保存', campus: before.campus, boardId: before.boardId },
   })
   expect(denied.status()).toBe(403)
   expect((await denied.json()).code).toBe('FORBIDDEN')
-  expect(await (await page.request.get(path)).json()).toEqual(before)
-  await page.context().clearCookies()
-  await page.goto('/posts/1/edit')
+  expect(await (await page.request.get(path)).json()).toMatchObject({
+    ...before,
+    author: { id: before.author.id },
+  })
+  await leaveSession(page)
+  await page.goto(`/posts/${post.id}/edit`)
   await expect(page).toHaveURL(/\/login$/)
 })
 
-test('US-07 手机端保存异常保留输入，取消编辑恢复原帖与评论', async ({ page }, info) => {
+test('US-07 手机端保存异常保留输入，取消编辑恢复原帖与评论', async ({ page, forum }, info) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await login(page)
-  const before: Post = await (await page.request.get('/api/v1/posts/2')).json()
-  await page.goto('/posts/2/edit')
+  const before = await forum.createPost({
+    title: '一起完成城市街区的声音地图',
+    body: '周末去采样。',
+  })
+  await forum.createComment(before, '我可以带录音设备。', 1004)
+  await page.goto(`/posts/${before.id}/edit`)
   const body = page.getByLabel('正文', { exact: true })
   await expect(body).toHaveValue(before.body)
   let writes = 0
-  await page.route('**/api/v1/posts/2', async (route) => {
+  await page.route(`**/api/v1/posts/${before.id}`, async (route) => {
     if (route.request().method() !== 'PUT') return route.continue()
     writes++
     await route.fulfill({
@@ -323,14 +358,16 @@ test('US-07 手机端保存异常保留输入，取消编辑恢复原帖与评�
   expect(writes).toBe(1)
 })
 
-test('US-05 从广场读取公开评论，从帖子和作者主页进入同一私聊', async ({ page }, info) => {
+test('US-05 从广场读取公开评论，从帖子和作者主页进入同一私聊', async ({ page, forum }, info) => {
+  const post = await createDiscussion(forum)
   await login(page)
-  await page.getByRole('link', { name: '软件工程课程设计，找一位前端伙伴' }).click()
+  await page.getByRole('link', { name: post.title, exact: true }).click()
   await expect(page.getByRole('heading', { name: '帖子详情', exact: true })).toBeVisible()
   const article = page.getByRole('article')
   const comments = page.getByRole('region', { name: /全部评论/ })
-  const detail: Post = await (await page.request.get('/api/v1/posts/1')).json()
-  const result: CommentPage = await (await page.request.get('/api/v1/posts/1/comments')).json()
+  const path = '/api/v1/posts/' + post.id
+  const detail: Post = await (await page.request.get(path)).json()
+  const result: CommentPage = await (await page.request.get(path + '/comments')).json()
   expect(detail.permissions.canChatWithAuthor).toBe(true)
   expect(result.total).toBe(detail.commentCount)
   expect(result.items.map((item) => item.body)).toEqual([
@@ -360,77 +397,85 @@ test('US-05 从广场读取公开评论，从帖子和作者主页进入同一�
   const url = page.url()
   const conversation = await page.request.get('/api/v1/chat/conversations/' + url.split('/').pop())
   expect((await conversation.json()).peer.id).toBe(detail.author.id)
-  await page.goto('/posts/1')
+  await page.goto('/posts/' + post.id)
   await comments.locator('.author').last().click()
-  await expect(page).toHaveURL(/\/users\/1002$/)
+  await expect(page).toHaveURL('/users/' + detail.author.id)
   await page.getByRole('button', { name: '私聊', exact: true }).click()
   await expect(page).toHaveURL(url)
 })
 
-test('US-05 手机端评论翻页恢复、自聊拒绝、帖子不可见和匿名访问', async ({ page }, info) => {
+test('US-05 手机端评论翻页恢复、自聊拒绝、帖子不可见和匿名访问', async ({
+  page,
+  request,
+  forum,
+}, info) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await login(page)
-  await page.goto('/posts/2?boardId=1&page=3&commentPage=999')
+  const post = await forum.createPost()
+  await forum.createComment(post, '我可以带录音设备。', 1004)
+  const query = `?boardId=${post.boardId}&page=3`
+  const detail = '/posts/' + post.id + query
+  await page.goto(detail + '&commentPage=999')
   await expect(page.getByText('这一页暂无评论。', { exact: false })).toBeVisible()
   await page.getByRole('link', { name: '回到第一页' }).click()
-  await expect(page).toHaveURL('/posts/2?boardId=1&page=3')
+  await expect(page).toHaveURL(detail)
   await expect(page.getByText('我可以带录音设备。')).toBeVisible()
-  await expect(page.getByRole('link', { name: '返回广场' })).toHaveAttribute(
-    'href',
-    '/?boardId=1&page=3',
-  )
+  await expect(page.getByRole('link', { name: '返回广场' })).toHaveAttribute('href', '/' + query)
   await page.reload()
   await expect(page.getByText('我可以带录音设备。')).toBeVisible()
   await expect(page.getByRole('button', { name: '私聊', exact: true })).toBeDisabled()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: info.outputPath('post-detail-mobile.png'), fullPage: true })
-  const csrf = await (await page.request.get('/api/v1/auth/csrf')).json()
   const self = await page.request.post('/api/v1/chat/conversations', {
-    headers: { [csrf.headerName]: csrf.token },
+    headers: await csrfHeaders(page.request),
     data: { targetUserId: 1003 },
   })
   expect(self.status()).toBe(409)
   expect((await self.json()).code).toBe('SELF_CHAT')
-  await page.goto('/posts/999999')
+  expect((await request.get(`/api/v1/posts/${post.id}/comments`)).status()).toBe(401)
+  const deleted = await page.request.delete(`/api/v1/posts/${post.id}`, {
+    headers: await csrfHeaders(page.request),
+  })
+  expect(deleted.status()).toBe(204)
+  await page.reload()
   await expect(page.getByRole('alert')).toContainText('帖子不存在或已不可见')
   await expect(page.getByRole('article')).toHaveCount(0)
   await expect(page.locator('#comments')).toHaveCount(0)
-  await page.context().clearCookies()
-  expect((await page.request.get('/api/v1/posts/2/comments')).status()).toBe(401)
 })
 
-test('US-05 评论分页可刷新和回退，保留广场页码', async ({ page }) => {
+test('US-05 评论分页可刷新和回退，保留广场页码', async ({ page, forum }) => {
   await login(page)
-  // Use the real API with a smaller page so both sample comments span two pages.
-  await page.route('**/api/v1/posts/1/comments?*', async (route) => {
+  const post = await createDiscussion(forum)
+  const query = `?boardId=${post.boardId}&page=2`
+  const detail = '/posts/' + post.id + query
+  // Use the real API with a smaller page so both comments span two pages.
+  await page.route(`**/api/v1/posts/${post.id}/comments?*`, async (route) => {
     const url = new URL(route.request().url())
     url.searchParams.set('size', '1')
     await route.continue({ url: url.href })
   })
-  await page.goto('/posts/1?boardId=1&page=2')
+  await page.goto(detail)
   const comments = page.getByRole('region', { name: /全部评论/ })
   await expect(comments.locator('p')).toHaveText(['有移动端的原型吗？'])
   await comments.getByRole('link', { name: '下一页' }).click()
-  await expect(page).toHaveURL('/posts/1?boardId=1&page=2&commentPage=2')
+  await expect(page).toHaveURL(detail + '&commentPage=2')
   await expect(comments.locator('p')).toHaveText(['有的，可以一起看看。'])
   await page.reload()
   await expect(comments.locator('p')).toHaveText(['有的，可以一起看看。'])
   await comments.getByRole('link', { name: '上一页' }).click()
   await expect(comments.locator('p')).toHaveText(['有移动端的原型吗？'])
-  await expect(page.getByRole('link', { name: '返回广场' })).toHaveAttribute(
-    'href',
-    '/?boardId=1&page=2',
-  )
+  await expect(page.getByRole('link', { name: '返回广场' })).toHaveAttribute('href', '/' + query)
 })
 
-test('US-05 详情打开后拉黑，私聊提交再次校验且刷新后入口禁用', async ({ page }) => {
+test('US-05 详情打开后拉黑，私聊提交再次校验且刷新后入口禁用', async ({ page, forum }) => {
   await login(page)
-  await page.goto('/posts/1')
+  const post = await forum.createPost({ authorId: 1002 })
+  await forum.createComment(post, '有移动端的原型吗？', 1003)
+  await page.goto('/posts/' + post.id)
   const chat = page.getByRole('article').getByRole('button', { name: '私聊' })
   await expect(chat).toBeEnabled()
-  const csrf = await (await page.request.get('/api/v1/auth/csrf')).json()
-  const headers = { [csrf.headerName]: csrf.token }
-  const path = '/api/v1/chat/blocks/1002'
+  const headers = await csrfHeaders(page.request)
+  const path = '/api/v1/chat/blocks/' + post.author.id
   expect((await page.request.put(path, { headers })).ok()).toBe(true)
   try {
     const rejected = page.waitForResponse(
@@ -452,36 +497,23 @@ test('US-05 详情打开后拉黑，私聊提交再次校验且刷新后入口�
 })
 
 test.describe('US-08 删除本人内容', () => {
-  async function csrfHeaders(page: Page) {
-    const csrf = await (await page.request.get('/api/v1/auth/csrf')).json()
-    return { [csrf.headerName]: csrf.token }
-  }
-
-  async function createDiscussion(page: Page) {
-    await login(page)
-    const headers = await csrfHeaders(page)
-    const boards: Board[] = (await (await page.request.get('/api/v1/boards')).json()).items
-    const boardId = boards.find((board) => board.code === 'events')!.id
-    const title = '社团体验日 ' + Date.now()
-    const result = await page.request.post('/api/v1/posts', {
-      headers,
-      data: { boardId, title, campus: 'HUXI', body: '周五下午开放报名。' },
+  async function createEvent(forum: ForumData) {
+    const post = await forum.createPost({
+      board: 'events',
+      title: '社团体验日',
+      campus: 'HUXI',
+      body: '周五下午开放报名。',
     })
-    expect(result.status()).toBe(201)
-    const post: Post = await result.json()
+    const comment = await forum.createComment(post, '欢迎大家来参加！')
     const path = `/api/v1/posts/${post.id}`
-    const reply = await page.request.post(path + '/comments', {
-      headers,
-      data: { body: '欢迎大家来参加！' },
-    })
-    expect(reply.status()).toBe(201)
-    const comment: CommentPage['items'][number] = await reply.json()
-    return { post, comment, path, detail: `/posts/${post.id}?boardId=${boardId}` }
+    return { post, comment, path, detail: `/posts/${post.id}?boardId=${post.boardId}` }
   }
 
-  test('取消后保留原帖，确认后列表、搜索、详情和评论均不可见', async ({ page }, info) => {
-    const { post, comment, path, detail } = await createDiscussion(page)
-    const headers = await csrfHeaders(page)
+  test('取消后保留原帖，确认后列表、搜索、详情和评论均不可见', async ({ page, forum }, info) => {
+    const remaining = await forum.createPost({ board: 'events' })
+    const { post, comment, path, detail } = await createEvent(forum)
+    await login(page)
+    const headers = await csrfHeaders(page.request)
     const search = () => page.request.get('/api/v1/posts', { params: { keyword: post.title } })
     expect((await (await search()).json()).total).toBe(1)
     await page.goto(detail)
@@ -504,7 +536,7 @@ test.describe('US-08 删除本人内容', () => {
     expect((await response).status()).toBe(204)
     await expect(page).toHaveURL('/?boardId=' + post.boardId)
     await expect(page.getByRole('heading', { name: '活动信息', exact: true })).toBeVisible()
-    await expect(page.getByRole('article').first()).toBeVisible()
+    await expect(page.getByRole('link', { name: remaining.title, exact: true })).toBeVisible()
     await expect(page.getByRole('link', { name: post.title })).toHaveCount(0)
     expect(requests).toHaveLength(1)
     expect((await (await search()).json()).total).toBe(0)
@@ -519,12 +551,14 @@ test.describe('US-08 删除本人内容', () => {
     ).toBe(204)
   })
 
-  test('手机端只允许删除自己的评论，删除尾页唯一评论后回到前一页', async ({ page }, info) => {
+  test('手机端只允许删除自己的评论，删除尾页唯一评论后回到前一页', async ({
+    page,
+    forum,
+  }, info) => {
     await page.setViewportSize({ width: 375, height: 812 })
-    const { post, comment, path, detail } = await createDiscussion(page)
-    await page.context().clearCookies()
+    const { post, comment, path, detail } = await createEvent(forum)
     await login(page, '1004')
-    const headers = await csrfHeaders(page)
+    const headers = await csrfHeaders(page.request)
     for (const target of [path, '/api/v1/comments/' + comment.id]) {
       const rejected = await page.request.delete(target, { headers })
       expect(rejected.status()).toBe(403)
@@ -577,23 +611,16 @@ test.describe('US-08 删除本人内容', () => {
   })
 })
 
-test('US-06 跨账号发表评论，进入新尾页并在刷新和广场中核对记录', async ({ page }, info) => {
-  await login(page)
-  const csrf = await (await page.request.get('/api/v1/auth/csrf')).json()
-  const headers = { [csrf.headerName]: csrf.token }
-  const boards: Board[] = (await (await page.request.get('/api/v1/boards')).json()).items
-  const boardId = boards.find((item) => item.code === 'events')!.id
-  const title = '校园摄影交流 ' + Date.now()
-  const created = await page.request.post('/api/v1/posts', {
-    headers,
-    data: { boardId, title, body: '周六有同学来拍照吗？', campus: 'SIPING' },
+test('US-06 跨账号发表评论，进入新尾页并在刷新和广场中核对记录', async ({ page, forum }, info) => {
+  const post = await forum.createPost({
+    board: 'events',
+    title: '校园摄影交流',
+    body: '周六有同学来拍照吗？',
+    campus: 'SIPING',
   })
-  expect(created.status()).toBe(201)
-  const post: Post = await created.json()
+  const { boardId, title } = post
   const path = `/api/v1/posts/${post.id}/comments`
-  const initial = await page.request.post(path, { headers, data: { body: '下午两点集合。' } })
-  expect(initial.status()).toBe(201)
-  await page.context().clearCookies()
+  await forum.createComment(post, '下午两点集合。')
   await login(page, '1004')
   const author: User = await (await page.request.get('/api/v1/auth/me')).json()
   // Keep both pages on the real database and make the second comment start a new page.
@@ -641,19 +668,20 @@ test('US-06 跨账号发表评论，进入新尾页并在刷新和广场中核�
   await expect(page.getByRole('article').filter({ hasText: title })).toContainText('2 条评论')
   const result: CommentPage = await (await page.request.get(path)).json()
   expect(result.total).toBe(2)
-  expect(result.items[1]).toEqual(saved)
+  expect(result.items[1]).toMatchObject({ ...saved, author: { id: saved.author.id } })
 })
 
-test('US-06 手机端校验空白，提交时关闭评论后保留草稿与历史', async ({ page }, info) => {
+test('US-06 手机端校验空白，提交时关闭评论后保留草稿与历史', async ({ page, forum }, info) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await login(page)
-  await page.goto('/posts/1')
+  const post = await createDiscussion(forum)
+  await page.goto('/posts/' + post.id)
   const comments = page.getByRole('region', { name: /全部评论/ })
   await expect(comments.getByRole('listitem')).toHaveCount(2)
   const draft = comments.getByLabel('评论正文')
   const publish = comments.getByRole('button', { name: '发表评论' })
   let writes = 0
-  await page.route('**/api/v1/posts/1/comments', async (route) => {
+  await page.route(`**/api/v1/posts/${post.id}/comments`, async (route) => {
     writes++
     await route.fulfill({
       status: 409,
@@ -677,42 +705,58 @@ test('US-06 手机端校验空白，提交时关闭评论后保留草稿与历�
   await page.screenshot({ path: info.outputPath('comment-closed-mobile.png'), fullPage: true })
 })
 
-test('US-06 服务端拒绝空白、伪造作者、缺少 CSRF 和匿名提交，评论数不变', async ({ page }) => {
+test('US-06 服务端拒绝空白、伪造作者、缺少 CSRF 和匿名提交，评论数不变', async ({
+  page,
+  request,
+  forum,
+}) => {
   await login(page)
-  const path = '/api/v1/posts/1/comments'
-  const csrf = await (await page.request.get('/api/v1/auth/csrf')).json()
-  const headers = { [csrf.headerName]: csrf.token }
+  const post = await forum.createPost({ authorId: 1004 })
+  const existing = await forum.createComment(post, '原有评论')
+  const path = `/api/v1/posts/${post.id}/comments`
+  const headers = await csrfHeaders(page.request)
   const data = { body: '参加讨论' }
   const before: CommentPage = await (await page.request.get(path)).json()
+  expect(before.total).toBe(1)
+  expect(before.items).toMatchObject([{ id: existing.id, postId: post.id, body: existing.body }])
   for (const input of [{ body: '　\n' }, { ...data, authorId: 1001 }]) {
     const rejected = await page.request.post(path, { headers, data: input })
     expect(rejected.status()).toBe(400)
     expect((await rejected.json()).code).toBe('INVALID_REQUEST')
   }
   expect((await page.request.post(path, { data })).status()).toBe(403)
-  await page.context().clearCookies()
-  const anonymous = await (await page.request.get('/api/v1/auth/csrf')).json()
-  const response = await page.request.post(path, {
-    headers: { [anonymous.headerName]: anonymous.token },
-    data,
-  })
+  // The request fixture has its own cookie jar. Keep the reader's session intact.
+  const response = await request.post(path, { headers: await csrfHeaders(request), data })
   expect(response.status()).toBe(401)
-  await login(page)
-  expect(await (await page.request.get(path)).json()).toEqual(before)
+  const after: CommentPage = await (await page.request.get(path)).json()
+  // A profile or VIP update changes the embedded author even when no comment changed.
+  expect(after).toMatchObject({
+    ...before,
+    items: before.items.map((item) => ({ ...item, author: { id: item.author.id } })),
+  })
 })
 
 test.describe('US-09 搜索与校区筛选', () => {
-  test('标题与正文均可命中，校区和板块取交集，清除后不再发送筛选参数', async ({ page }, info) => {
+  test('标题与正文均可命中，校区和板块取交集，清除后不再发送筛选参数', async ({
+    page,
+    forum,
+  }, info) => {
     await login(page)
     const keyword = page.getByRole('searchbox', { name: '关键词' })
     const campus = page.getByLabel('筛选校区', { exact: true })
     const titles = page.locator('article h3')
-    const team = '软件工程课程设计，找一位前端伙伴'
-    const map = '一起完成城市街区的声音地图'
-    await keyword.fill('　设计 ')
+    const marker = '设计' + crypto.randomUUID().slice(0, 12)
+    const study = await forum.createPost({ board: 'study', title: '高数期末复习' })
+    const { title: map } = await forum.createPost({
+      title: '一起完成城市街区的声音地图',
+      body: '一起设计采样路线 ' + marker,
+      campus: 'SIPING',
+    })
+    const { title: team } = await forum.createPost({ title: '课程组队 ' + marker })
+    await keyword.fill('　' + marker + ' ')
     await keyword.press('Enter')
     await expect(titles).toHaveText([team, map])
-    await expect(keyword).toHaveValue('设计')
+    await expect(keyword).toHaveValue(marker)
     await expect(page.getByRole('heading', { name: '全部板块' })).toBeVisible()
     await campus.selectOption({ label: '四平路' })
     await page.getByRole('button', { name: '搜索' }).click()
@@ -734,10 +778,13 @@ test.describe('US-09 搜索与校区筛选', () => {
     })
     await expect(keyword).toHaveValue('')
     await expect(campus).toHaveValue('')
-    await expect(titles.first()).toContainText('高数期末复习')
+    await expect(page.getByRole('link', { name: study.title, exact: true })).toBeVisible()
   })
 
-  test('手机端跨板块翻页，详情返回保留条件，单独选择校区回到首页', async ({ page }, info) => {
+  test('手机端跨板块翻页，详情返回保留条件，单独选择校区回到首页', async ({
+    page,
+    forum,
+  }, info) => {
     await page.setViewportSize({ width: 375, height: 812 })
     await login(page)
     // Make the two matching examples span pages, keeping the real database response.
@@ -751,18 +798,25 @@ test.describe('US-09 搜索与校区筛选', () => {
     await keyword.fill('　 ')
     await submit.click()
     await expect(page.getByRole('alert')).toContainText('不能全为空白')
-    await keyword.fill('复习')
+    const marker = '复习' + crypto.randomUUID().slice(0, 12)
+    const { title } = await forum.createPost({
+      board: 'study',
+      title: '高数期末' + marker,
+      campus: 'SIPING',
+    })
+    const group = await forum.createPost({ title: '数据结构' + marker + '小组招募' })
+    await keyword.fill(marker)
     await submit.click()
-    await expect(page.locator('article h3')).toHaveText(['数据结构复习小组招募'])
+    await expect(page.locator('article h3')).toHaveText([group.title])
     await page.getByRole('link', { name: '下一页' }).click()
-    const title = '高数期末复习，怎么整理错题更有效？'
+
     await expect(page.locator('article h3')).toHaveText([title])
     const results = page.url()
     await page.getByRole('link', { name: title }).click()
     await expect(page.locator('article h2')).toHaveText(title)
     await page.getByRole('link', { name: '返回广场' }).click()
     await expect(page).toHaveURL(results)
-    await expect(keyword).toHaveValue('复习')
+    await expect(keyword).toHaveValue(marker)
     await expect(page.locator('article h3')).toHaveText([title])
     await expect(page.getByRole('navigation', { name: '帖子分页' })).toContainText('第 2 / 2 页')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -771,22 +825,19 @@ test.describe('US-09 搜索与校区筛选', () => {
     await page.getByLabel('筛选校区', { exact: true }).selectOption('JIADING')
     await submit.click()
     await expect(page).toHaveURL('/?campus=JIADING')
-    await expect(page.locator('article .campus').first()).toHaveText('嘉定')
+    await expect(page.getByRole('link', { name: group.title, exact: true })).toBeVisible()
     await expect(page.locator('article .campus').filter({ hasNotText: '嘉定' })).toHaveCount(0)
   })
 
-  test('特殊字符按原文搜索，作者删除后回到空结果，未登录请求被拒绝', async ({ page }) => {
+  test('特殊字符按原文搜索，作者删除后回到空结果，未登录请求被拒绝', async ({ page, forum }) => {
     await login(page)
-    const csrf = await (await page.request.get('/api/v1/auth/csrf')).json()
-    const boards: Board[] = (await (await page.request.get('/api/v1/boards')).json()).items
-    const boardId = boards.find((board) => board.code === 'events')!.id
-    const phrase = '报名 50%_! + & # 😀' + Date.now()
-    const title = '周末讲座 ' + Date.now()
-    const created = await page.request.post('/api/v1/posts', {
-      headers: { [csrf.headerName]: csrf.token },
-      data: { title, body: '欢迎' + phrase, boardId, campus: 'HUBEI' },
+    const phrase = '报名 50%_! + & # 😀' + crypto.randomUUID()
+    const { title, boardId } = await forum.createPost({
+      board: 'events',
+      title: '周末讲座',
+      body: '欢迎' + phrase,
+      campus: 'HUBEI',
     })
-    expect(created.status()).toBe(201)
     await page.getByRole('searchbox').fill(phrase)
     await page.getByLabel('搜索范围').selectOption(String(boardId))
     await page.getByLabel('筛选校区', { exact: true }).selectOption('HUBEI')
@@ -799,13 +850,13 @@ test.describe('US-09 搜索与校区筛选', () => {
     await expect(page).toHaveURL(results)
     await expect(page.getByRole('status')).toContainText('没有找到符合条件的帖子')
     await expect(page.getByRole('searchbox')).toHaveValue(phrase)
-    await page.context().clearCookies()
+    await leaveSession(page)
     expect(
       (
         await page.request.get('/api/v1/posts', { params: { keyword: phrase, campus: 'HUBEI' } })
       ).status(),
     ).toBe(401)
-    await page.reload()
+    await page.goto(results)
     await expect(page).toHaveURL(/\/login$/)
   })
 })

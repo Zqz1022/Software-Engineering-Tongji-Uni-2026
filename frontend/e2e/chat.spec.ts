@@ -69,12 +69,13 @@ test('HTTP确认丢失后保留原键重试、第三人拒绝、后台未读和�
   const outsider = await cc.newPage()
   try {
     await login(a, 1001)
-    await login(b, 1002)
+    // Use a separate conversation from the block/unblock scenario.
+    await login(b, 1004)
     await login(outsider, 1003)
-    await write(a, 'DELETE', '/chat/blocks/1002')
+    await write(a, 'DELETE', '/chat/blocks/1004')
     await write(b, 'DELETE', '/chat/blocks/1001')
     const conversation = await (
-      await write(a, 'POST', '/chat/conversations', { targetUserId: 1002 })
+      await write(a, 'POST', '/chat/conversations', { targetUserId: 1004 })
     ).json()
     const path = `/chat/${conversation.id}`
     await a.goto(path)
@@ -118,12 +119,18 @@ test('HTTP确认丢失后保留原键重试、第三人拒绝、后台未读和�
     ).toBe(404)
     await a.unrouteAll()
     const reconnect = '重连补齐 ' + crypto.randomUUID()
+    // Only the receiver needs an open page while the sender prepares the backlog.
+    await Promise.all([b.close(), other.close()])
+    const csrf = await (await cb.request.get('/api/v1/auth/csrf')).json()
     await ca.setOffline(true)
     for (let i = 0; i < 105; i++) {
-      const response = await write(b, 'POST', `/chat/conversations/${conversation.id}/messages`, {
-        clientRequestId: crypto.randomUUID(),
-        body: `${reconnect} ${i}`,
-      })
+      const response = await cb.request.post(
+        `/api/v1/chat/conversations/${conversation.id}/messages`,
+        {
+          headers: { [csrf.headerName]: csrf.token },
+          data: { clientRequestId: crypto.randomUUID(), body: `${reconnect} ${i}` },
+        },
+      )
       expect(response.ok()).toBe(true)
     }
     await ca.setOffline(false)

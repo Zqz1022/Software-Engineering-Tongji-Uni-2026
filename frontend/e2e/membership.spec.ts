@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './forum-fixture'
 import type { Checkout, MembershipView, Order, OrderInput } from '../src/api/client'
 
 const orders = '/api/v1/membership/orders'
@@ -19,11 +20,6 @@ async function post(page: Page, path: string, data?: unknown) {
 async function put(page: Page, path: string, data?: unknown) {
   const csrf = await (await page.request.get('/api/v1/auth/csrf')).json()
   return page.request.put(path, { data, headers: { [csrf.headerName]: csrf.token } })
-}
-
-async function del(page: Page, path: string) {
-  const csrf = await (await page.request.get('/api/v1/auth/csrf')).json()
-  return page.request.delete(path, { headers: { [csrf.headerName]: csrf.token } })
 }
 
 async function fits(page: Page) {
@@ -432,13 +428,13 @@ test('US-27 本人订单、会员总期限、刷新限流与跨账号隔离', as
 test('US-25 有效 VIP 统一显示金色昵称并保存主页装扮，普通、管理身份与到期状态均受约束', async ({
   browser,
   page,
+  forum,
 }, info) => {
   const decorationEndpoint = '/api/v1/membership/me/decoration'
   const adminContext = await browser.newContext()
   const adminPage = await adminContext.newPage()
   const modContext = await browser.newContext()
   const modPage = await modContext.newPage()
-  let postId: number | undefined
   let original: MembershipView | undefined
   let originalDecorationCode: string | null = null
   let lastAdjustment: MembershipView | undefined
@@ -582,20 +578,15 @@ test('US-25 有效 VIP 统一显示金色昵称并保存主页装扮，普通、
     await page.setViewportSize({ width: 1280, height: 720 })
 
     // Verify unified gold nickname on forum post list, post detail, and comment.
-    const createdPost = await post(page, '/api/v1/posts', {
+    const createdPost = await forum.createPost({
+      authorId: 1001,
       title: 'US-25 金色昵称展示核对',
       body: '用于验证帖子、评论与个人主页金色昵称一致。',
-      boardId: 1,
       campus: 'SIPING',
     })
-    expect(createdPost.status()).toBe(201)
-    postId = (await createdPost.json()).id
-    const createdComment = await post(page, `/api/v1/posts/${postId}/comments`, {
-      body: 'VIP 评论金名核对',
-    })
-    expect(createdComment.status()).toBe(201)
+    await forum.createComment(createdPost, 'VIP 评论金名核对')
 
-    await page.goto(`/posts/${postId}`)
+    await page.goto(`/posts/${createdPost.id}`)
     await expect(page.locator('article.detail .byline .gold')).toHaveText('开发用户一')
     await expect(page.locator('#comments .byline .gold')).toHaveText('开发用户一')
     await page.screenshot({ path: info.outputPath('us25-post-gold-name.png'), fullPage: true })
@@ -623,11 +614,10 @@ test('US-25 有效 VIP 统一显示金色昵称并保存主页装扮，普通、
     // Ordinary/expired user can still clear stored decoration and manage own post.
     expect((await put(page, decorationEndpoint, { decorationCode: null })).status()).toBe(200)
     decorationTouched = originalDecorationCode !== null
-    await page.goto(`/posts/${postId}`)
+    await page.goto(`/posts/${createdPost.id}`)
     await expect(page.locator('article.detail .byline .gold')).toHaveCount(0)
     await expect(page.locator('#comments .byline .gold')).toHaveCount(0)
   } finally {
-    if (postId) await del(page, `/api/v1/posts/${postId}`).catch(() => {})
     try {
       if (original && lastAdjustment) await restoreMembership(original)
     } finally {

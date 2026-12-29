@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './forum-fixture'
 
 async function login(page: Page, id: number) {
   await page.goto('/login')
@@ -16,7 +17,10 @@ async function write(page: Page, path: string, data: unknown) {
   return result.json()
 }
 
-test('US-15 举报帖子与评论，刷新查看本人记录，手机页面和纯文本展示', async ({ browser }, info) => {
+test('US-15 举报帖子与评论，刷新查看本人记录，手机页面和纯文本展示', async ({
+  browser,
+  forum,
+}, info) => {
   const authorContext = await browser.newContext()
   const reporterContext = await browser.newContext()
   const author = await authorContext.newPage()
@@ -25,14 +29,8 @@ test('US-15 举报帖子与评论，刷新查看本人记录，手机页面和�
     await login(author, 1001)
     await login(reporter, 1004)
     const authorName = (await (await author.request.get('/api/v1/auth/me')).json()).displayName
-    const boards = (await (await author.request.get('/api/v1/boards')).json()).items
-    const post = await write(author, '/posts', {
-      title: '举报验收 ' + crypto.randomUUID(),
-      body: '验收内容',
-      boardId: boards[0].id,
-      campus: 'JIADING',
-    })
-    const comment = await write(author, '/posts/' + post.id + '/comments', { body: '评论验收内容' })
+    const post = await forum.createPost({ authorId: 1001, title: '举报验收', body: '验收内容' })
+    const comment = await forum.createComment(post, '评论验收内容')
     await reporter.goto('/posts/' + post.id)
     await reporter.getByRole('button', { name: '举报帖子', exact: true }).click()
     const dialog = reporter.getByRole('dialog', { name: '提交举报' })
@@ -97,13 +95,12 @@ test('US-15 举报帖子与评论，刷新查看本人记录，手机页面和�
     await expect(reporter.getByRole('heading', { name: '我的举报', exact: true })).toBeVisible()
     await expect(reporter.locator('.reports')).not.toContainText(reason)
     await expect(reporter.locator('.reports .target-link')).toHaveCount(0)
-    await expect(reporter.locator('.report-main').first()).toContainText(
-      '对' + authorName + '的帖子的举报',
-    )
+    const report = reporter.locator(`.report-main[href="${path}"]`)
+    await expect(report).toContainText('对' + authorName + '的帖子的举报')
     // Clicking the card padding also opens details, not the reported content.
     await reporter
       .locator('.report-card')
-      .first()
+      .filter({ has: report })
       .click({ position: { x: 8, y: 8 } })
     await expect(reporter).toHaveURL(new RegExp(path + '$'))
     await reporter.getByRole('link', { name: '返回我的举报' }).click()
@@ -198,9 +195,10 @@ test('US-15 多条非连续私信按完整选择集展示，旧消息仍可定�
       '对' + senderName + '的私信的举报',
     )
     // Push the target outside the newest 50-message window; the link must still locate it.
+    const followUp = '后续消息 ' + crypto.randomUUID()
     for (let i = 0; i < 55; i++)
       await write(sender, '/chat/conversations/' + conversation.id + '/messages', {
-        body: '后续消息 ' + i,
+        body: followUp + ' ' + i,
         clientRequestId: crypto.randomUUID(),
       })
     await receiver.locator('.report-detail .target-link').click()
@@ -215,9 +213,11 @@ test('US-15 多条非连续私信按完整选择集展示，旧消息仍可定�
       animations: 'disabled',
     })
     await receiver.getByRole('link', { name: '返回最新消息' }).click()
-    await expect(receiver.locator('.message-row').last()).toContainText('后续消息 54')
+    await expect(receiver.locator('.message-row').last()).toContainText(followUp + ' 54')
     await receiver.getByRole('button', { name: '举报消息', exact: true }).click()
-    await receiver.getByRole('checkbox', { name: '选择消息 后续消息 54', exact: true }).check()
+    await receiver
+      .getByRole('checkbox', { name: '选择消息 ' + followUp + ' 54', exact: true })
+      .check()
     await receiver.getByRole('button', { name: '加载更早消息' }).click()
     await receiver.getByRole('checkbox', { name: '选择消息 ' + lastBody, exact: true }).check()
     await receiver.getByRole('button', { name: '举报所选消息' }).click()

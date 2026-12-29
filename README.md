@@ -23,17 +23,17 @@
 
 - [第一次课后至第二次课前的阶段调研报告](docs/design/tongji-campus-forum-research-plan.md)，包含竞品资料、功能比较、四类业务角色和增量建议；历史需求来源编号见[登记表](docs/requirements/source-register.md)。
 - [选题 Issue #1](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/1)。
-- [用户故事清单 1.2](docs/requirements/user-stories.md)，按业务分组维护 US-01 至 US-28，包含 26 条功能故事、2 条非功能故事及 Given / When / Then 验收标准。
+- [用户故事清单 1.3](docs/requirements/user-stories.md)，按业务分组维护 US-01 至 US-28，包含 26 条功能故事、2 条非功能故事及 Given / When / Then 验收标准。
 - [软件需求规格说明书（SRS）1.0](docs/requirements/software-requirements-specification.md)，包含 26 项功能需求、3 项非功能需求、8 项约束条件及验收标准。
 - [用例与场景说明](docs/requirements/use-cases-and-scenarios.md)，包含完整用例目录，以及第三方登录、私聊消息、VIP 充值细化场景。
 - [需求模型索引与图源](models/requirements/README.md)，提供用例图及 3 张活动图的 PlantUML 源文件和 SVG 预览。
-- [需求分析规约 1.0](docs/requirements/requirements-analysis-specification.md)，汇编[分析模型](models/analysis/README.md)、[CRC 卡](models/analysis/crc-cards.md)与[追溯矩阵 v1](models/analysis/traceability.md)；签字入口为[分析规约评审单](docs/reviews/lesson05-analysis-review.md)。
-- [第 6 课课前概要设计草稿 0.2](docs/design/outline-design-specification.md)，包括[系统及分层架构图](models/design/architecture.svg)、[数据库 ER 图与表结构](models/design/README.md)、[接口文档](docs/design/interface-design.md)及 OpenAPI 契约。
-- [第 7 课课前构件级详细设计草稿](docs/design/detailed-design-draft.md)与[迭代计划草稿](docs/development/iteration-plan-draft.md)，包含构件职责、关键处理顺序、候选 Milestone、首轮功能切片及验收安排。
+- [需求分析规约 RAS-1.1](docs/requirements/requirements-analysis-specification.md)，汇编[分析模型](models/analysis/README.md)、[CRC 卡](models/analysis/crc-cards.md)与[追溯矩阵 v1.1](models/analysis/traceability.md)。评审记录见[第 5 课基线](docs/reviews/lesson05-analysis-review.md)与[头像增量](docs/reviews/us02-document-sync-review.md)。
+- [第 6 课概要设计规约 HLD-1.0](docs/design/outline-design-specification.md)，配套[架构图与 ER 图](models/design/README.md)、[接口设计](docs/design/interface-design.md)、[架构决策](docs/design/architecture-decisions.md)与[概要设计评审单](docs/reviews/lesson06-design-review.md)。
+- [第 7 课详细设计规约 DDD-1.0](docs/design/detailed-design-specification.md)，配套[部署图](models/design/deployment.svg)、[迭代计划 ITER-1.0](docs/development/iteration-plan.md)与[测试计划 TP-1.0](docs/development/test-plan.md)。[详细设计评审单](docs/reviews/lesson07-design-review.md)供成员复核与签字。
 
 报告采用公开资料分析与校园场景分析方法，由 OpenAI Codex 辅助整理，资料来源和 AI 使用范围列于正文。
 
-当前需求以 SRS 1.0 加[US-02 头像变更记录](docs/requirements/changes/CR-2026-12-11-us02-avatar.md)为准，原 srs-v1.0 Release 保持不变。
+当前需求以 SRS 1.0 及[后续变更记录](docs/requirements/changes/)为准，覆盖头像、举报、公开处置与平台管理等增量。原 srs-v1.0 Release 保持不变。
 
 ## 开发约定
 

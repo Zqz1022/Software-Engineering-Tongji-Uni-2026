@@ -1,8 +1,18 @@
-# 第 6 课：概要设计图件
+# 设计图件
 
-配套[概要设计规约 HLD-1.0](../../docs/design/outline-design-specification.md)。本目录提交架构图和数据库 ER；接口设计见[接口说明](../../docs/design/interface-design.md)。
+第 6 课的架构图、ER 图和 SQL 快照配套[概要设计规约 HLD-1.0](../../docs/design/outline-design-specification.md)。第 7 课的部署图配套[详细设计规约 DDD-1.0](../../docs/design/detailed-design-specification.md)。接口设计见[接口说明](../../docs/design/interface-design.md)。
 
 **查看方式：** GitHub／Markdown 中阅读 SVG 预览；将仓库克隆到本地后，用浏览器打开 HTML，可按原尺寸阅读图及下方说明。HTML 含可编辑的内联 SVG，不依赖 PlantUML 或 Graphviz。
+
+## 部署图
+
+[HTML 图源与大图](deployment.html) · [SVG 预览](deployment.svg) · [节点、制品与通信](../../docs/design/detailed-design-specification.md#deployment) · [部署验收](../../docs/development/test-plan.md#deployment-tests)
+
+![电脑和手机经 HTTPS 入口访问单台服务器上的 Nginx、Spring Boot 和 MySQL，数据库使用持久卷](deployment.svg)
+
+实线表示本站通信或挂载，虚线箭头表示与外部平台的交互。图中区分宿主机另配的 TLS 入口与 [Compose](../../deploy/compose.yaml) 内的三个服务。登录为计划接入，支付尚需商户联调。
+
+编辑时修改 deployment.html 中的内联 SVG，将完整的 `<svg>…</svg>` 原样保存为 deployment.svg。运行下方验证脚本，再检查中文、箭头、端口和窄屏滚动。以下 HLD 图件与 SQL 保留概要设计评审时的基线，当前迁移范围见详细设计第 6 节。
 
 ## 架构图
 
@@ -58,7 +68,7 @@
 
 1. 直接修改 HTML 的内联 SVG，并同步实体 data-entity／data-fields 与关系的语义属性。外键关系用 data-fk；应用关联用 data-association，并注明 data-enforcement；业务数量约束标注 data-business-rule。
 2. 更新同名 SVG 预览。diagram-design skill 的 scripts/export_svg.py 输入.html 输出.svg 可保留样式并处理 SVG 命名空间。
-3. 运行 python3 models/design/verify-diagrams.py 和 git diff --check。脚本分别核对 SQL 外键、应用关联、业务基数及可见标签，并验证图源／预览一致性；不会把所有业务基数强制改回 SQL 的宽松范围。
+3. 运行 `python -X utf8 models/design/verify-diagrams.py` 和 `git diff --check`。脚本分别核对 SQL 外键、应用关联、业务基数及可见标签，验证 12 组图源与预览的一致性。
 4. 使用 skill 的 scripts/self_check.py 与 scripts/verify_geometry.py 检查 ER HTML，并在浏览器查看完整图件及窄屏滚动效果。
 
 图件与说明由 OpenAI Codex 辅助整理，项目组负责设计确认。SQL 与应用约束共同支撑 ER 模型，技术辅助数据另以附录说明。

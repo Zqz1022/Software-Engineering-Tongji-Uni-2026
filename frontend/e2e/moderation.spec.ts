@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './forum-fixture'
 
 async function login(page: Page, id: number) {
   await page.goto('/login')
@@ -18,6 +19,7 @@ async function write(page: Page, path: string, data: unknown) {
 
 test('US-16 grouped reasons, withdrawn privacy and one author notification', async ({
   browser,
+  forum,
 }, info) => {
   const contexts = await Promise.all([
     browser.newContext(),
@@ -29,13 +31,10 @@ test('US-16 grouped reasons, withdrawn privacy and one author notification', asy
     await login(reporter!, 1004)
     await login(moderator!, 1003)
     await login(outsider!, 1002)
-    const boards = (await (await reporter!.request.get('/api/v1/boards')).json()).items
-    const board = boards.find((b: { code: string }) => b.code === 'team-up')
-    const post = await write(reporter!, '/posts', {
-      title: 'US16 验收 ' + crypto.randomUUID(),
+    const post = await forum.createPost({
+      authorId: 1004,
+      title: 'US16 验收',
       body: '<img src=x onerror=alert(1)> 举报时的原文',
-      boardId: board.id,
-      campus: 'JIADING',
     })
     const report = await write(reporter!, '/reports', {
       targetType: 'POST',
@@ -137,6 +136,7 @@ test('US-16 grouped reasons, withdrawn privacy and one author notification', asy
 
 test('US-16 content controls close and reopen comments; withdrawn report cannot be handled', async ({
   browser,
+  forum,
 }) => {
   const authorContext = await browser.newContext()
   const moderatorContext = await browser.newContext()
@@ -145,12 +145,10 @@ test('US-16 content controls close and reopen comments; withdrawn report cannot 
   try {
     await login(author, 1004)
     await login(moderator, 1003)
-    const boards = (await (await author.request.get('/api/v1/boards')).json()).items
-    const post = await write(author, '/posts', {
-      title: '管理验收 ' + crypto.randomUUID(),
+    const post = await forum.createPost({
+      authorId: 1004,
+      title: '管理验收',
       body: '用于评论开关测试',
-      boardId: boards.find((b: { code: string }) => b.code === 'team-up').id,
-      campus: 'JIADING',
     })
     await moderator.goto('/posts/' + post.id)
     await moderator.getByRole('button', { name: '管理帖子' }).click()
@@ -171,7 +169,7 @@ test('US-16 content controls close and reopen comments; withdrawn report cannot 
     expect(
       (await (await author.request.get('/api/v1/posts/' + post.id)).json()).commentsEnabled,
     ).toBe(true)
-    const comment = await write(author, '/posts/' + post.id + '/comments', { body: '需隐藏评论' })
+    const comment = await forum.createComment(post, '需隐藏评论')
     await moderator.reload()
     await moderator
       .locator('#comment-' + comment.id)
