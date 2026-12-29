@@ -10,7 +10,7 @@
 
 ![电脑和手机经 HTTPS 入口访问单台服务器上的 Nginx、Spring Boot 和 MySQL，数据库使用持久卷](deployment.svg)
 
-实线表示本站通信或挂载，虚线箭头表示与外部平台的交互。图中区分宿主机另配的 TLS 入口与 [Compose](../../deploy/compose.yaml) 内的三个服务。登录为计划接入，支付尚需商户联调。
+实线表示本站通信或挂载，虚线箭头表示与外部平台的交互。图中区分 Dokploy 自带 Traefik 与 [Compose](../../deploy/compose.yaml) 内的三个服务；仅 web 接入共享代理网络，三个服务均不发布宿主端口。完整操作见[部署说明](../../docs/deployment.md)。登录为计划接入，支付尚需商户联调。
 
 编辑时修改 deployment.html 中的内联 SVG，将完整的 `<svg>…</svg>` 原样保存为 deployment.svg。运行下方验证脚本，再检查中文、箭头、端口和窄屏滚动。以下 HLD 图件与 SQL 保留概要设计评审时的基线，当前迁移范围见详细设计第 6 节。
 

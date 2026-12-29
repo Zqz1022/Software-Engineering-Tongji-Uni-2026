@@ -110,7 +110,7 @@ pnpm dev
 - [开发与协作指南](docs/development/README.md)：版本安装、Windows 命令、模块认领、配置、测试和排错。
 - [接口契约](contracts/openapi.yaml)及[接口维护说明](contracts/README.md)。
 - [私聊实现与验收](docs/development/chat.md)：US-10—14、US-18、US-20 的本地实现、演示步骤、性能工具和手动协作边界。
-- [部署与维护说明](deploy/README.md)：服务器与域名建议、Docker Compose／HTTPS 配置、备份恢复及 QQ／微信审核前的准备。
+- [部署与维护说明](docs/deployment.md)：Dokploy 从 GitHub 自动部署、Traefik 域名与 HTTPS、环境变量、备份恢复及上线验证。
 - [公开项目页面](docs/development/public-site.md)：无需登录的 /about、/terms、/privacy，以及功能截图的来源和更新方式。
 
 ## 本地检查与 CI

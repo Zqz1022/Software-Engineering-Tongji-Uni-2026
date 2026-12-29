@@ -24,7 +24,7 @@
 <figure aria-label="部署图，窄屏可左右滚动" tabindex="0">
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="920" viewBox="0 0 1280 920" role="img" aria-labelledby="deployment-title deployment-desc">
   <title id="deployment-title">同济校园论坛与站内私聊系统 · 生产目标部署图</title>
-  <desc id="deployment-desc">电脑和手机浏览器通过 HTTPS 或 WSS 访问服务器 443 入口。外层 TLS 转至回环 8088 上的 web 容器，Nginx 在 Compose 内网代理至单实例 backend，后端通过 JDBC 使用 db 与持久卷。支付通知走公网入口，外部登录待接入，支付待真实商户联调。</desc>
+  <desc id="deployment-desc">电脑和手机浏览器通过 HTTPS 或 WSS 访问服务器 443 入口。Dokploy Traefik 经代理网络访问 web:80，Nginx 在 Compose 内网代理至单实例 backend，后端通过 JDBC 使用 db 与持久卷。支付通知走公网入口，外部登录待接入，支付待真实商户联调。</desc>
   <defs>
     <style>
       text { font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif; fill: #142e47; font-size: 18px }
@@ -87,19 +87,19 @@
   <g id="server">
     <rect x="520" y="115" width="722" height="722" rx="16" fill="#e9f1fa" stroke="#6388aa" stroke-width="1.6"/>
     <text x="545" y="150" class="head">服务器</text>
-    <text x="1214" y="149" class="sub" text-anchor="end">宿主机 · 仅 443 对外提供站点服务</text>
+    <text x="1214" y="149" class="sub" text-anchor="end">单机 Dokploy · 80 / 443 对外</text>
     <g id="tls">
       <rect x="580" y="176" width="604" height="112" rx="10" class="panel"/>
       <path class="icon" d="M605 207l16-6 16 6v11q0 15-16 22-16-7-16-22zM614 218l6 6 10-11"/>
-      <text x="655" y="216" class="head">HTTPS 入口 · TLS 终止</text>
-      <text x="1161" y="215" class="tag blue" text-anchor="end">宿主机另配</text>
+      <text x="655" y="216" class="head">Traefik · TLS 终止</text>
+      <text x="1161" y="215" class="tag blue" text-anchor="end">Dokploy 自带</text>
       <text x="655" y="248">域名与证书 · 保留 Origin 和升级头</text>
       <text x="655" y="273" class="sub">页面、接口、登录回调和支付通知共用入口</text>
     </g>
     <g id="compose">
       <rect x="544" y="365" width="674" height="448" rx="12" fill="#f1faf8" stroke="#45918b" stroke-width="1.8" stroke-dasharray="8 5"/>
       <text x="565" y="397" class="tag green">Compose 内网</text>
-      <text x="1195" y="397" text-anchor="end" class="sub">服务名寻址 · 仅 web 映射到回环</text>
+      <text x="1195" y="397" text-anchor="end" class="sub">服务名寻址 · 无宿主端口映射</text>
       <g id="web">
         <rect x="580" y="418" width="604" height="84" rx="9" class="panel"/>
         <text x="602" y="452" class="head blue">web</text>
@@ -133,8 +133,8 @@
     <path class="wire" d="M324 216H578"/>
     <text x="441" y="202" text-anchor="middle" class="link">HTTPS / WSS · 443</text>
     <path class="wire" d="M765 288V416"/>
-    <text x="784" y="321" class="link">HTTP · 127.0.0.1:8088 → web:80</text>
-    <text x="784" y="347" class="sub">默认端口，可通过 WEB_PORT 调整</text>
+    <text x="784" y="321" class="link">HTTP · Traefik → web:80</text>
+    <text x="784" y="347" class="sub">dokploy-network · 仅 web 接入</text>
     <path class="wire" d="M765 502V570"/>
     <text x="785" y="530" class="link">HTTP / WS · backend:8080</text>
     <text x="785" y="555" class="sub">/api/v1/ · /api/v1/chat/events</text>

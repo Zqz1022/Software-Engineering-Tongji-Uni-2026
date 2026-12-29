@@ -1,4 +1,4 @@
-name: see2026-deploy
+# Dokploy supplies the Compose project name. Keep it stable to retain data.
 x-logging: &bounded-logging
   driver: json-file
   options:
@@ -62,8 +62,9 @@ services:
       dockerfile: frontend/Dockerfile
       args:
         VITE_SITE_ICP_RECORD: ${SITE_ICP_RECORD:-}
-    ports:
-      - '127.0.0.1:${WEB_PORT:-8088}:80'
+    # Dokploy Domains connects Traefik to web:80; no host port is published.
+    expose:
+      - '80'
     depends_on:
       backend:
         condition: service_healthy
