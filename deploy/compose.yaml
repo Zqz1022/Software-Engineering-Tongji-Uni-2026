@@ -1,7 +1,14 @@
 name: see2026-deploy
+x-logging: &bounded-logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '3'
 services:
   db:
     image: mysql:8.4.8
+    restart: unless-stopped
+    logging: *bounded-logging
     environment:
       MYSQL_DATABASE: campus_forum
       MYSQL_USER: campus
@@ -15,7 +22,11 @@ services:
       interval: 5s
       timeout: 5s
       retries: 30
+      start_period: 30s
   backend:
+    restart: unless-stopped
+    logging: *bounded-logging
+    stop_grace_period: 30s
     build:
       context: ..
       dockerfile: backend/Dockerfile
@@ -25,17 +36,41 @@ services:
       DB_USERNAME: campus
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
       APP_DEV_LOGIN_ENABLED: 'false'
+      APP_PAYMENTS_TEST_DOUBLE_ENABLED: 'false'
+      # Public preview starts with real payment channels closed. Enable each
+      # product only with its own reviewed credentials/mounts and acceptance.
+      ALIPAY_DESKTOP_ENABLED: 'false'
+      ALIPAY_MOBILE_ENABLED: 'false'
+      WECHAT_PAY_NATIVE_ENABLED: 'false'
+      WECHAT_PAY_H5_ENABLED: 'false'
       APP_PUBLIC_ORIGIN: ${APP_PUBLIC_ORIGIN:?Set APP_PUBLIC_ORIGIN to the exact HTTPS site origin}
+      JAVA_TOOL_OPTIONS: '-Xms128m -Xmx768m'
+    healthcheck:
+      test: ['CMD', 'curl', '--fail', '--silent', '--max-time', '4', '--output', '/dev/null', 'http://127.0.0.1:8080/actuator/health']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
     depends_on:
       db:
         condition: service_healthy
   web:
+    restart: unless-stopped
+    logging: *bounded-logging
     build:
       context: ..
       dockerfile: frontend/Dockerfile
+      args:
+        VITE_SITE_ICP_RECORD: ${SITE_ICP_RECORD:-}
     ports:
       - '127.0.0.1:${WEB_PORT:-8088}:80'
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1/healthz']
+      interval: 10s
+      timeout: 5s
+      retries: 6
 volumes:
   mysql-data:

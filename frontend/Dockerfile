@@ -5,6 +5,8 @@ COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml 
 RUN pnpm install --frozen-lockfile
 COPY frontend/ ./
 COPY contracts/ /workspace/contracts/
+ARG VITE_SITE_ICP_RECORD=
+ENV VITE_SITE_ICP_RECORD=${VITE_SITE_ICP_RECORD}
 RUN pnpm api:check && pnpm build
 
 FROM nginx:1.28-alpine
