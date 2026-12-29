@@ -1,0 +1,45 @@
+
+Running 1 test using 1 worker
+
+  x  1 [chromium] › e2e\chat-pending.spec.ts:4:3 › 失败消息跨页返回后使用原键原文重试，仅保存一次 (6.5s)
+
+
+  1) [chromium] › e2e\chat-pending.spec.ts:4:3 › 失败消息跨页返回后使用原键原文重试，仅保存一次 ───────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('button', { name: '发送失败，点击重试' })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('button', { name: '发送失败，点击重试' }) with timeout 5000ms
+      - waiting for getByRole('button', { name: '发送失败，点击重试' })
+
+
+       96 |       await page.locator('[data-conversation-id="1"]').click()
+       97 |       if (!committed) {
+    >  98 |         await expect(page.getByRole('button', { name: '发送失败，点击重试' })).toBeVisible()
+          |                                                                       ^
+       99 |         expect(requests).toHaveLength(1)
+      100 |         await page.screenshot({ path: info.outputPath('chat-pending-return.png'), fullPage: true })
+      101 |         await page.getByRole('button', { name: '发送失败，点击重试' }).click()
+        at C:\Users\gotadream\Documents\Codex\2026-12-11\https-github-com-zqz1022-software-engineering\work\repo\frontend\e2e\chat-pending.spec.ts:98:71
+
+    Error Context: ..\..\chat-browser-results\chat-pending-失败消息跨页返回后使用原键原文重试，仅保存一次-chromium\error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ..\..\chat-browser-results\chat-pending-失败消息跨页返回后使用原键原文重试，仅保存一次-chromium\trace.zip
+    Usage:
+
+        npx playwright show-trace ..\..\chat-browser-results\chat-pending-失败消息跨页返回后使用原键原文重试，仅保存一次-chromium\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [chromium] › e2e\chat-pending.spec.ts:4:3 › 失败消息跨页返回后使用原键原文重试，仅保存一次 ────────────────────────────
+[WebServer] (node:12236) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+(node:21748) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)

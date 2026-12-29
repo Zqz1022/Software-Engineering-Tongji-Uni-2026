@@ -44,9 +44,6 @@ const localError = ref('')
 const loading = ref(false)
 const opening = ref(false)
 const blocking = ref(false)
-const pending = ref<
-  { key: string; body: string; conversation: number; status: 'sending' | 'failed' }[]
->([])
 const log = ref<HTMLElement>()
 const following = ref(true)
 const newMessages = ref(false)
@@ -209,28 +206,15 @@ async function older() {
     }
   }
 }
-async function transmit(item: (typeof pending.value)[number]) {
-  item.status = 'sending'
-  try {
-    await chat.send(item.conversation, item.key, item.body)
-    pending.value = pending.value.filter((p) => p.key !== item.key)
-  } catch (error) {
-    item.status = 'failed'
-    failure(error)
-  }
-}
 function send() {
   if (!id.value || !selected.value?.canSend || !draft.value.trim() || length.value > 2000) return
-  const item = {
-    key: crypto.randomUUID(),
-    body: draft.value,
-    conversation: id.value,
-    status: 'sending' as const,
+  try {
+    chat.enqueue(id.value, draft.value)
+    draft.value = ''
+    localError.value = ''
+  } catch (error) {
+    failure(error)
   }
-  pending.value.push(item)
-  draft.value = ''
-  localError.value = ''
-  void transmit(pending.value[pending.value.length - 1]!)
 }
 async function toggleBlock() {
   if (!selected.value || blocking.value) return
@@ -445,7 +429,7 @@ onBeforeUnmount(() => {
             <time :datetime="m.createdAt">{{ time(m.createdAt) }}</time>
           </article>
           <article
-            v-for="item in pending.filter(
+            v-for="item in chat.pending.filter(
               (p) =>
                 !focusMode &&
                 p.conversation === id &&
@@ -456,7 +440,17 @@ onBeforeUnmount(() => {
           >
             <div class="message-bubble">{{ item.body }}</div>
             <span v-if="item.status === 'sending'" class="small">发送中</span
-            ><button v-else class="retry-button" @click="transmit(item)">发送失败，点击重试</button>
+            ><button
+              v-else
+              class="retry-button"
+              :disabled="!selected.canSend"
+              @click="chat.retryPending(item.key)"
+            >
+              发送失败，点击重试
+            </button>
+            <span v-if="item.status === 'failed' && item.error" class="small" role="alert">{{
+              item.error
+            }}</span>
           </article>
         </div>
         <button v-if="newMessages && !focusMode" class="latest-button" @click="latest">
