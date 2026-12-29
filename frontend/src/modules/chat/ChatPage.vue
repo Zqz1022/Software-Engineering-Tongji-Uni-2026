@@ -225,6 +225,7 @@ onBeforeUnmount(() => {
         <h1 id="chat-title">校园私信</h1>
         <p>从一次讨论，开始新的交流。</p>
       </div>
+      <RouterLink to="/chat/blocks">拉黑管理</RouterLink>
       <span class="connection" role="status">{{ chat.connection }}</span>
     </header>
     <p v-if="localError || chat.error" class="chat-error" role="alert">
