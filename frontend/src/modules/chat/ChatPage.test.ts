@@ -138,3 +138,58 @@ it('ignores a late selection after switching report links', async () => {
   await flushPromises()
   expect(wrapper.findAll('.message-bubble').map((node) => node.text())).toEqual(['末条消息'])
 })
+
+it('marks visible rows but never advances reads while the document is hidden', async () => {
+  const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  const state = new Timeline()
+  const message = (sequence: number) => ({
+    id: sequence,
+    sequence,
+    conversationId: 1,
+    senderId: 1001,
+    body: '消息' + sequence,
+    clientRequestId: 'request-' + sequence,
+    createdAt: '2026-12-29T00:00:00Z',
+  })
+  state.seed({
+    items: [message(1)],
+    highWatermark: 1,
+    hasMore: false,
+    nextBeforeSequence: null,
+    nextAfterSequence: null,
+  })
+  chat.timelines.set(1, state)
+  await open('/chat/1')
+  const log = wrapper.get('[role="log"]').element as HTMLElement
+  Object.defineProperty(log, 'clientHeight', { value: 300 })
+  const bounds = {
+    top: 100,
+    bottom: 200,
+    left: 0,
+    right: 300,
+    width: 300,
+    height: 100,
+    x: 0,
+    y: 100,
+    toJSON() {},
+  }
+  vi.spyOn(log, 'getBoundingClientRect').mockReturnValue({
+    ...bounds,
+    top: 0,
+    bottom: 300,
+    height: 300,
+  })
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(bounds)
+  document.dispatchEvent(new Event('visibilitychange'))
+  await flushPromises()
+  expect(chat.read).toHaveBeenLastCalledWith(1, 1)
+  vi.mocked(chat.read).mockClear()
+  visible.mockReturnValue('hidden')
+  chat.timelines.get(1)!.merge([message(2)])
+  await flushPromises()
+  expect(chat.read).not.toHaveBeenCalled()
+  visible.mockReturnValue('visible')
+  document.dispatchEvent(new Event('visibilitychange'))
+  await flushPromises()
+  expect(chat.read).toHaveBeenLastCalledWith(1, 2)
+})
