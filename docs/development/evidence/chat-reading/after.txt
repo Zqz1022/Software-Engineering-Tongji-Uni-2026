@@ -1,0 +1,10 @@
+
+Running 1 test using 1 worker
+
+  ok 1 [chromium] › e2e\chat-reading.spec.ts:6:1 › 翻历史保持锚点，上翻收消息不跳底或误标已读，主动返回最新才标读 (1.4s)
+
+  1 passed (3.6s)
+[WebServer] (node:18064) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+(node:15668) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)

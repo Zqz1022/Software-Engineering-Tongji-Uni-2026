@@ -8,6 +8,7 @@ import ReportButton from '../moderation/ReportButton.vue'
 import { useChatStore } from './store'
 import VipNickname from '../membership/VipNickname.vue'
 import type { Message } from './timeline'
+import { captureAnchor, nearBottom, restoreAnchor, visibleSequence } from './viewport'
 const chat = useChatStore()
 const session = useSessionStore()
 const route = useRoute()
@@ -47,6 +48,10 @@ const pending = ref<
   { key: string; body: string; conversation: number; status: 'sending' | 'failed' }[]
 >([])
 const log = ref<HTMLElement>()
+const following = ref(true)
+const newMessages = ref(false)
+let restoringHistory = false
+let readFrame: number | undefined
 const length = computed(() => [...draft.value].length)
 let mounted = true
 function failure(error: unknown) {
@@ -73,6 +78,9 @@ async function open() {
 }
 async function load() {
   const version = ++loadVersion
+  following.value = true
+  newMessages.value = false
+  restoringHistory = false
   focusedMessages.value = []
   loading.value = false
   localError.value = ''
@@ -116,11 +124,50 @@ async function load() {
     if (version === loadVersion) loading.value = false
   }
 }
+async function readVisible() {
+  if (
+    !mounted ||
+    !id.value ||
+    !log.value ||
+    document.visibilityState !== 'visible' ||
+    loading.value ||
+    restoringHistory ||
+    reportFocus.value
+  )
+    return
+  const sequence = visibleSequence(log.value)
+  if (sequence == null) return
+  const requested = id.value
+  const version = loadVersion
+  try {
+    await chat.read(requested, sequence)
+  } catch (error) {
+    if (mounted && version === loadVersion) failure(error)
+  }
+}
+function scheduleRead() {
+  if (readFrame !== undefined) return
+  readFrame = requestAnimationFrame(() => {
+    readFrame = undefined
+    void readVisible()
+  })
+}
+function scrolled() {
+  if (!log.value || loading.value || restoringHistory) return
+  following.value = nearBottom(log.value)
+  if (following.value) newMessages.value = false
+  scheduleRead()
+}
 async function showAndRead() {
   await nextTick()
-  if (!mounted || !id.value || document.visibilityState !== 'visible' || loading.value) return
-  const visible = messages.value.at(-1)?.sequence
-  if (visible == null) return
+  if (
+    !mounted ||
+    !id.value ||
+    document.visibilityState !== 'visible' ||
+    loading.value ||
+    restoringHistory
+  )
+    return
   if (focusMode.value) {
     const first = reportFocus.value
       ? 'message-' + focusedMessages.value[0]?.id
@@ -128,22 +175,38 @@ async function showAndRead() {
     document.getElementById(first)?.scrollIntoView({ block: 'center' })
     // A report may skip intervening messages; viewing it must not mark them as read.
     if (reportFocus.value) return
-  } else if (log.value) log.value.scrollTop = log.value.scrollHeight
-  try {
-    await chat.read(id.value, visible)
-  } catch (error) {
-    failure(error)
+  } else if (following.value && log.value) {
+    log.value.scrollTop = log.value.scrollHeight
+    newMessages.value = false
   }
+  await readVisible()
+}
+async function latest() {
+  following.value = true
+  newMessages.value = false
+  await showAndRead()
 }
 async function older() {
-  if (!id.value || loading.value) return
+  if (!id.value || loading.value || !log.value) return
+  const version = loadVersion
+  const anchor = captureAnchor(log.value)
+  following.value = false
+  restoringHistory = true
   loading.value = true
   try {
     await chat.older(id.value)
   } catch (error) {
-    failure(error)
+    if (version === loadVersion) failure(error)
   } finally {
-    loading.value = false
+    if (mounted && version === loadVersion) {
+      loading.value = false
+      await nextTick()
+      if (version === loadVersion && log.value) restoreAnchor(log.value, anchor)
+    }
+    if (version === loadVersion) {
+      restoringHistory = false
+      await readVisible()
+    }
   }
 }
 async function transmit(item: (typeof pending.value)[number]) {
@@ -207,14 +270,31 @@ watch(
   { immediate: true },
 )
 watch(
-  () => [messages.value.length, state.value?.contiguous, loading.value],
-  () => void showAndRead(),
+  () =>
+    [
+      messages.value.at(-1)?.sequence ?? 0,
+      messages.value.length,
+      state.value?.contiguous,
+      loading.value,
+    ] as const,
+  (current, previous) => {
+    if (!focusMode.value && !following.value && previous && current[0] > previous[0])
+      newMessages.value = true
+    void showAndRead()
+  },
 )
-onMounted(() => document.addEventListener('visibilitychange', showAndRead))
+onMounted(() => {
+  document.addEventListener('visibilitychange', showAndRead)
+  window.addEventListener('resize', scheduleRead)
+  window.addEventListener('scroll', scheduleRead, { passive: true })
+})
 onBeforeUnmount(() => {
   mounted = false
   loadVersion++
   document.removeEventListener('visibilitychange', showAndRead)
+  window.removeEventListener('resize', scheduleRead)
+  window.removeEventListener('scroll', scheduleRead)
+  if (readFrame !== undefined) cancelAnimationFrame(readFrame)
 })
 </script>
 
@@ -320,6 +400,7 @@ onBeforeUnmount(() => {
           aria-label="消息记录"
           aria-live="polite"
           :aria-busy="loading"
+          @scroll.passive="scrolled"
         >
           <button
             v-if="!focusMode && state?.before != null"
@@ -378,6 +459,9 @@ onBeforeUnmount(() => {
             ><button v-else class="retry-button" @click="transmit(item)">发送失败，点击重试</button>
           </article>
         </div>
+        <button v-if="newMessages && !focusMode" class="latest-button" @click="latest">
+          有新消息，回到最新
+        </button>
         <p v-if="!selected.canSend" class="send-unavailable">
           当前无法发送新消息，历史记录仍可查看。{{
             selected.blockedByMe ? '解除拉黑后可重新尝试。' : ''
@@ -412,6 +496,11 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.latest-button {
+  align-self: center;
+  margin: 0.4rem;
+  background: #e9f1f6;
+}
 .focused-notice {
   margin: 0;
   padding: 0.75rem 1rem;
