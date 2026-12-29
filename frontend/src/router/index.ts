@@ -163,6 +163,11 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
                 component: () => import('../modules/chat/ChatPage.vue'),
               },
               {
+                path: 'chat/blocks',
+                name: 'chat-blocks',
+                component: () => import('../modules/chat/ChatBlocksPage.vue'),
+              },
+              {
                 path: 'chat/:conversationId',
                 name: 'conversation',
                 component: () => import('../modules/chat/ChatPage.vue'),
