@@ -89,10 +89,10 @@ jobs:
           DB_PASSWORD: ci-config-validation-only
           MYSQL_ROOT_PASSWORD: ci-config-validation-root-only
           APP_PUBLIC_ORIGIN: https://forum.example.com
-          TLS_EMAIL: ci@example.com
         run: |
-          docker compose --env-file /dev/null -f deploy/compose.yaml -f deploy/compose.https.yaml config --quiet
+          docker compose --env-file /dev/null -p ci-deployment -f deploy/compose.yaml config --quiet
           bash -n deploy/backup.sh
+          bash deploy/tests/backup-test.sh
       - uses: actions/setup-java@v5
         with:
           distribution: temurin

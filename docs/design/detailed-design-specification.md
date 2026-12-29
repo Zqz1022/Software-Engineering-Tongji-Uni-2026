@@ -217,17 +217,17 @@ sequenceDiagram
 
 ![生产目标部署图，浏览器和支付通知经主机 HTTPS 入口进入 Nginx，单实例 Spring Boot 使用内网 MySQL 与持久卷](../../models/design/deployment.svg)
 
-[可编辑图源与大图](../../models/design/deployment.html) · [部署说明](../../deploy/README.md) · [Compose 服务](../../deploy/compose.yaml) · [Nginx 路由](../../deploy/nginx.conf) · [prod 配置](../../backend/src/main/resources/application-prod.yaml)
+[可编辑图源与大图](../../models/design/deployment.html) · [部署说明](../deployment.md) · [Compose 服务](../../deploy/compose.yaml) · [Nginx 路由](../../deploy/nginx.conf) · [prod 配置](../../backend/src/main/resources/application-prod.yaml)
 
 ### 6.1 节点、制品与通信
 
 | 发起方 → 目标 | 协议与位置 | 约束与检查点 |
 | --- | --- | --- |
-| 电脑或手机浏览器 → 服务器 HTTPS 入口 | 公网 HTTPS / WSS，默认 443，同一站点 | 宿主机另配域名、证书及 TLS 终止。SESSION 使用 Secure、HttpOnly、SameSite=Lax。外层入口保留 Origin 与升级头，日志排除票据和授权参数 |
-| HTTPS 入口 → web | 回环 HTTP，默认 `127.0.0.1:8088` 映射到容器 80，可用 WEB_PORT 调整 | [前端镜像](../../frontend/Dockerfile) 将 Vue 构建产物放入 Nginx。静态文件直接返回，页面路由回退到 index.html。只有 web 发布宿主端口 |
+| 电脑或手机浏览器 → 服务器 HTTPS 入口 | 公网 HTTPS / WSS，默认 443，同一站点 | Dokploy Traefik 管理域名、证书及 TLS 终止，80 用于 HTTP 跳转与证书验证。SESSION 使用 Secure、HttpOnly、SameSite=Lax。入口保留 Origin 与升级头，日志排除票据和授权参数 |
+| HTTPS 入口 → web | Traefik 经 `dokploy-network` 访问 `web:80`，无宿主端口映射 | Dokploy Domains 只绑定 web，保留项目 default 网络。[前端镜像](../../frontend/Dockerfile) 将 Vue 构建产物放入 Nginx，页面路由回退到 index.html。后端重建时同步重建 web，刷新上游地址 |
 | web → backend | Compose 内网 `http://backend:8080/api/`，事件路径 `/api/v1/chat/events` 升级为 WebSocket | 透传 Upgrade、Connection，读超时 65 秒。APP_PUBLIC_ORIGIN 等于浏览器实际来源。普通请求上限 1 MiB，头像路径 3 MiB，应用仍限制文件 2 MiB |
 | backend → db → 卷 | [Java 21 单实例](../../backend/Dockerfile) 运行 `/app/app.jar`，JDBC 连接 `db:3306/campus_forum`，`mysql-data` 挂载到 `/var/lib/mysql` | MySQL 8.4.8 健康检查通过后启动后端，Flyway 迁移。会话、业务数据、头像和 outbox 持久化。8080 与 3306 无宿主机端口映射 |
-| 浏览器、后端 ↔ 外部平台 | 授权及支付跳转由浏览器参与，后端通过 HTTPS 换取身份或查单、关单。平台支付通知经同一 HTTPS 入口进入 `/api/v1/payments/{channel}/notify` | 登录回调经浏览器返回，支付通知由平台直送。密钥与证书通过部署环境注入。当前模板未配置真实渠道和外层 TLS，不能据图认定已上线 |
+| 浏览器、后端 ↔ 外部平台 | 授权及支付跳转由浏览器参与，后端通过 HTTPS 换取身份或查单、关单。平台支付通知经同一 HTTPS 入口进入 `/api/v1/payments/{channel}/notify` | 登录回调经浏览器返回，支付通知由平台直送。密钥与证书通过部署环境注入。真实登录待接入、支付渠道关闭；Traefik 域名需在面板配置并实际验收，不能据图认定已上线 |
 
 ### 6.2 数据与故障边界
 

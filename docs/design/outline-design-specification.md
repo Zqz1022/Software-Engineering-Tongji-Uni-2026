@@ -109,7 +109,7 @@ Spring Session JDBC 属于会话基础设施，会话读写不经过业务服务
 | backend → 外部平台 | 进程内渠道适配器调用 QQ／微信登录和支付宝／微信支付接口，在服务端核验身份与支付结果 |
 | 外部平台 → 本站入口 | 支付通知经入口转给后端验签与处理；登录则由浏览器完成授权与回跳，具体步骤见接口设计 |
 
-具体端口、容器和持久卷以 [Compose](../../deploy/compose.yaml)、[Nginx](../../deploy/nginx.conf)和[部署说明](../../deploy/README.md)为准：web 仅发布服务器回环端口，backend 与 db 不发布宿主机端口；HTTPS 终止在服务器配置。主图与补充图均不表示真实外部渠道已完成接入。
+具体端口、容器和持久卷以 [Compose](../../deploy/compose.yaml)、[Nginx](../../deploy/nginx.conf)和[部署说明](../deployment.md)为准：三个服务均不发布宿主机端口；Dokploy Traefik 终止 HTTPS，通过代理网络连接 web:80，backend 与 db 留在项目内网。主图与补充图均不表示真实外部渠道已完成接入。
 
 现有工程对应关系如下，便于从图回到实际代码与约定：
 
