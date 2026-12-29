@@ -6,11 +6,21 @@ import { Timeline, type Conversation, type Message } from './timeline'
 
 class StaleChatRequest extends Error {}
 
+export type PendingMessage = {
+  key: string
+  body: string
+  conversation: number
+  status: 'sending' | 'failed'
+  error: string
+}
+
 export const useChatStore = defineStore('chat', () => {
   const conversations = ref<Conversation[]>([])
   const timelines = reactive(new Map<number, Timeline>())
   const connection = ref('正在连接')
   const error = ref('')
+  const pending = ref<PendingMessage[]>([])
+  const sending = new Map<string, Promise<void>>()
   const totalUnread = computed(() => conversations.value.reduce((n, c) => n + c.unreadCount, 0))
   let realtime: Realtime | undefined
   let polling: ReturnType<typeof setInterval> | undefined
@@ -42,6 +52,19 @@ export const useChatStore = defineStore('chat', () => {
   function timeline(id: number) {
     if (!timelines.has(id)) timelines.set(id, new Timeline())
     return timelines.get(id)!
+  }
+  function confirmPending(messages: Message[]) {
+    if (!pending.value.length) return
+    pending.value = pending.value.filter(
+      (item) =>
+        !messages.some(
+          (message) =>
+            message.senderId === owner &&
+            message.conversationId === item.conversation &&
+            message.clientRequestId === item.key &&
+            message.body === item.body,
+        ),
+    )
   }
   // Server counts include all history, including records outside the loaded window.
   // Only locally received sequences above that snapshot's watermark are extra.
@@ -79,12 +102,14 @@ export const useChatStore = defineStore('chat', () => {
         const window = await checked(epoch, api.messages(id))
         current(epoch)
         state.seed(window)
+        confirmPending(window.items)
         return
       }
       let window = await checked(epoch, api.messages(id, { afterSequence: state.contiguous }))
       current(epoch)
       const high = window.highWatermark
       state.merge(window.items)
+      confirmPending(window.items)
       while (window.hasMore) {
         window = await checked(
           epoch,
@@ -95,6 +120,7 @@ export const useChatStore = defineStore('chat', () => {
         )
         current(epoch)
         state.merge(window.items)
+        confirmPending(window.items)
       }
     })().finally(() => {
       if (epoch === generation) catchingUp.delete(id)
@@ -132,6 +158,7 @@ export const useChatStore = defineStore('chat', () => {
       const state = timeline(c.id)
       const newer = m.sequence > c.lastSequence
       state.merge([m])
+      confirmPending([m])
       if (newer) {
         c.lastSequence = m.sequence
         c.lastMessage = m
@@ -214,6 +241,8 @@ export const useChatStore = defineStore('chat', () => {
     catchingUp.clear()
     refreshing.clear()
     desiredReads.clear()
+    pending.value = []
+    sending.clear()
     conversations.value = []
     timelines.clear()
     error.value = ''
@@ -241,6 +270,7 @@ export const useChatStore = defineStore('chat', () => {
     const window = await checked(epoch, api.messages(id, { beforeSequence: state.before }))
     current(epoch)
     state.merge(window.items)
+    confirmPending(window.items)
     state.before = window.nextBeforeSequence
   }
   async function send(id: number, clientRequestId: string, body: string) {
@@ -265,11 +295,50 @@ export const useChatStore = defineStore('chat', () => {
     current(epoch)
     mergeView(result)
   }
+  function retryPending(key: string): Promise<void> {
+    const existing = sending.get(key)
+    if (existing) return existing
+    const item = pending.value.find((candidate) => candidate.key === key)
+    if (!item || !owner) return Promise.resolve()
+    const epoch = generation
+    item.status = 'sending'
+    item.error = ''
+    const operation = (async () => {
+      try {
+        await send(item.conversation, item.key, item.body)
+        current(epoch)
+        pending.value = pending.value.filter((candidate) => candidate.key !== key)
+      } catch (failure) {
+        if (epoch !== generation) return
+        item.status = 'failed'
+        item.error =
+          failure instanceof TypeError
+            ? '网络连接失败，请检查网络后重试。'
+            : failure instanceof Error
+              ? failure.message
+              : '发送失败，请重试。'
+      } finally {
+        if (epoch === generation) sending.delete(key)
+      }
+    })()
+    sending.set(key, operation)
+    return operation
+  }
+  function enqueue(id: number, body: string) {
+    if (!owner) throw new Error('请登录后再发送消息。')
+    const key = crypto.randomUUID()
+    pending.value.push({ key, body, conversation: id, status: 'failed', error: '' })
+    void retryPending(key)
+    return key
+  }
   return {
     conversations,
     timelines,
     connection,
     error,
+    pending,
+    enqueue,
+    retryPending,
     totalUnread,
     start,
     stop,
