@@ -121,7 +121,7 @@ flowchart TB
 
 ### 3.3 私聊发送与恢复
 
-[ForumByline](../../frontend/src/modules/forum/ForumByline.vue) 复用 [StartChatButton](../../frontend/src/modules/chat/StartChatButton.vue)。`ChatAccess.canOpen` 给出入口可用性。`openConversation` 拒绝自聊，锁双方账号并检查双向拉黑。以排序后的账号对查找或创建唯一会话，首次创建同时写两条已读位置，接收者可以离线。
+[ForumByline](../../frontend/src/modules/forum/ForumByline.vue) 将帖子和评论作者链接至[公开资料页](../../frontend/src/modules/user/PublicProfilePage.vue)，由资料页复用 [StartChatButton](../../frontend/src/modules/chat/StartChatButton.vue) 发起私聊。`ChatAccess.canOpen` 给出入口可用性。`openConversation` 拒绝自聊，锁双方账号并检查双向拉黑。以排序后的账号对查找或创建唯一会话，首次创建同时写两条已读位置，接收者可以离线。
 
 ```mermaid
 sequenceDiagram
