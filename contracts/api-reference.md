@@ -33,12 +33,12 @@
 
 当前认证采用邮箱，替代原计划 OAuth 端点。具体字段、错误码和配额见[邮箱认证说明](../docs/development/email-auth.md)。
 
-| 邮箱接口                        | operationId          | 输入                                       | 成功响应             |
-| ------------------------------- | -------------------- | ------------------------------------------ | -------------------- |
-| POST /auth/email/codes          | requestEmailCode     | email、purpose（REGISTER／RESET_PASSWORD） | 202 EmailCodeReceipt |
-| POST /auth/email/register       | registerEmailAccount | email、code、password、displayName         | 201 User 并登录      |
-| POST /auth/email/login          | loginWithEmail       | email、password                            | 200 User 并登录      |
-| POST /auth/email/password-reset | resetEmailPassword   | email、code、password                      | 204 并撤销原会话     |
+| 邮箱接口                        | operationId          | 输入                                       | 成功响应                                                    |
+| ------------------------------- | -------------------- | ------------------------------------------ | ----------------------------------------------------------- |
+| POST /auth/email/codes          | requestEmailCode     | email、purpose（REGISTER／RESET_PASSWORD） | 202 EmailCodeReceipt；注册邮箱已存在时 409 EMAIL_REGISTERED |
+| POST /auth/email/register       | registerEmailAccount | email、code、password、displayName         | 201 User 并登录                                             |
+| POST /auth/email/login          | loginWithEmail       | email、password                            | 200 User 并登录                                             |
+| POST /auth/email/password-reset | resetEmailPassword   | email、code、password                      | 204 并撤销原会话                                            |
 
 均为匿名可访问、必须携带 CSRF 的写接口。验证码错误 400 INVALID_VERIFICATION_CODE；凭据错误 401 INVALID_CREDENTIALS；账号受限或 CSRF 失败 403；已注册冲突 409 EMAIL_REGISTERED；频率限制 429 RATE_LIMITED；邮件失败／未启用 503 MAIL_UNAVAILABLE／FEATURE_UNAVAILABLE。
 

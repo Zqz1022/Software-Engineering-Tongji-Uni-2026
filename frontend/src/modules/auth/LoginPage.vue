@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ElAlert, ElButton, ElTag } from 'element-plus'
 import { useRouter } from 'vue-router'
 import { api, ApiError } from '../../api/client'
 import { useSessionStore } from './session'
 import PublicFooter from '../public/PublicFooter.vue'
 
+const props = defineProps<{ recovery?: boolean }>()
 const session = useSessionStore()
 const router = useRouter()
 const enabled = ref(false)
@@ -16,7 +17,8 @@ const sending = ref(false)
 const userId = ref(1001)
 const error = ref('')
 const notice = ref('')
-const mode = ref<'login' | 'register' | 'reset'>('login')
+const activeTab = ref<'login' | 'register'>('login')
+const mode = computed(() => (props.recovery ? 'reset' : activeTab.value))
 const email = ref('')
 const password = ref('')
 const confirmation = ref('')
@@ -44,14 +46,18 @@ onMounted(async () => {
   }
 })
 onUnmounted(() => clearInterval(timer))
-function switchMode(value: typeof mode.value) {
-  mode.value = value
+function switchMode(value: typeof activeTab.value) {
+  activeTab.value = value
   password.value = ''
   confirmation.value = ''
   code.value = ''
   error.value = ''
   notice.value = ''
 }
+watch(
+  () => props.recovery,
+  () => switchMode('login'),
+)
 function waitToResend(seconds: number) {
   cooldownUntil = Date.now() + seconds * 1000
   cooldown.value = seconds
@@ -72,7 +78,9 @@ async function sendCode() {
     })
     waitToResend(receipt.retryAfterSeconds)
     notice.value =
-      '请求已受理。如果邮箱符合注册或重置条件，你会收到验证码，请同时检查垃圾邮件。验证码 10 分钟内有效。'
+      mode.value === 'register'
+        ? '验证码邮件已发送，请查收邮箱（含垃圾邮件）。验证码 10 分钟内有效。'
+        : '请求已受理。如果此邮箱已注册，你会收到重置验证码，请同时检查垃圾邮件。验证码 10 分钟内有效。'
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '发送失败，请稍后重试'
     if (cause instanceof ApiError && cause.retryAfter) waitToResend(cause.retryAfter)
@@ -99,7 +107,7 @@ async function submit() {
       session.user = null
       session.profile = null
       session.permissions = null
-      switchMode('login')
+      await router.push('/login')
       notice.value = '密码已重置，原有登录已失效。请使用新密码登录。'
     } else {
       if (mode.value === 'register')
@@ -147,8 +155,11 @@ async function login() {
         <RouterLink class="learn-more" to="/about">了解项目，看看论坛的样子 →</RouterLink>
       </section>
       <section class="login-card" aria-labelledby="login-title">
-        <h2 id="login-title">欢迎来到同济校园论坛</h2>
-        <p class="muted">使用邮箱注册，登录后进入校园交流空间。</p>
+        <h2 id="login-title">{{ recovery ? '找回密码' : '欢迎来到同济校园论坛' }}</h2>
+        <p class="muted">
+          {{ recovery ? '通过邮箱验证码设置新密码。' : '使用邮箱注册，登录后进入校园交流空间。' }}
+        </p>
+        <RouterLink v-if="recovery" class="back-to-login" to="/login">← 返回登录</RouterLink>
         <el-alert
           v-if="error"
           :title="error"
@@ -166,7 +177,7 @@ async function login() {
           role="status"
         />
         <template v-if="ready">
-          <nav class="auth-modes" aria-label="账号操作">
+          <nav v-if="!recovery" class="auth-modes" aria-label="账号操作">
             <button
               type="button"
               :aria-pressed="mode === 'login'"
@@ -183,16 +194,12 @@ async function login() {
             >
               注册
             </button>
-            <button
-              type="button"
-              :aria-pressed="mode === 'reset'"
-              :disabled="busy || sending || !verificationEnabled"
-              @click="switchMode('reset')"
-            >
-              忘记密码
-            </button>
           </nav>
-          <form class="login-form email-form" @submit.prevent="submit">
+          <form
+            v-if="!recovery || verificationEnabled"
+            class="login-form email-form"
+            @submit.prevent="submit"
+          >
             <fieldset :disabled="busy || sending">
               <label for="email-address">邮箱</label>
               <input
@@ -235,6 +242,18 @@ async function login() {
                 maxlength="64"
                 required
               />
+              <RouterLink
+                v-if="mode === 'login' && verificationEnabled"
+                class="forgot-password-link"
+                to="/forgot-password"
+                :aria-disabled="busy || sending"
+                @click="
+                  (event: MouseEvent) => {
+                    if (busy || sending) event.preventDefault()
+                  }
+                "
+                >忘记密码？</RouterLink
+              >
               <p v-if="mode !== 'login'" class="small muted">
                 设置 8—64 位密码，建议使用与其他网站不同的密码。
               </p>
@@ -266,7 +285,7 @@ async function login() {
           </p>
         </template>
         <p v-else-if="!error" class="muted" role="status">正在连接服务…</p>
-        <form v-if="enabled" class="login-form dev-form" @submit.prevent="login">
+        <form v-if="enabled && !recovery" class="login-form dev-form" @submit.prevent="login">
           <el-tag type="warning" effect="plain">本地开发环境</el-tag>
           <label for="dev-user">选择联调账号</label>
           <select id="dev-user" v-model="userId" :disabled="busy">
@@ -289,6 +308,17 @@ async function login() {
 </template>
 
 <style scoped>
+.forgot-password-link {
+  justify-self: end;
+  font-size: 0.88rem;
+  text-underline-offset: 4px;
+}
+.back-to-login {
+  display: inline-block;
+  margin-bottom: 1rem;
+  font-size: 0.88rem;
+  text-underline-offset: 4px;
+}
 .login-shell {
   min-height: 100vh;
   display: flex;

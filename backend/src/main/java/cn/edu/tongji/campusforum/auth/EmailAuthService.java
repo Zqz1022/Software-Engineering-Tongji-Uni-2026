@@ -53,9 +53,11 @@ public class EmailAuthService {
     public void sendCode(String email, Purpose purpose) {
         requireEnabled();
         var credential = credential(email, false);
-        // Same success response whether eligible or not. Do not mail arbitrary reset targets.
-        if ((purpose == Purpose.REGISTER && credential != null)
-                || (purpose == Purpose.RESET_PASSWORD && credential == null)) return;
+        if (purpose == Purpose.REGISTER && credential != null) {
+            throw new BusinessException(409, "EMAIL_REGISTERED", "此邮箱已注册，请登录或找回密码");
+        }
+        // Unknown password-reset targets still receive a generic receipt without sending mail.
+        if (purpose == Purpose.RESET_PASSWORD && credential == null) return;
         String code = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
         jdbc.update("""
                 INSERT INTO email_verification(email,purpose,code_hash,expires_at,attempts) VALUES (?,?,?,?,0)

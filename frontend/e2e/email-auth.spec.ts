@@ -75,7 +75,12 @@ test('重置密码成功后回到密码登录，不自动建立会话', async ({
     return route.fulfill({ status: 204 })
   })
   await page.goto('/login')
-  await page.getByRole('button', { name: '忘记密码' }).click()
+  await page.getByRole('link', { name: '忘记密码？' }).click()
+  await expect(page).toHaveURL(/\/forgot-password$/)
+  await expect(page.getByRole('heading', { name: '找回密码' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: '账号操作' })).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: '找回密码' })).toBeVisible()
   await page.getByLabel('邮箱', { exact: true }).fill('student@example.com')
   await page.getByLabel('邮箱验证码').fill('654321')
   await page.getByLabel('新密码', { exact: true }).fill('new-course-password')
@@ -86,4 +91,32 @@ test('重置密码成功后回到密码登录，不自动建立会话', async ({
   await expect(page.getByLabel('密码', { exact: true })).toHaveValue('')
   await expect(page).toHaveURL(/\/login$/)
   await page.screenshot({ path: info.outputPath('email-login-desktop.png'), fullPage: true })
+})
+
+test('已注册邮箱在申请注册码时明确提示，提供密码找回入口', async ({ page }) => {
+  await page.route('**/api/v1/auth/email/codes', (route) =>
+    route.fulfill({
+      status: 409,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        code: 'EMAIL_REGISTERED',
+        message: '此邮箱已注册，请登录或找回密码',
+        status: 409,
+      }),
+    }),
+  )
+  await page.goto('/login')
+  await page.getByRole('button', { name: '注册', exact: true }).click()
+  await page.getByLabel('邮箱', { exact: true }).fill('registered@example.com')
+  await page.getByRole('button', { name: '发送验证码' }).click()
+  await expect(page.getByRole('alert')).toContainText('此邮箱已注册，请登录或找回密码')
+  await expect(page.getByRole('status')).toHaveCount(0)
+  await page
+    .getByRole('navigation', { name: '账号操作' })
+    .getByRole('button', { name: '登录', exact: true })
+    .click()
+  await page.getByRole('link', { name: '忘记密码？' }).click()
+  await expect(page).toHaveURL(/\/forgot-password$/)
+  await page.getByRole('link', { name: '返回登录' }).click()
+  await expect(page).toHaveURL(/\/login$/)
 })

@@ -140,15 +140,23 @@ class EmailAuthIT {
         post("register",registration(second)).andExpect(status().isCreated());
     }
 
-    @Test void hidesEmailExistenceInCodeReceiptAndNeverCreatesResetOnlyAccounts() throws Exception {
+    @Test void unknownResetTargetGetsGenericReceiptWithoutCreatingAccount() throws Exception {
         send(EMAIL,"RESET_PASSWORD").andExpect(status().isAccepted()).andExpect(jsonPath("$.retryAfterSeconds").value(60));
         verifyNoInteractions(sender);
-        jdbc.update("DELETE FROM auth_rate_limit");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM email_credential",Integer.class)).isZero();
+    }
+
+    @Test void registeredEmailGetsExplicitConflictWithoutAnotherCodeOrAccount() throws Exception {
         register();
         jdbc.update("DELETE FROM auth_rate_limit");
         clearInvocations(sender);
-        send(EMAIL,"REGISTER").andExpect(status().isAccepted());
+        send("  EMAIL-AUTH@EXAMPLE.COM  ","REGISTER").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("EMAIL_REGISTERED"))
+                .andExpect(jsonPath("$.message").value("此邮箱已注册，请登录或找回密码"));
         verifyNoInteractions(sender);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM email_verification",Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM email_credential",Integer.class)).isEqualTo(1);
+        send(EMAIL,"REGISTER").andExpect(status().isTooManyRequests());
     }
 
     @Test void logsInWithoutOverwritingProfileAndRejectsRestrictedAccounts() throws Exception {

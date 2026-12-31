@@ -19,8 +19,11 @@ afterEach(() => {
   wrapper?.unmount()
   vi.restoreAllMocks()
 })
-async function open() {
-  wrapper = mount(LoginPage, { global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } } })
+async function open(recovery = false) {
+  wrapper = mount(LoginPage, {
+    props: { recovery },
+    global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+  })
   await flushPromises()
 }
 async function select(name: string) {
@@ -79,8 +82,8 @@ it('rejects mismatched passwords before sending registration', async () => {
 it('shows code cooldown and uses the reset purpose for password recovery', async () => {
   const send = vi.spyOn(api, 'requestEmailCode').mockResolvedValue({ retryAfterSeconds: 60 })
   const reset = vi.spyOn(api, 'resetEmailPassword').mockResolvedValue(undefined)
-  await open()
-  await select('忘记密码')
+  await open(true)
+  push.mockImplementation(() => wrapper.setProps({ recovery: false }))
   await wrapper.get('#email-address').setValue('student@example.com')
   await wrapper.get('.code-row button').trigger('click')
   await flushPromises()
@@ -99,7 +102,7 @@ it('shows code cooldown and uses the reset purpose for password recovery', async
   })
   expect(wrapper.text()).toContain('密码已重置')
   expect(wrapper.find('#email-code').exists()).toBe(false)
-  expect(push).not.toHaveBeenCalled()
+  expect(push).toHaveBeenCalledWith('/login')
 })
 it('honors server throttling and displays the returned error', async () => {
   vi.spyOn(api, 'requestEmailCode').mockRejectedValue(
@@ -121,6 +124,38 @@ it('keeps password login available when email verification is disabled', async (
   await open()
   expect(wrapper.find('#account-password').exists()).toBe(true)
   expect(wrapper.findAll('.auth-modes button')[1]!.attributes('disabled')).toBeDefined()
-  expect(wrapper.findAll('.auth-modes button')[2]!.attributes('disabled')).toBeDefined()
+  expect(wrapper.find('.forgot-password-link').exists()).toBe(false)
   expect(wrapper.text()).toContain('邮箱验证暂未开放')
+})
+
+it('shows an explicit registered-email error without a sent notice or cooldown', async () => {
+  vi.spyOn(api, 'requestEmailCode').mockRejectedValue(
+    new ApiError(409, 'EMAIL_REGISTERED', '此邮箱已注册，请登录或找回密码'),
+  )
+  await open()
+  await select('注册')
+  await wrapper.get('#email-address').setValue('student@example.com')
+  await wrapper.get('.code-row button').trigger('click')
+  await flushPromises()
+  expect(wrapper.get('[role="alert"]').text()).toContain('此邮箱已注册')
+  expect(wrapper.find('[role="status"]').exists()).toBe(false)
+  expect(wrapper.get('.code-row button').text()).toBe('发送验证码')
+})
+it('places password recovery below the login password input instead of in the tabs', async () => {
+  await open()
+  expect(wrapper.get('#account-password + .forgot-password-link').text()).toBe('忘记密码？')
+  expect(wrapper.get('.auth-modes').text()).not.toContain('忘记密码')
+  await select('注册')
+  expect(wrapper.find('.forgot-password-link').exists()).toBe(false)
+})
+it('renders a standalone recovery page without login tabs or development accounts', async () => {
+  vi.mocked(api.options).mockResolvedValue({
+    devLoginEnabled: true,
+    emailVerificationEnabled: true,
+  })
+  await open(true)
+  expect(wrapper.get('#login-title').text()).toBe('找回密码')
+  expect(wrapper.find('.auth-modes').exists()).toBe(false)
+  expect(wrapper.find('#dev-user').exists()).toBe(false)
+  expect(wrapper.get('.back-to-login').text()).toContain('返回登录')
 })

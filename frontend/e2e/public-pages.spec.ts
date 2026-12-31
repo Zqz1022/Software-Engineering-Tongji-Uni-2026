@@ -72,7 +72,7 @@ test('公开页面与登录页适配手机，图片可打开完整版本', async
       body: JSON.stringify({ devLoginEnabled: false, emailVerificationEnabled: false }),
     }),
   )
-  for (const path of ['/about', '/terms', '/privacy', '/login']) {
+  for (const path of ['/about', '/terms', '/privacy', '/login', '/forgot-password']) {
     await page.goto(path)
     await expect(page.getByRole('navigation', { name: '网站信息' })).toBeAttached()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
