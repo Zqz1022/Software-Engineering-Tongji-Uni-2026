@@ -19,26 +19,45 @@
 
 开发采用增量模型，三个增量分别覆盖邮箱认证与公开讨论、可靠私聊、会员充值与社区治理。每轮保留计划、构造、测试、评审和回顾记录，需求和实现通过 Issue、PR、CI 和 Release 关联。
 
+## 课程交付入口
+
+依据《软件工程课程设计_v20262027_评分标准参考》第 1—2 页，文档链按 **2027-01-08 12:00（北京时间）** 仓库状态评定。八类材料直接入口如下；完整性与后续验收事项见[交付核查](docs/process/deliverables-check.md)。
+
+| 交付类别 | 仓库与平台入口 |
+| --- | --- |
+| 调研材料 | [阶段报告](docs/design/tongji-campus-forum-research-plan.md)、[来源登记](docs/requirements/source-register.md) |
+| 用户故事 Issue | [故事清单](docs/requirements/user-stories.md)、[Issue 与验收对应表](docs/development/test-plan.md#story-tests)、[分工](docs/development/user-story-assignment.md) |
+| SRS v1.0 Release | [已发布基线](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/releases/tag/srs-v1.0)、[现行 SRS 1.1](docs/requirements/software-requirements-specification.md)、[变更记录](docs/requirements/changes/) |
+| 分析模型源文件 | [用例与活动图源](models/requirements/README.md)、[类／状态／顺序图源](models/analysis/README.md)、[CRC](models/analysis/crc-cards.md)、[追溯矩阵](models/analysis/traceability.md) |
+| 设计文档与 ADR | [概要设计](docs/design/outline-design-specification.md)、[详细设计](docs/design/detailed-design-specification.md)、[ER 与 SQL](models/design/README.md)、[接口](contracts/openapi.yaml)、[ADR](docs/design/architecture-decisions.md)、[设计评审单](docs/reviews/lesson06-design-review.md) |
+| 部署图 | [图源 HTML](models/design/deployment.html)、[SVG](models/design/deployment.svg)、[从零部署指南](docs/deployment.md) |
+| 测试计划与 CI 记录 | [测试计划](docs/development/test-plan.md)、[认证测试报告](docs/testing/email-auth-report.md)、[CI 工作流](.github/workflows/ci.yml)、[CI 运行记录](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/actions)、[缺陷与需求跟踪](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues) |
+| AI 使用报告 | [工具、环节、人工审核与修改证据](docs/process/ai-usage-report.md) |
+
+[![CI](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/actions/workflows/ci.yml)
+
+[Milestones](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/milestones) · [Tags](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/tags) · [Releases](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/releases) · [邮箱认证完整追溯](docs/development/email-auth-traceability.md)
+
 ## 项目文档
 
 - [第一次课后至第二次课前的阶段调研报告](docs/design/tongji-campus-forum-research-plan.md)，包含竞品资料、功能比较、四类业务角色和增量建议；历史需求来源编号见[登记表](docs/requirements/source-register.md)。
 - [选题 Issue #1](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/1)。
-- [用户故事清单 1.3](docs/requirements/user-stories.md)，按业务分组维护 US-01 至 US-28，包含 26 条功能故事、2 条非功能故事及 Given / When / Then 验收标准。
-- [软件需求规格说明书（SRS）1.0](docs/requirements/software-requirements-specification.md)，包含 26 项功能需求、3 项非功能需求、8 项约束条件及验收标准。
-- [用例与场景说明](docs/requirements/use-cases-and-scenarios.md)，包含完整用例目录，以及第三方登录、私聊消息、VIP 充值细化场景。
+- [用户故事清单 1.4](docs/requirements/user-stories.md)，按业务分组维护 US-01 至 US-28，包含 26 条功能故事、2 条非功能故事及 Given / When / Then 验收标准。
+- [软件需求规格说明书（SRS）1.1](docs/requirements/software-requirements-specification.md)，包含 26 项功能需求、3 项非功能需求、8 项约束条件及验收标准。
+- [用例与场景说明](docs/requirements/use-cases-and-scenarios.md)，包含完整用例目录，以及邮箱认证、私聊消息、VIP 充值细化场景。
 - [需求模型索引与图源](models/requirements/README.md)，提供用例图及 3 张活动图的 PlantUML 源文件和 SVG 预览。
-- [需求分析规约 RAS-1.1](docs/requirements/requirements-analysis-specification.md)，汇编[分析模型](models/analysis/README.md)、[CRC 卡](models/analysis/crc-cards.md)与[追溯矩阵 v1.1](models/analysis/traceability.md)。评审记录见[第 5 课基线](docs/reviews/lesson05-analysis-review.md)与[头像增量](docs/reviews/us02-document-sync-review.md)。
-- [第 6 课概要设计规约 HLD-1.0](docs/design/outline-design-specification.md)，配套[架构图与 ER 图](models/design/README.md)、[接口设计](docs/design/interface-design.md)、[架构决策](docs/design/architecture-decisions.md)与[概要设计评审单](docs/reviews/lesson06-design-review.md)。
-- [第 7 课详细设计规约 DDD-1.0](docs/design/detailed-design-specification.md)，配套[部署图](models/design/deployment.svg)、[迭代计划 ITER-1.0](docs/development/iteration-plan.md)与[测试计划 TP-1.0](docs/development/test-plan.md)。[详细设计评审单](docs/reviews/lesson07-design-review.md)供成员复核与签字。
+- [需求分析规约 RAS-1.2](docs/requirements/requirements-analysis-specification.md)，汇编[分析模型](models/analysis/README.md)、[CRC 卡](models/analysis/crc-cards.md)与[追溯矩阵 v1.2](models/analysis/traceability.md)。评审记录见[第 5 课基线](docs/reviews/lesson05-analysis-review.md)与[头像增量](docs/reviews/us02-document-sync-review.md)。
+- [第 6 课概要设计规约 HLD-1.1](docs/design/outline-design-specification.md)，配套[架构图与 ER 图](models/design/README.md)、[接口设计](docs/design/interface-design.md)、[架构决策](docs/design/architecture-decisions.md)与[概要设计评审单](docs/reviews/lesson06-design-review.md)。
+- [第 7 课详细设计规约 DDD-1.1](docs/design/detailed-design-specification.md)，配套[部署图](models/design/deployment.svg)、[迭代计划 ITER-1.1](docs/development/iteration-plan.md)与[测试计划 TP-1.1](docs/development/test-plan.md)。[详细设计评审单](docs/reviews/lesson07-design-review.md)供成员复核与签字。
 
 报告采用公开资料分析与校园场景分析方法，由 OpenAI Codex 辅助整理，资料来源和 AI 使用范围列于正文。
 
-当前需求以 SRS 1.0 及[后续变更记录](docs/requirements/changes/)为准，覆盖头像、举报、公开处置与平台管理等增量。原 srs-v1.0 Release 保持不变。
+当前需求以 SRS 1.1 及[后续变更记录](docs/requirements/changes/)为准，覆盖头像、举报、公开处置与平台管理等增量。原 srs-v1.0 Release 保持不变。
 
 ## 开发约定
 
 - [邮箱注册、登录与密码重置](docs/development/email-auth.md)：配置 QQ 邮箱 SMTP、验证码规则及部署验收；对应 [认证需求变更](docs/requirements/changes/CR-2026-12-31-email-auth.md)。
-- [US-02 个人资料实现与验收](docs/development/us02-profile.md)：头像、昵称和校区编辑、公共读取接口、测试方法及与 QQ 分支的迁移协调。
+- [US-02 个人资料实现与验收](docs/development/us02-profile.md)：头像、昵称和校区编辑、公共读取接口、测试方法及历史迁移说明。
 - [US-03 浏览板块帖子](docs/development/us03-plaza.md)：广场、帖子列表接口、开发数据与验收步骤。
 - [US-04 发布帖子](docs/development/us04-publish.md)记录发布、刷新详情和返回板块的验收步骤。
 - [US-05 查看帖子详情](docs/development/us05-detail.md)记录公开评论分页、作者私聊、权限边界和验收步骤。
@@ -56,7 +75,7 @@
 - [用户故事分工与验收安排](docs/development/user-story-assignment.md)：28 条故事的四人分配、逐条验收要点、跨组接口和手动建立 Issue 的步骤。
 - [US-07 编辑本人帖子](docs/development/us07-edit.md)说明作者如何从详情页修改帖子、移动板块，以及如何核对权限与失败回滚。
 
-开发前请阅读[四人实施与联调约定](docs/development/implementation-contracts.md)，其中关联完整的[故事与接口覆盖](contracts/story-coverage.md)、[数据设计](docs/development/data-design.md)、[私聊事件](contracts/chat-events.md)、[外部接入配置](docs/development/external-integrations.md)和[验收清单](docs/development/acceptance-matrix.md)。尚未实现的接口标为 planned；本分支已实现 US-02 的资料、校区与头像操作，详情见资料实现文档。
+开发前请阅读[四人实施与联调约定](docs/development/implementation-contracts.md)，其中关联完整的[故事与接口覆盖](contracts/story-coverage.md)、[数据设计](docs/development/data-design.md)、[私聊事件](contracts/chat-events.md)、[外部接入配置](docs/development/external-integrations.md)和[验收清单](docs/development/acceptance-matrix.md)。尚未实现的接口标为 planned；当前已实现 US-02 的资料、校区与头像操作，详情见资料实现文档。
 
 ## 本地开发
 

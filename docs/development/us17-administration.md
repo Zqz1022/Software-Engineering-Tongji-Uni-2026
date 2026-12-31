@@ -84,7 +84,7 @@ V13__platform_administration.sql 新增 administration_guard 固定互斥行、�
 
 ## 首次正式管理员
 
-部署初始化命令仅在不存在正常管理员时可运行，目标必须为真实 QQ／微信渠道已创建且 ACTIVE 的账号。当前 main 尚未提供真实身份映射迁移时命令明确拒绝，不能用开发账号冒充真实初始化。
+当前缺口（main c6dd621）：首次管理员初始化仍查询 external_identity，而现行认证只创建 email_credential。邮箱账号会被返回 ADMIN_BOOTSTRAP_UNAVAILABLE。需独立代码修复，将资格核验改为已验证邮箱凭据，并回归最后管理员保护；本次文档更新不声称修复该命令。
 
 在已配置生产数据库和真实身份映射的部署环境执行：
 
@@ -112,7 +112,7 @@ java -jar backend/target/campus-forum-0.0.1-SNAPSHOT.jar \
 - 前端：Node 22.23.1，`pnpm test` 156 项通过；`pnpm typecheck`、`pnpm api:check`、`pnpm format:check` 和 `pnpm build` 通过。
 - 浏览器：Chrome、双 worker、无重试，完整 Playwright 套件 37 项通过；临时配置使用前端 5183、后端 8082，数据库为 campus_forum_us17_browser。桌面及 390px 手机截图已检查，无横向溢出，成功提示会消失。
 - 回归调整：聊天导航定位兼容未读数；板块断言保留四个初始板块检查并允许管理员新增板块，临时板块排到末尾；账号切换先卸载旧页面，防止清除 Cookie 后的旧会话重定向与新导航竞争。未通过放宽业务权限或重试掩盖失败。
-- 本轮未验证真实 QQ／微信身份初始化成功路径；当前 main 缺少真实身份映射，实现已验证拒绝无映射账号及已有管理员时的初始化。正式部署须在真实登录模块接入后补充该验收。
+- 历史测试验证了拒绝无外部映射及已有管理员的路径；邮箱认证变更后，还需修复并补测邮箱账号首次管理员初始化成功路径。
 
 ## 已使用旧管理员 V11 的本地数据库
 

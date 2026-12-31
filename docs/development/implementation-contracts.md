@@ -1,32 +1,32 @@
 # 四人实施与联调约定
 
-当前认证覆盖规则（2026-12-31）：按[邮箱认证说明](email-auth.md)和[认证变更记录](../requirements/changes/CR-2026-12-31-email-auth.md)实施 US-01／US-21，取代下文历史 OAuth 身份映射和授权回调要求；User.id、AccountPolicy 与跨模块服务签名不变。
+本次认证修订：US-01／US-21 按[邮箱认证](email-auth.md)及[变更记录](../requirements/changes/CR-2026-12-31-email-auth.md)实施；User.id、AccountPolicy 与跨模块服务签名不变。
 
 | 项目 | 内容 |
 | --- | --- |
-| 版本与日期 | 1.3，2026-12-21 |
-| 需求基线 | [SRS 1.0](../requirements/software-requirements-specification.md)、[28 条故事](../requirements/user-stories.md)、[场景](../requirements/use-cases-and-scenarios.md) |
-| 概要设计 | [HLD-1.0](../design/outline-design-specification.md)，本文维护其模块间接口细节 |
+| 版本与日期 | 1.4，2026-12-31 |
+| 需求依据 | [SRS 1.1](../requirements/software-requirements-specification.md)、[28 条故事](../requirements/user-stories.md)、[场景](../requirements/use-cases-and-scenarios.md) |
+| 概要设计 | [HLD-1.1](../design/outline-design-specification.md)，本文维护其模块间接口细节 |
 | 范围 | 模块职责、公共服务、权限及联调约定；实施状态见各功能 PR |
 
 ## 1. 开发前先读什么
 
-需求含义以 SRS、故事及细化场景共同为准，技术实施按本文、[HTTP 契约](../../contracts/openapi.yaml)、[数据设计](data-design.md)、[外部接入](external-integrations.md)和[验收清单](acceptance-matrix.md)。新增设计细节不改变 QQ／微信登录、普通用户交流、可靠私聊、VIP 与独立管理权限的既有范围。
+需求含义以 SRS、故事及细化场景共同为准，技术实施按本文、[HTTP 契约](../../contracts/openapi.yaml)、[数据设计](data-design.md)、[外部接入](external-integrations.md)和[验收清单](acceptance-matrix.md)。认证依 CR-2026-12-31 改为邮箱，其他设计细节不改变普通用户交流、可靠私聊、VIP 与独立管理权限的既有范围。
 
 [故事分工](user-story-assignment.md)保留每人 7 条故事。FR/UC 与 US 数字并不总相同，用[故事—接口表](../../contracts/story-coverage.md)定位操作，用用例目录定位规约；远端实际 Issue 编号由组长填写，不将 US-01 当成 GitHub #1。
 
-当前基线为已发布 SRS 1.0 加[US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md)。需求编号、接口与模型按各自版本关联；开发契约随功能 PR 更新，不改写已发布需求标签。
+当前 SRS 1.1 汇编已发布 SRS 1.0 及[后续需求变更](../requirements/changes/)，本次纳入邮箱认证修订。需求编号、接口与模型按各自版本关联；开发契约随功能 PR 更新，不改写已发布需求标签。
 
 ## 2. 按功能模块交付
 
 | 负责人 | 页面与代码 | 交付顺序 | 主要依赖 |
 | --- | --- | --- | --- |
-| 张启政 | auth/user/moderation/notifications；/login、/account、/users/:userId、/moderation、/notifications、/admin | 先账号资料与实时权限服务、QQ；微信复用身份映射及会话；再举报与治理，US-19 持续进行 | 治理调用 forum 的内容服务、chat 的证据服务、membership 的运营服务 |
+| 张启政 | auth/user/moderation/notifications；/login、/account、/users/:userId、/moderation、/notifications、/admin | 邮箱注册、密码登录／找回与资料、实时权限；再举报与治理，US-19 持续进行 | 治理调用 forum 的内容服务、chat 的证据服务、membership 的运营服务 |
 | 刘笑云 | forum；/、/posts/new、/posts/:postId、/posts/:postId/edit | 校区、帖子列表/创建/详情 → 评论/作者操作 → 搜索与治理接口接入 | UserDirectory、AccountPolicy、MembershipReader、ChatAccess；作者私聊和举报入口调用相应模块 |
 | 周禹佟 | chat；/chat、/chat/:conversationId | 唯一会话/历史 → HTTP 消息与去重 → 推送/重连 → 已读/拉黑 → 负载验收 | AccountPolicy、UserDirectory、MembershipReader；向 moderation 提供受控证据快照 |
 | 李灏文 | membership；/vip、/vip/orders/:orderId | 套餐/订单快照 → 渠道适配与一致发放 → 查询补偿 → 到期/装扮 → 管理接口 | AccountPolicy、UserDirectory；为 forum/user 提供统一展示权益 |
 
-以上为路由设计；US-02 已实现 /account 的头像上传及昵称与校区编辑，其余功能按各自分支推进。用户页面沿用 AppLayout，版主和管理员工作台沿用 ManagementLayout；两者共用 AuthenticatedLayout、session store、AccountMenu 和公共 api/client，不复制会话或自行保存 token。入口、路由与权限行为见[管理工作台约定](management-workspace.md)。登录页启用能力分别从 /auth/options（开发）与 /auth/providers（真实渠道）读取；后者实现前不可直接加入运行页面。US-02 当前实现及公共读取接口见 [资料编辑交接](us02-profile.md)。受保护路由含管理页面，但服务端始终再次授权。
+以上为路由设计，功能状态以各模块实现说明及 PR 为准。用户页面沿用 AppLayout，版主和管理员工作台沿用 ManagementLayout；两者共用 AuthenticatedLayout、session store、AccountMenu 和公共 api/client，不复制会话或自行保存 token。入口、路由与权限行为见[管理工作台约定](management-workspace.md)。登录页从 /auth/options 读取 devLoginEnabled 与 emailVerificationEnabled；后者控制验证码注册与找回，禁用邮件验证不阻止已有邮箱账号密码登录。US-02 当前实现及公共读取接口见 [资料编辑交接](us02-profile.md)。受保护路由含管理页面，但服务端始终再次授权。
 
 ## 3. 公共对象及调用边界
 
@@ -35,7 +35,7 @@
 | 服务及提供方 | 签名／返回约定 | 调用者 |
 | --- | --- | --- |
 | AccountPolicy（user，张启政） | lockUsers(Set<Long> ids): Map<Long,UserBasic>（事务内按ID升序锁行）；requireActive(long userId): void；requireAdministrator(long actorId): void；requireManageableAccount(actorId,targetId): void（账号锁内拒绝修改其他管理员的授权/状态/VIP期限）；requireBoardModerator(long actorId,long boardId): void（管理员也通过） | 全部模块；重新读库，不从前端或持久会话中的旧角色推断 |
-| UserDirectory（user，张启政） | get(long id): UserBasic；getBatch(Set<Long> ids): Map<Long,UserBasic>；UserBasic=(id,displayName,avatarUrl,campus,status) | forum/chat/membership；批量查询避免列表 N+1，不包含外部身份或会员 |
+| UserDirectory（user，张启政） | get(long id): UserBasic；getBatch(Set<Long> ids): Map<Long,UserBasic>；UserBasic=(id,displayName,avatarUrl,campus,status) | forum/chat/membership；批量查询避免列表 N+1，不包含邮箱凭据或会员 |
 | MembershipReader（membership，李灏文） | get(long userId,Instant now): MembershipView；getBatch(Set<Long> ids,Instant now): Map<Long,MembershipView> | user/forum/chat；DTO 字段与 OpenAPI MembershipView 相同；同一次列表共用 now |
 | ForumModeration（forum，刘笑云） | snapshotForReport(actorId,ContentRef): PublicEvidence；applyAction(actorId,ContentRef,action,reason): void（HIDE／RESTORE／评论开关）；inspectContent(actorId,ContentRef): ManagedContent（授权范围内当前状态与正文）；PublicEvidence=(targetType,targetId,authorId,boardId,text,createdAt)；locateForReport(actorId,ContentRef): ContentLocation(label,url) | moderation；内部再次验证可访问性/板块范围。ContentRef 仅 POST/COMMENT，评论 snapshot 含选中评论而非整帖评论 |
 | ChatAccess（chat，周禹佟） | canOpen(actorId,targetId): boolean；只判定双方状态、自聊及双向拉黑，不创建会话 | forum/user 的私聊入口与 PostPermissions；实际打开/发送再次验证 |
@@ -81,9 +81,9 @@ MembershipOperations（membership.api）提供 plans/createPlan/updatePlan/delet
 
 本轮补充了字段上限、校区代码、消息游标、支付模式、30 分钟订单期限、固定日时长、举报状态及管理员保护等实施细节。它们是各模块共同遵循的设计约定，具体实现由代码和测试记录确认。要改变这些值，统一修改契约、数据设计和测试，不让不同模块采取不同默认值。
 
-本文件和配套契约由 OpenAI Codex 辅助编写；功能实施与验收由相应 PR 留证。版本 1.3 关联第 6 课课后概要设计规约 HLD-1.0 与设计评审单，不改变公共服务签名。
+本文件和配套契约由 OpenAI Codex 辅助编写；功能实施与验收由相应 PR 留证。历史版本 1.3 关联第 6 课课后 HLD-1.0 与设计评审单；版本 1.4 配套 HLD-1.1，同步邮箱认证，公共服务签名保持，修订由本次文档 PR 评审。
 
-US-02 头像范围以 [2026-12-11 变更记录](../requirements/changes/CR-2026-12-11-us02-avatar.md)为准；应用中的头像统一使用 UserAvatar，不能把本站相对头像地址当作第三方登录身份。
+US-02 头像范围以 [2026-12-11 变更记录](../requirements/changes/CR-2026-12-11-us02-avatar.md)为准；应用中的头像统一使用 UserAvatar，头像地址不能作为认证凭据。
 
 US-16 按[合并举报与通知变更](../requirements/changes/CR-2026-12-21-us16-report-groups.md)更新：公开队列按对象合并，WITHDRAWN 不向管理接口返回；批量处置要求精确 reportIds 集合，成立时同事务写入作者系统消息。
 

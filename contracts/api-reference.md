@@ -1,6 +1,6 @@
 # 同济校园论坛 API 接口说明
 
-本页对应 OpenAPI 3.0.3 契约版本 `1.1.0` 和 SRS 1.0。表中的接口路径均相对于 `/api/v1`，括号内为 `operationId`。各操作的最新实现状态见 [OpenAPI](openapi.yaml) 的 `x-implementation`，用户故事的验收依据见[用户故事与接口覆盖](story-coverage.md)。
+本页对应 OpenAPI 3.0.3 契约版本 `1.1.0` 和现行 SRS 1.1。表中的接口路径均相对于 `/api/v1`，括号内为 `operationId`。各操作的最新实现状态见 [OpenAPI](openapi.yaml) 的 `x-implementation`，用户故事的验收依据见[用户故事与接口覆盖](story-coverage.md)。
 
 [认证与会话](#认证与会话) · [用户资料](#用户资料) · [论坛](#论坛) · [私聊](#私聊) · [会员与支付](#会员与支付) · [举报与治理](#举报与治理) · [开发环境](#开发环境)
 

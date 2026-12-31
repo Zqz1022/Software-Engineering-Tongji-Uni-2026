@@ -4,11 +4,11 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 版本 | TP-1.0 · 2026-12-28 · 第 7 课课后送审版 |
-| 基线 | [main · 5dfd532](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/commit/5dfd53278759db9c17161c49feefa779beb4bae1) · [详细设计 DDD-1.0](../design/detailed-design-specification.md) · [部署图](../../models/design/deployment.svg) |
+| 版本 | TP-1.1 · 2026-12-31 · 邮箱认证修订 |
+| 本次核对版本 | [main · c6dd621](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/commit/c6dd621b4f1b7cb8063c0c35cfc2891294a4e02c) · [详细设计 DDD-1.1](../design/detailed-design-specification.md) · [部署图](../../models/design/deployment.svg) |
 | 验收依据 | [用户故事与 Given / When / Then](../requirements/user-stories.md) · [用例与场景](../requirements/use-cases-and-scenarios.md) · [需求变更](../requirements/changes/) · [验收清单](acceptance-matrix.md) |
-| 配套计划 | [迭代计划 ITER-1.0](iteration-plan.md) · [故事分工](user-story-assignment.md) |
-| 评审入口 | [第 7 课评审单](../reviews/lesson07-design-review.md)，对照[协作约定](project-bootstrap-and-collaboration.md)检查分工、证据与交付条件 |
+| 配套计划 | [迭代计划 ITER-1.1](iteration-plan.md) · [故事分工](user-story-assignment.md) |
+| 评审入口 | [第 7 课评审单](../reviews/lesson07-design-review.md)记录旧版；本次认证修订由新文档 PR 评审，对照[协作约定](project-bootstrap-and-collaboration.md)检查分工、证据与交付条件 |
 
 本计划覆盖三个 Milestone 的 28 条用户故事及跨模块质量和部署验收。每轮开始时记录候选提交、环境和阻塞条件。模块负责人执行本轮用例，刘笑云汇总测试结果，非作者成员复核缺陷修复。执行结果按第 5 节留证。
 
@@ -20,7 +20,7 @@
 
 - 按[开发指南](README.md)准备 Java 21、Node.js 22.23.1、pnpm 10.32.1 和 Docker Compose。根目录执行 `docker compose --profile test up -d --wait db test-db`。开发库 3307，独立 MySQL 测试库 `campus_forum_test` 3308。记录实际提交、依赖版本和 Flyway 版本。
 - [隔离测试数据](acceptance-matrix.md)使用 A 普通、B 有效 VIP、C 仅 X 板块版主、D 管理员。另建第二管理员测试交接，构造 X/Y 启用板块、Z 停用板块、A↔B 和 B↔C 两个会话、两渠道订单及固定时钟 T。角色由测试数据建立，不套用开发账号的默认权限。
-- 并发场景分别保留两次响应和提交后数据库结果。失败注入、清理与回滚只在隔离库进行。外部登录和支付分开记录替身、官方测试或获授权真实环境，CI 不发起真实付款。
+- 并发场景分别保留两次响应和提交后数据库结果。失败注入、清理与回滚只在隔离库进行。邮件投递和支付分开记录替身、官方测试或获授权真实环境，CI 不发起真实付款。
 
 相关改动先做静态检查。根目录执行 `python -X utf8 models/design/verify-diagrams.py` 和 `git diff --check`。在 frontend 中执行 `pnpm install --frozen-lockfile`、`pnpm format:check`、`pnpm api:check`、`pnpm typecheck`，用 `pnpm build` 验证前端构建。
 
@@ -50,10 +50,10 @@
 
 ### 1.4 验收测试
 
-每轮退出前，刘笑云组织验收，模块负责人准备候选版本和演示数据，非作者成员按普通用户、VIP、版主或管理员的实际操作复核结果。逐条对照第 2 节的故事与原始 Given / When / Then，分别记录前置条件、操作、预期、实际结果和证据。
+每轮退出前，刘笑云组织验收，模块负责人准备候选版本和演示数据，非作者成员按普通用户、VIP、版主或管理员的实际操作复核结果。逐条对照第 2 节的故事与当前 Given / When / Then，分别记录前置条件、操作、预期、实际结果和证据。
 
 1. **业务流程。** 在电脑和手机视口执行当轮端到端场景，包括[双账号发帖](#publish-test)、[私聊重试](#retry-acceptance)及会员充值和治理。开发库与 dev 后端启动后，在 frontend 首次执行 `pnpm exec playwright install chromium`，再执行 `pnpm test:e2e`。浏览器报告、脱敏截图和失败追踪作为复核材料。
-2. **质量与部署。** 按第 3 节核对权限、消息显示延迟及故障恢复，按第 4 节验证部署。QQ、微信登录和两种支付渠道须分别按[外部接入清单](external-integrations.md)留证。测试替身仅证明其覆盖的本地流程。
+2. **质量与部署。** 按第 3 节核对权限、消息显示延迟及故障恢复，按第 4 节验证部署。SMTP 邮件和两种支付渠道须分别按[外部接入清单](external-integrations.md)留证。测试替身仅证明其覆盖的本地流程。
 3. **通过条件。** 当轮故事的正常、失败和权限场景均符合预期，适用的质量指标与部署要求达标，阻塞缺陷已修复并复测通过，方可记录验收通过。缺少必要环境或证据时标为阻塞或未执行。验收人将结论和证据写入第 5 节，再汇总至迭代退出记录。
 
 <a id="story-tests"></a>
@@ -77,13 +77,13 @@
 | [US-08 · #24](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/24) | 08 | 作者软删除帖子或评论，重复返回 204 | 他人拒绝，父帖删除后评论不可见，历史举报证据保留 |
 | [US-09 · #25](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/25) | 09 | 关键词命中标题或正文，再与校区和板块取交集 | % 和 `_` 按字面匹配，无结果有提示，旧响应不覆盖新条件 |
 
-以 ProfileIT、AvatarIT、PostListIT、PostCreateIT、CommentCreateIT、PostUpdateIT、ContentDeletionIT 及 [forum.spec.ts](../../frontend/e2e/forum.spec.ts) 为起点。两渠道按 SC-19-01～08 分别验证，真实授权用例随接入补齐。
+以 ProfileIT、AvatarIT、PostListIT、PostCreateIT、CommentCreateIT、PostUpdateIT、ContentDeletionIT 及 [forum.spec.ts](../../frontend/e2e/forum.spec.ts) 为起点。认证按 SC-01-01～08、SC-19-01～08 验证，自动化与真实邮件证据分别归档。
 
 <a id="publish-test"></a>
 
 #### US-04 发帖验收用例
 
-对应[首轮可运行切片](iteration-plan.md#first-slice)。开发身份只能验证论坛流程，QQ 与微信登录分别保留真实授权证据。
+对应[首轮可运行切片](iteration-plan.md#first-slice)。开发身份只能验证论坛流程，邮箱认证保留实际邮件收发和账号操作证据。
 
 1. 准备两个独立浏览器上下文，A、B 均为正常账号。记录启用板块 X、停用板块 Z 和测试前帖子数。
 2. A 选择 X 与校区，输入唯一标题以及含换行、中文、emoji 和 HTML 字符串的正文。单次提交后核对详情中的作者、时间、板块和校区，正文按文本显示。
@@ -142,7 +142,7 @@
 | --- | --- | --- |
 | NFC-01 权限隔离 | 用普通、VIP、版主、管理员及撤权后的原管理员逐项对照。替换资源 ID、角色字段和会话后直接请求。私聊、订单、举报证据及管理入口越权全部拒绝，原数据不变 | 张启政汇总各模块脱敏请求结果、允许与拒绝数量及响应字段核对 |
 | NFC-02 负载与一致性 | 20 名已登录用户同时在线，同一网络合计每秒 5 条，持续 300 秒。1500 个不同请求键与保存记录、接收页显示一一匹配。延迟升序第 1425 个样本 ≤ 1000 ms | 周禹佟提交环境、原始样本、失败数、历史与 DOM 去重结果、P95 和截图 |
-| NFC-03 外部故障恢复 | 模拟授权不可达、支付超时、通知延迟和发放中断。已有有效会话仍能浏览，未登录可重试或切换渠道，支付状态未确认时不发放。恢复后按原订单核对，成功仅发一次 | 张启政、李灏文分别提交故障前后会话、订单、交易及权益对照，记录正式渠道验证范围 |
+| NFC-03 外部故障恢复 | 模拟 SMTP 不可达、支付超时、通知延迟和发放中断。已有有效会话仍能浏览，已有账号仍可密码登录，注册／找回恢复后重试，支付状态未确认时不发放。恢复后按原订单核对，成功仅发一次 | 张启政、李灏文分别提交故障前后会话、订单、交易及权益对照，记录正式渠道验证范围 |
 
 **正式负载步骤。** 停止集成测试及占用端口的开发实例，按[私聊压测步骤](chat.md)在本地隔离测试库启动 ChatLoadHarness，另启 Vite，在 frontend 执行 `pnpm test:chat-load`。通过 `CHAT_LOAD_OUTPUT` 为当前提交单独保存报告。用同一控制器单调时钟，从发送前计到接收页 DOM 渲染并确认可见，保留超时、失败和未显示样本。不得用 HTTP 返回耗时或仅成功样本判定。故障注入另跑，影响投递的修改后重跑完整负载。[旧报告](evidence/chat-load/summary.json)仅供对比。
 
@@ -172,3 +172,7 @@
 | | | | | | |
 
 OpenAI Codex 辅助整理测试用例和核对追溯关系。测试执行、结果判定与签署由项目组据实记录。
+
+## 邮箱认证测试追溯
+
+SC-01／SC-19 的自动化用例、实现提交及实际结果见[认证追溯](email-auth-traceability.md)和[测试报告](../testing/email-auth-report.md)。旧第 7 课评审只适用于当时版本；本修订由本次 PR 评审。

@@ -7,7 +7,7 @@
 1. 已登录客户端携带 CSRF 调用 POST /api/v1/chat/socket-tickets，获得 30 秒一次性票据。
 2. 浏览器使用本站同源 wss://主机/api/v1/chat/events?ticket=…，子协议为 campus-chat.v1；本机 dev 可用 ws。握手自然携带 SESSION Cookie。反向代理保留 Upgrade、Connection 与原始 Origin。
 3. 服务端同时校验会话、账号正常、Origin 与 APP_PUBLIC_ORIGIN 完全相同、票据绑定同一用户/会话且未过期未消费。校验和消费原子完成；拒绝来源为空/null、跨源、错误子协议或票据重复。HTTP 401/403 返回前不升级。
-4. URL 票据只用于握手，不是可长期持有的登录 token；在代理访问日志去除 query，应用不打印完整 URL。禁止把 SESSION 或 OAuth token 放在 URL。
+4. URL 票据只用于握手，不是可长期持有的登录 token；在代理访问日志去除 query，应用不打印完整 URL。禁止把 SESSION、密码或验证码 放在 URL。
 
 每次推送前重新检查数据库中的 SESSION/账号状态及事件目标的参与关系，不能仅靠建连时的 Principal。退出、过期、限制时关闭连接；账号或权限变化最迟下一次事件/心跳检查生效，任何业务数据都必须先校验再发送。后台 WebSocket 心跳不延长 HTTP 会话有效期。
 

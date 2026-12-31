@@ -6,16 +6,19 @@ left to right direction
 
 !startsub classes
 package "登录与账号" {
-  class "登录上下文" as LoginContext <<entity>> {
-    state、发起浏览器、渠道、应用标识
-    失效时间、使用状态
-    校验并占用回调()
-    结束本次授权()
+  class "邮箱验证码" as EmailVerification <<entity>> {
+    邮箱、用途、码摘要、到期时间
+    错误次数
+    校验并消费()
+    重发或失效()
   }
-  class "渠道身份" as ChannelIdentity <<entity>> {
-    渠道、应用标识、渠道用户标识
-    定位或建立账号映射()
+  class "邮箱凭据" as EmailCredential <<entity>> {
+    唯一规范化邮箱、账号标识
+    密码哈希、凭据版本
+    验证密码或建立凭据()
+    重置密码并撤销旧会话()
   }
+
   class "本站会话" as SiteSession <<entity>> {
     会话标识、有效期
     建立本站会话()
@@ -59,8 +62,8 @@ package "公开论坛" {
 !endsub
 
 !startsub relations
-LoginContext ..> ChannelIdentity : 核验后取得
-ChannelIdentity "1" -- "1" Account : 定位
+EmailVerification ..> EmailCredential : 注册或重置
+EmailCredential "0..1" -- "1" Account : 归属
 Account "1" -- "0..*" SiteSession : 建立
 Account "1" *-- "1" Profile
 Account "1" -- "0..*" PublicContent : 创作
@@ -70,15 +73,15 @@ Board "1" -- "0..*" Post : 收录
 Post "1" -- "0..*" Comment : 评论
 !endsub
 
-note top of ChannelIdentity
-  渠道、应用标识、渠道用户标识共同唯一。
-  首次登录原子创建普通账号和身份映射。
-  本期每个账号使用一个渠道身份，不跨渠道绑定。
+note top of EmailCredential
+  邮箱去空白并转小写，唯一定位正式账号。
+  凭据和普通账号同事务创建；开发账号可无凭据。
+  重置只更新密码和版本，不改变资料及授权。
 end note
 note bottom of Profile
   头像与昵称／校区分别保存，仅修改本人资料。
   选择和取消只改变界面预览；非法文件或保存失败保留旧头像。
-  再次授权登录不覆盖本站头像、昵称和校区。
+  再次登录或密码重置不覆盖本站头像、昵称和校区。
 end note
 note bottom of Comment
   普通详情只显示可见帖子的可见评论。

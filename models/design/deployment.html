@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>同济校园论坛 · 部署图 | DDD-1.0</title>
+  <title>同济校园论坛 · 部署图 | DDD-1.1</title>
   <style>
     body { margin: 0; background: #e9eef4; color: #173551; font: 16px/1.7 "Segoe UI", "Microsoft YaHei", sans-serif }
     main { max-width: 1280px; margin: 20px auto; background: white }
@@ -24,7 +24,7 @@
 <figure aria-label="部署图，窄屏可左右滚动" tabindex="0">
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="920" viewBox="0 0 1280 920" role="img" aria-labelledby="deployment-title deployment-desc">
   <title id="deployment-title">同济校园论坛与站内私聊系统 · 生产目标部署图</title>
-  <desc id="deployment-desc">电脑和手机浏览器通过 HTTPS 或 WSS 访问服务器 443 入口。Dokploy Traefik 经代理网络访问 web:80，Nginx 在 Compose 内网代理至单实例 backend，后端通过 JDBC 使用 db 与持久卷。支付通知走公网入口，外部登录待接入，支付待真实商户联调。</desc>
+  <desc id="deployment-desc">电脑和手机浏览器通过 HTTPS 或 WSS 访问服务器 443 入口。Dokploy Traefik 经代理网络访问 web:80，Nginx 在 Compose 内网代理至单实例 backend，后端通过 JDBC 使用 db 与持久卷。支付通知走公网入口，SMTP 真实投递单独验收，支付待真实商户联调。</desc>
   <defs>
     <style>
       text { font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif; fill: #142e47; font-size: 18px }
@@ -54,8 +54,8 @@
   <rect width="1280" height="94" fill="#102c47"/>
   <text x="40" y="39" class="title white">同济校园论坛与站内私聊系统</text>
   <text x="41" y="72" class="white">生产目标部署图　/　电脑与手机浏览器 · 单台服务器 · 单个应用实例</text>
-  <text x="1238" y="42" text-anchor="end" class="head white">DDD-1.0</text>
-  <text x="1238" y="71" text-anchor="end" class="tag white">部署设计　/　2026-12-28</text>
+  <text x="1238" y="42" text-anchor="end" class="head white">DDD-1.1</text>
+  <text x="1238" y="71" text-anchor="end" class="tag white">部署设计　/　2026-12-31</text>
 
   <g id="client">
     <text x="40" y="146" class="head">客户端</text>
@@ -79,9 +79,9 @@
     <text x="60" y="557" class="head">支付宝 / 微信支付</text>
     <text x="60" y="585" class="sub">收银台 · 通知 · 查单 · 关单</text>
     <text x="60" y="611" class="remote">待真实商户联调</text>
-    <text x="60" y="668" class="head">QQ / 微信网站登录</text>
-    <text x="60" y="696" class="sub">用户授权 · 渠道身份核验</text>
-    <text x="60" y="723" class="remote">计划接入</text>
+    <text x="60" y="668" class="head">SMTP 验证邮件</text>
+    <text x="60" y="696" class="sub">smtp.qq.com:465 · TLS</text>
+    <text x="60" y="723" class="remote">服务端发送注册／重置码</text>
   </g>
 
   <g id="server">
@@ -94,7 +94,7 @@
       <text x="655" y="216" class="head">Traefik · TLS 终止</text>
       <text x="1161" y="215" class="tag blue" text-anchor="end">Dokploy 自带</text>
       <text x="655" y="248">域名与证书 · 保留 Origin 和升级头</text>
-      <text x="655" y="273" class="sub">页面、接口、登录回调和支付通知共用入口</text>
+      <text x="655" y="273" class="sub">页面、接口和支付通知共用入口</text>
     </g>
     <g id="compose">
       <rect x="544" y="365" width="674" height="448" rx="12" fill="#f1faf8" stroke="#45918b" stroke-width="1.8" stroke-dasharray="8 5"/>
@@ -143,7 +143,7 @@
     <path class="wire" d="M907 769H987"/>
     <text x="947" y="757" class="sub" text-anchor="middle">挂载</text>
     <path class="outside" d="M181 327V472"/>
-    <text x="199" y="389" class="remote">授权 / 支付跳转</text>
+    <text x="199" y="389" class="remote">支付跳转</text>
     <text x="199" y="417" class="sub">浏览器回站</text>
     <path class="outside" d="M324 550H403V268H578"/>
     <text x="453" y="302" text-anchor="middle" class="remote">支付通知</text>
@@ -151,7 +151,7 @@
     <path class="outside" d="M580 609H326"/>
     <text x="441" y="594" text-anchor="middle" class="remote">支付 API · HTTPS</text>
     <path class="outside" d="M580 672H326"/>
-    <text x="441" y="658" text-anchor="middle" class="remote">身份核验 · HTTPS</text>
+    <text x="441" y="658" text-anchor="middle" class="remote">验证码投递 · SMTP/TLS</text>
   </g>
   <g id="legend">
     <path class="wire" d="M40 791H92"/>
