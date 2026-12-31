@@ -2,8 +2,8 @@
 openapi: 3.0.3
 info:
   title: 同济校园论坛 API
-  version: 1.0.0
-  description: 配套 HLD-1.0 的 API 契约，依据 SRS 1.0 及 US-02 头像变更。x-implementation=planned 表示尚未实现；implemented 表示已有代码，不表示完整故事或跨模块验收通过。业务规则、错误码与实施顺序见 contracts/README.md 及 docs/development/implementation-contracts.md。
+  version: 1.1.0
+  description: 配套 HLD-1.0 的 API 契约，依据 SRS 1.0 及后续变更（含邮箱认证取代 QQ/微信登录）。x-implementation=planned 表示尚未实现；implemented 表示已有代码，不表示完整故事或跨模块验收通过。业务规则、错误码与实施顺序见 contracts/README.md 及 docs/development/implementation-contracts.md。
 servers:
   - url: "/api/v1"
 security:
@@ -18,6 +18,150 @@ tags:
   - name: Notifications
   - name: Development
 paths:
+  "/auth/email/codes":
+    post:
+      operationId: requestEmailCode
+      tags: [Auth]
+      summary: 申请邮箱验证码
+      description: 注册用途遇到已注册邮箱返回 409 EMAIL_REGISTERED，提示登录或找回密码；重置用途的未知邮箱仍返回统一 202 且不发送邮件。验证码 10 分钟有效；相同邮箱 60 秒间隔、每小时 5 次；全站每小时 100 次。发送失败返回 503，重发后旧验证码失效。 验证码最多可输错 5 次；注册与重置合计每邮箱 15 分钟 20 次，全站每分钟 300 次。
+      security: []
+      x-implementation: implemented
+      x-user-stories: [US-01, US-21]
+      x-access: public
+      parameters:
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/EmailCodeRequest"
+      responses:
+        "202":
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/EmailCodeReceipt"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "429":
+          "$ref": "#/components/responses/TooManyRequests"
+        "503":
+          "$ref": "#/components/responses/Unavailable"
+  "/auth/email/register":
+    post:
+      operationId: registerEmailAccount
+      tags: [Auth]
+      summary: 验证邮箱并注册普通账号
+      description: 验证 REGISTER 验证码、创建账号并登录，轮换 SESSION 与 CSRF。昵称 2—40 个 Unicode 码点。不接受角色、会员或账号 ID。相同邮箱只创建一次。 验证码最多可输错 5 次；注册与重置合计每邮箱 15 分钟 20 次，全站每分钟 300 次。
+      security: []
+      x-implementation: implemented
+      x-user-stories: [US-01, US-21]
+      x-access: public
+      parameters:
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/EmailRegistration"
+      responses:
+        "201":
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/User"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "429":
+          "$ref": "#/components/responses/TooManyRequests"
+        "503":
+          "$ref": "#/components/responses/Unavailable"
+  "/auth/email/login":
+    post:
+      operationId: loginWithEmail
+      tags: [Auth]
+      summary: 邮箱密码登录
+      description: 邮箱不区分大小写；密码保持原样。错误凭据统一 401 INVALID_CREDENTIALS，受限账号返回 403。每邮箱每 15 分钟最多 10 次，全站每分钟 300 次。成功轮换 SESSION 与 CSRF。 验证码最多可输错 5 次；注册与重置合计每邮箱 15 分钟 20 次，全站每分钟 300 次。
+      security: []
+      x-implementation: implemented
+      x-user-stories: [US-01, US-21]
+      x-access: public
+      parameters:
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/EmailLogin"
+      responses:
+        "200":
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/User"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "429":
+          "$ref": "#/components/responses/TooManyRequests"
+        "503":
+          "$ref": "#/components/responses/Unavailable"
+  "/auth/email/password-reset":
+    post:
+      operationId: resetEmailPassword
+      tags: [Auth]
+      summary: 验证邮箱并重置密码
+      description: 验证 RESET_PASSWORD 验证码，更换密码并撤销该账号所有旧会话（包括私聊连接）；不自动登录。注册码不可用于重置。 验证码最多可输错 5 次；注册与重置合计每邮箱 15 分钟 20 次，全站每分钟 300 次。
+      security: []
+      x-implementation: implemented
+      x-user-stories: [US-01, US-21]
+      x-access: public
+      parameters:
+        - "$ref": "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/EmailPasswordReset"
+      responses:
+        "204":
+          description: 操作成功
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthenticated"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "429":
+          "$ref": "#/components/responses/TooManyRequests"
+        "503":
+          "$ref": "#/components/responses/Unavailable"
   "/auth/options":
     get:
       operationId: getLoginOptions
@@ -167,135 +311,6 @@ paths:
       x-user-stories:
         - US-03
       x-access: active-session-and-resource-authorization
-  "/auth/providers":
-    get:
-      operationId: listLoginProviders
-      tags:
-        - Auth
-      summary: 查询真实登录渠道可用性
-      description: 固定返回 QQ、WECHAT 各一项；只有配置已启用且可用才 enabled=true；不暴露密钥。开发登录能力仍从 /auth/options 读取。
-      x-implementation: planned
-      x-user-stories:
-        - US-01
-        - US-21
-      responses:
-        "200":
-          description: 成功
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/LoginProviders"
-        "400":
-          "$ref": "#/components/responses/BadRequest"
-        "500":
-          "$ref": "#/components/responses/InternalError"
-      security: []
-      x-access: public
-  "/auth/{provider}/start":
-    post:
-      operationId: startSocialLogin
-      tags:
-        - Auth
-      summary: 发起第三方授权登录
-      description: 先取得 CSRF token，绑定匿名会话。生成 256-bit 一次性 state，有效 5 分钟；同一浏览器新发起使旧上下文失效。前端使用顶层 location.assign(authorizationUrl)，不使用 fetch 跟随跨站授权。returnTo 默认 /，仅允许列出的站内路径。
-      x-implementation: planned
-      x-user-stories:
-        - US-01
-        - US-21
-      responses:
-        "200":
-          description: 成功
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/LoginRedirect"
-        "400":
-          "$ref": "#/components/responses/BadRequest"
-        "500":
-          "$ref": "#/components/responses/InternalError"
-        "403":
-          "$ref": "#/components/responses/Forbidden"
-        "429":
-          "$ref": "#/components/responses/TooManyRequests"
-        "503":
-          "$ref": "#/components/responses/Unavailable"
-      security: []
-      parameters:
-        - name: provider
-          in: path
-          required: true
-          schema:
-            "$ref": "#/components/schemas/LoginProvider"
-        - "$ref": "#/components/parameters/CsrfHeader"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              "$ref": "#/components/schemas/LoginStart"
-      x-access: public
-  "/auth/{provider}/callback":
-    get:
-      operationId: completeSocialLogin
-      tags:
-        - Auth
-      summary: 处理登录平台回调
-      description: 浏览器顶层 GET。成功或平台拒绝均返回 303；检查绑定浏览器、渠道、应用、有效期和一次性 state 后，由服务端换取可信身份。失败统一跳转本站 /login?error=固定代码；忽略未经验证的 returnTo，不将平台原文、code 或 token 放入跳转。成功轮换 SESSION 和 CSRF，跳往已保存的 returnTo。
-      x-implementation: planned
-      x-user-stories:
-        - US-01
-        - US-21
-      responses:
-        "303":
-          description: 成功返回保存的站内路径；失败返回 /login?error=AUTH_CANCELLED|AUTH_CONTEXT_INVALID|AUTH_CODE_INVALID|ACCOUNT_RESTRICTED|PROVIDER_UNAVAILABLE|FEATURE_UNAVAILABLE|LOGIN_FAILED。
-          headers:
-            Location:
-              schema:
-                type: string
-                minLength: 1
-                maxLength: 300
-            Set-Cookie:
-              schema:
-                type: string
-              description: 成功时轮换 HttpOnly SESSION；生产 Secure、SameSite=Lax。
-        "500":
-          "$ref": "#/components/responses/InternalError"
-      security: []
-      parameters:
-        - name: code
-          in: query
-          required: false
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 4096
-        - name: state
-          in: query
-          required: false
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
-        - name: error
-          in: query
-          required: false
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
-        - name: error_description
-          in: query
-          required: false
-          schema:
-            type: string
-            minLength: 0
-            maxLength: 1000
-        - name: provider
-          in: path
-          required: true
-          schema:
-            "$ref": "#/components/schemas/LoginProvider"
-      x-access: public
   "/auth/permissions":
     get:
       operationId: getPermissions
@@ -3567,14 +3582,89 @@ components:
           "format": "int64"
           "minimum": 0
           "maximum": 9007199254740991
+    EmailAddress:
+      type: string
+      format: email
+      maxLength: 254
+      pattern: "^[!-~]+$"
+      description: 去除首尾空白后转小写，仅支持 ASCII 邮箱；不自动合并别名。
+    AccountPassword:
+      type: string
+      minLength: 8
+      maxLength: 64
+      writeOnly: true
+      description: 8—64 个 UTF-16 代码单元，保持大小写与空白原样，不允许全空白；存储 PBKDF2 哈希。
+    VerificationCode:
+      type: string
+      pattern: "^[0-9]{6}$"
+      writeOnly: true
+    EmailCodeRequest:
+      type: object
+      additionalProperties: false
+      required: [email, purpose]
+      properties:
+        email:
+          "$ref": "#/components/schemas/EmailAddress"
+        purpose:
+          type: string
+          enum: [REGISTER, RESET_PASSWORD]
+    EmailRegistration:
+      type: object
+      additionalProperties: false
+      required: [email, code, password, displayName]
+      properties:
+        email:
+          "$ref": "#/components/schemas/EmailAddress"
+        code:
+          "$ref": "#/components/schemas/VerificationCode"
+        password:
+          "$ref": "#/components/schemas/AccountPassword"
+        displayName:
+          type: string
+          minLength: 2
+          maxLength: 40
+          description: trim 后按 Unicode 码点计数。
+    EmailLogin:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          "$ref": "#/components/schemas/EmailAddress"
+        password:
+          "$ref": "#/components/schemas/AccountPassword"
+    EmailPasswordReset:
+      type: object
+      additionalProperties: false
+      required: [email, code, password]
+      properties:
+        email:
+          "$ref": "#/components/schemas/EmailAddress"
+        code:
+          "$ref": "#/components/schemas/VerificationCode"
+        password:
+          "$ref": "#/components/schemas/AccountPassword"
+    EmailCodeReceipt:
+      type: object
+      additionalProperties: false
+      required: [retryAfterSeconds]
+      properties:
+        retryAfterSeconds:
+          type: integer
+          minimum: 1
+          description: 前端重发倒计时；受理不代表收件箱已投递成功。
     LoginOptions:
       type: object
       additionalProperties: false
       required:
         - devLoginEnabled
+        - emailVerificationEnabled
       properties:
         devLoginEnabled:
           type: boolean
+        emailVerificationEnabled:
+          type: boolean
+          description: 邮箱验证码服务是否启用；密码登录始终可用。
     Csrf:
       type: object
       additionalProperties: false
@@ -3661,11 +3751,6 @@ components:
         - JIADING
         - HUXI
         - HUBEI
-    LoginProvider:
-      type: string
-      enum:
-        - QQ
-        - WECHAT
     PaymentChannel:
       type: string
       enum:
@@ -3676,55 +3761,6 @@ components:
       minLength: 32
       maxLength: 32
       pattern: "^[0-9a-f]{32}$"
-    ProviderOption:
-      type: object
-      additionalProperties: false
-      required:
-        - provider
-        - enabled
-      properties:
-        provider:
-          "$ref": "#/components/schemas/LoginProvider"
-        enabled:
-          type: boolean
-    LoginProviders:
-      type: object
-      additionalProperties: false
-      required:
-        - items
-      properties:
-        items:
-          type: array
-          items:
-            "$ref": "#/components/schemas/ProviderOption"
-    LoginStart:
-      type: object
-      additionalProperties: false
-      properties:
-        returnTo:
-          type: string
-          minLength: 1
-          maxLength: 200
-          enum:
-            - "/"
-            - "/chat"
-            - "/vip"
-            - "/account"
-    LoginRedirect:
-      type: object
-      additionalProperties: false
-      required:
-        - authorizationUrl
-        - expiresAt
-      properties:
-        authorizationUrl:
-          type: string
-          minLength: 1
-          maxLength: 4096
-          format: uri
-        expiresAt:
-          type: string
-          format: date-time
     PermissionSet:
       type: object
       additionalProperties: false

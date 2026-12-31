@@ -1,6 +1,6 @@
 # 同济校园论坛 API 接口说明
 
-本页对应 OpenAPI 3.0.3 契约版本 `1.0.0` 和 SRS 1.0。表中的接口路径均相对于 `/api/v1`，括号内为 `operationId`。各操作的最新实现状态见 [OpenAPI](openapi.yaml) 的 `x-implementation`，用户故事的验收依据见[用户故事与接口覆盖](story-coverage.md)。
+本页对应 OpenAPI 3.0.3 契约版本 `1.1.0` 和 SRS 1.0。表中的接口路径均相对于 `/api/v1`，括号内为 `operationId`。各操作的最新实现状态见 [OpenAPI](openapi.yaml) 的 `x-implementation`，用户故事的验收依据见[用户故事与接口覆盖](story-coverage.md)。
 
 [认证与会话](#认证与会话) · [用户资料](#用户资料) · [论坛](#论坛) · [私聊](#私聊) · [会员与支付](#会员与支付) · [举报与治理](#举报与治理) · [开发环境](#开发环境)
 
@@ -31,22 +31,27 @@
 
 ## 认证与会话
 
-| 接口                            | 用途（operationId）                                                  | 请求                                                               | 正常响应                                      | 其他状态                |
-| ------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------- | ----------------------- |
-| `GET /auth/options`             | **已实现**。获取开发登录能力（`getLoginOptions`）                    | 公开                                                               | `200 LoginOptions`                            | —                       |
-| `GET /auth/csrf`                | **已实现**。获取当前会话的 CSRF 请求头名称与 token（`getCsrfToken`） | 公开                                                               | `200 Csrf`                                    | —                       |
-| `GET /auth/me`                  | **已实现**。读取当前账号（`getCurrentUser`）                         | 当前会话                                                           | `200 User`                                    | 401、403                |
-| `POST /auth/logout`             | **已实现**。注销当前会话（`logout`）                                 | 当前会话和 CSRF                                                    | `204`                                         | 403                     |
-| `GET /auth/providers`           | 查询 QQ、微信的可用性（`listLoginProviders`）                        | 公开                                                               | `200 LoginProviders`                          | 400、500                |
-| `POST /auth/{provider}/start`   | 发起第三方登录（`startSocialLogin`）                                 | 公开，携带 CSRF。正文可选字段 `returnTo`                           | `200 LoginRedirect`                           | 400、403、429、500、503 |
-| `GET /auth/{provider}/callback` | 处理授权回调（`completeSocialLogin`）                                | 浏览器顶层访问。查询 `code`、`state`、`error`、`error_description` | `303`，返回 `Location`，成功时轮换会话 Cookie | 500                     |
-| `GET /auth/permissions`         | 读取本人实时管理授权（`getPermissions`）                             | 当前会话                                                           | `200 PermissionSet`                           | 400、401、403、500      |
+当前认证采用邮箱，替代原计划 OAuth 端点。具体字段、错误码和配额见[邮箱认证说明](../docs/development/email-auth.md)。
+
+| 邮箱接口                        | operationId          | 输入                                       | 成功响应                                                    |
+| ------------------------------- | -------------------- | ------------------------------------------ | ----------------------------------------------------------- |
+| POST /auth/email/codes          | requestEmailCode     | email、purpose（REGISTER／RESET_PASSWORD） | 202 EmailCodeReceipt；注册邮箱已存在时 409 EMAIL_REGISTERED |
+| POST /auth/email/register       | registerEmailAccount | email、code、password、displayName         | 201 User 并登录                                             |
+| POST /auth/email/login          | loginWithEmail       | email、password                            | 200 User 并登录                                             |
+| POST /auth/email/password-reset | resetEmailPassword   | email、code、password                      | 204 并撤销原会话                                            |
+
+均为匿名可访问、必须携带 CSRF 的写接口。验证码错误 400 INVALID_VERIFICATION_CODE；凭据错误 401 INVALID_CREDENTIALS；账号受限或 CSRF 失败 403；已注册冲突 409 EMAIL_REGISTERED；频率限制 429 RATE_LIMITED；邮件失败／未启用 503 MAIL_UNAVAILABLE／FEATURE_UNAVAILABLE。
+
+| 接口                    | 用途（operationId）                                                  | 请求            | 正常响应            | 其他状态           |
+| ----------------------- | -------------------------------------------------------------------- | --------------- | ------------------- | ------------------ |
+| `GET /auth/options`     | **已实现**。获取开发登录与邮箱验证能力（`getLoginOptions`）          | 公开            | `200 LoginOptions`  | —                  |
+| `GET /auth/csrf`        | **已实现**。获取当前会话的 CSRF 请求头名称与 token（`getCsrfToken`） | 公开            | `200 Csrf`          | —                  |
+| `GET /auth/me`          | **已实现**。读取当前账号（`getCurrentUser`）                         | 当前会话        | `200 User`          | 401、403           |
+| `POST /auth/logout`     | **已实现**。注销当前会话（`logout`）                                 | 当前会话和 CSRF | `204`               | 403                |
+| `GET /auth/permissions` | 读取本人实时管理授权（`getPermissions`）                             | 当前会话        | `200 PermissionSet` | 400、401、403、500 |
 
 - `LoginOptions` 含布尔值 `devLoginEnabled`。`Csrf` 含 `headerName`（固定为 `X-CSRF-TOKEN`）和 `token`。框架返回的 `User` 含 `id`、`displayName`、`status`（`ACTIVE` 或 `RESTRICTED`）。
-- `LoginProviders.items` 固定包含 `QQ`、`WECHAT` 各一项，每项含 `provider` 和 `enabled`。`{provider}` 也使用这两个枚举值。登录发起接口接收 JSON 对象，`returnTo` 默认 `/`，还可选 `/chat`、`/vip` 或 `/account`。
-- `LoginRedirect` 含 `authorizationUrl` 和 `expiresAt`。浏览器将当前页面跳转至 `authorizationUrl`。服务端把一次性 `state` 绑定到浏览器会话、渠道和应用，有效期 5 分钟。同一浏览器再次发起授权会使旧上下文失效。
-- 回调成功后轮换会话和 CSRF，跳到已保存的站内路径。取消或校验失败时跳到 `/login?error=…`，错误码为 `AUTH_CANCELLED`、`AUTH_CONTEXT_INVALID`、`AUTH_CODE_INVALID`、`ACCOUNT_RESTRICTED`、`PROVIDER_UNAVAILABLE`、`FEATURE_UNAVAILABLE` 或 `LOGIN_FAILED`。
-- `PermissionSet` 含 `administrator` 和 `moderatedBoardIds`。会员状态由会员模块独立返回，各模块在服务端重新检查管理授权。
+- 邮箱验证与密码登录不依赖第三方授权回调；成功后轮换会话与 CSRF。只有服务端发送并核验的验证码能够用于注册或重置。
 
 ## 用户资料
 
@@ -59,7 +64,7 @@
 | `GET /users/{userId}/avatar`  | **已实现**。读取指定版本头像（`getUserAvatar`）          | 必填查询 `v`（小写 UUID），有效会话      | `200 image/png`      | 400、401、403、404、500 |
 
 - `PublicUser` 含 `id`、`displayName`、`avatarUrl`、`campus` 和 `membership`（`MembershipView`）。头像或校区未设置时，对应字段可为 `null`。受限账号仍可保留公开作者身份，私聊资格由私聊模块判断。
-- 昵称去除首尾空白后须有 2–40 个码点，校区通过统一的 `GET /campuses` 取值。首次登录可以没有校区，编辑资料时必须同时提交昵称和校区。头像与昵称／校区分别保存，上传头像无需先填写校区。首次登录可使用可信渠道头像；后续 QQ／微信授权不覆盖本站已保存的头像、昵称和校区。
+- 昵称去除首尾空白后须有 2–40 个码点，校区通过统一的 `GET /campuses` 取值。首次登录可以没有校区，编辑资料时必须同时提交昵称和校区。头像与昵称／校区分别保存，上传头像无需先填写校区。首次注册使用默认头像；后续邮箱登录不覆盖本站已保存的头像、昵称和校区。
 
 - 头像上传只接受真实内容与 MIME 一致的 JPEG／PNG，文件至多 2 MiB，宽高各至多 4096 像素。服务端居中裁剪并缩小至不超过 512×512，重编码 PNG 后保存；不保留原始文件名、元数据或附加内容。
 - 上传成功返回 `AvatarResponse`，其中 `avatarUrl` 为服务端生成的同源相对地址；选择和取消只改变本地预览，合法保存后才同步顶部与资料页。非法文件返回 `400 INVALID_AVATAR`，超限返回 `413 AVATAR_TOO_LARGE`，失败保持原头像。

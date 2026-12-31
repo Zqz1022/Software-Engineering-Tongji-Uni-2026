@@ -13,7 +13,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
-@SpringBootTest(properties = "app.dev-login.enabled=false")
+@SpringBootTest(properties = {"app.dev-login.enabled=false", "app.email-auth.enabled=false"})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class DevLoginDisabledIT {
@@ -26,5 +26,18 @@ class DevLoginDisabledIT {
         mvc.perform(post("/api/v1/dev/session").with(csrf())
                 .contentType("application/json").content("{}"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void disabledEmailVerificationCannotSendOrRegisterAndHealthNeedsNoSmtp() throws Exception {
+        mvc.perform(get("/api/v1/auth/options")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.emailVerificationEnabled").value(false));
+        mvc.perform(get("/actuator/health")).andExpect(status().isOk());
+        mvc.perform(post("/api/v1/auth/email/codes").with(csrf()).contentType("application/json")
+                .content("{\"email\":\"disabled@example.com\",\"purpose\":\"REGISTER\"}"))
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("FEATURE_UNAVAILABLE"));
+        mvc.perform(post("/api/v1/auth/email/register").with(csrf()).contentType("application/json")
+                .content("{\"email\":\"disabled@example.com\",\"code\":\"123456\",\"password\":\"test-password\",\"displayName\":\"测试用户\"}"))
+                .andExpect(status().isServiceUnavailable());
     }
 }

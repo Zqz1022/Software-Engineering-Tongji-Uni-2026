@@ -39,6 +39,13 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
       },
       { path: '/login', name: 'login', component: () => import('../modules/auth/LoginPage.vue') },
       {
+        path: '/forgot-password',
+        name: 'forgot-password',
+        component: () => import('../modules/auth/LoginPage.vue'),
+        props: { recovery: true },
+        meta: { publicPage: true },
+      },
+      {
         path: '/',
         component: () => import('../layouts/AuthenticatedLayout.vue'),
         meta: { requiresAuth: true },

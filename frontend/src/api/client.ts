@@ -93,7 +93,16 @@ export type ManagedContentDetail = components['schemas']['ManagedContentDetail']
 export type SystemNotification = components['schemas']['SystemNotification']
 export type SystemNotificationPage = components['schemas']['SystemNotificationPage']
 
+export type EmailRegistration = components['schemas']['EmailRegistration']
+export type EmailLogin = components['schemas']['EmailLogin']
+
 export const api = {
+  requestEmailCode: (input: components['schemas']['EmailCodeRequest']) =>
+    write<components['schemas']['EmailCodeReceipt']>('POST', '/auth/email/codes', input),
+  registerEmail: (input: EmailRegistration) => write<User>('POST', '/auth/email/register', input),
+  loginEmail: (input: EmailLogin) => write<User>('POST', '/auth/email/login', input),
+  resetEmailPassword: (input: components['schemas']['EmailPasswordReset']) =>
+    write<void>('POST', '/auth/email/password-reset', input),
   adminUsers: (page = 1, keyword = '') =>
     request<components['schemas']['AdminUserPage']>(
       '/admin/users?page=' + page + '&keyword=' + encodeURIComponent(keyword),

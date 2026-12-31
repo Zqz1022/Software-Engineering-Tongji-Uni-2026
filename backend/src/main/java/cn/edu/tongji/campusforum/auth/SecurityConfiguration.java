@@ -58,15 +58,15 @@ public class SecurityConfiguration {
     }
 
     @Bean
-    UserDetailsService disablePasswordAccounts() {
+    UserDetailsService disableImplicitPasswordAuthentication() {
         return username -> {
-            throw new UsernameNotFoundException("Password login is not supported");
+            throw new UsernameNotFoundException("Use the email authentication API");
         };
     }
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper json,
-            SecurityContextRepository contextRepository, CsrfTokenRepository csrfRepository) throws Exception {
+            SecurityContextRepository contextRepository, CsrfTokenRepository csrfRepository, EmailAuthService emailAuth) throws Exception {
         var paths = PathPatternRequestMatcher.withDefaults();
         var alipay = paths.matcher(HttpMethod.POST, "/api/v1/payments/alipay/notify");
         var wechat = paths.matcher(HttpMethod.POST, "/api/v1/payments/wechat/notify");
@@ -75,11 +75,15 @@ public class SecurityConfiguration {
                         .requestMatchers(alipay, wechat).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/v1/auth/csrf",
                                 "/api/v1/auth/options").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/dev/session").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/dev/session", "/api/v1/auth/email/codes",
+                                "/api/v1/auth/email/register", "/api/v1/auth/email/login",
+                                "/api/v1/auth/email/password-reset").permitAll()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())
                 .csrf(csrf -> csrf.csrfTokenRepository(csrfRepository).ignoringRequestMatchers(alipay, wechat))
                 .securityContext(context -> context.securityContextRepository(contextRepository))
+                .addFilterAfter(new EmailSessionVersionFilter(emailAuth),
+                        org.springframework.security.web.context.SecurityContextHolderFilter.class)
                 .requestCache(cache -> cache.disable())
                 .httpBasic(basic -> basic.disable())
                 .formLogin(form -> form.disable())

@@ -1,4 +1,17 @@
 spring:
+  mail:
+    host: ${SMTP_HOST:smtp.qq.com}
+    port: ${SMTP_PORT:465}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    default-encoding: UTF-8
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.ssl.enable: true
+      mail.smtp.ssl.checkserveridentity: true
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
   application:
     name: campus-forum
   servlet:
@@ -38,6 +51,10 @@ server:
     include-message: never
     include-stacktrace: never
 management:
+  health:
+    mail:
+      # SMTP outages must not restart an otherwise healthy forum container.
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -50,6 +67,9 @@ mybatis:
     map-underscore-to-camel-case: true
     arg-name-based-constructor-auto-mapping: true
 app:
+  email-auth:
+    enabled: ${EMAIL_AUTH_ENABLED:false}
+    code-secret: ${EMAIL_CODE_SECRET:}
   payments:
     test-double:
       enabled: false

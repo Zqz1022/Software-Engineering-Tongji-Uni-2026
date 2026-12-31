@@ -12,4 +12,8 @@
 | [backup.sh](backup.sh) | 按实际 Compose 项目标签选择数据库，导出至持久目录 |
 | [tests/backup-test.sh](tests/backup-test.sh) | 不连接真实 Docker 的备份成功／失败回归检查 |
 
-不再使用 Caddy 或额外的 HTTPS Compose 叠加文件。开发环境继续按根目录 README 启动；当前生产配置关闭开发登录、模拟支付和真实支付渠道，真实 QQ／微信登录尚待接入。
+不再使用 Caddy 或额外的 HTTPS Compose 叠加文件。开发环境继续按根目录 README 启动；当前生产配置关闭开发登录、模拟支付和真实支付渠道，注册与找回密码可按[邮箱认证配置](../docs/development/email-auth.md)启用，邮箱密码登录不依赖 QQ／微信网页应用。
+
+## 邮箱注册与密码找回
+
+依照[邮箱配置及验收](../docs/development/email-auth.md)在 Dokploy Environment 填写 SMTP_USERNAME、SMTP_PASSWORD、EMAIL_CODE_SECRET，并设 EMAIL_AUTH_ENABLED=true 后重新部署。默认关闭验证码服务；已有邮箱账号仍可用密码登录。不要在 Git 或前端配置授权码。注册只产生普通账号，首次管理员需由维护者受控授权，注册接口不提供角色自选。实际发件验证前，不将容器健康标记当作 SMTP 送达成功。

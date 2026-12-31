@@ -3,6 +3,8 @@ import { computed, ref } from 'vue'
 import {
   api,
   ApiError,
+  type EmailLogin,
+  type EmailRegistration,
   type MembershipView,
   type PermissionSet,
   type PublicUser,
@@ -74,6 +76,20 @@ export const useSessionStore = defineStore('session', () => {
     user.value = await api.devLogin(userId)
   }
 
+  async function loginEmail(input: EmailLogin) {
+    const account = await api.loginEmail(input)
+    profile.value = null
+    permissions.value = null
+    user.value = account
+  }
+
+  async function registerEmail(input: EmailRegistration) {
+    const account = await api.registerEmail(input)
+    profile.value = null
+    permissions.value = null
+    user.value = account
+  }
+
   async function logout() {
     await api.logout()
     user.value = null
@@ -96,5 +112,7 @@ export const useSessionStore = defineStore('session', () => {
     restore,
     login,
     logout,
+    loginEmail,
+    registerEmail,
   }
 })
