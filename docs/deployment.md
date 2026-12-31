@@ -18,7 +18,7 @@ flowchart LR
 
 后端保持一个实例。当前私聊连接注册表位于进程内，不能直接水平扩容。数据库、会话、头像和审计数据保存在 MySQL 命名卷；容器重建保留数据，但改项目名会使用另一个卷。健康检查控制启动顺序，`unhealthy` 本身不会触发 Docker 自动重启，仍需关注 Dokploy 状态与日志。
 
-生产环境始终关闭开发账号登录和模拟支付，模板也关闭全部真实支付渠道。当前可公开访问 `/about`、`/terms`、`/privacy` 和 `/login`；QQ／微信真实登录尚未实现，部署成功后仍不能用开发账号进入论坛。不要为了演示在公网打开开发登录。正式登录、管理员初始化及支付的后续要求见第 10 节。
+生产环境始终关闭开发账号登录和模拟支付，模板也关闭全部真实支付渠道。当前可公开访问 `/about`、`/terms`、`/privacy`、`/login` 和 `/forgot-password`；按[邮箱配置](development/email-auth.md)启用 SMTP 验证后可注册，已有邮箱账号可密码登录。首次正式管理员使用邮箱账号执行一次性初始化，见第 10 节。
 
 ## 2. 准备服务器、DNS 与 Dokploy
 
@@ -219,9 +219,9 @@ docker exec "${restore_ids[0]}" sh -c \
 
 ## 10. 登录、支付与正式使用
 
-公开页面可用于介绍项目；站点上线不等于通过 QQ／微信平台审核。确定实际主体、联系渠道、域名及数据存储地域后，核对[公开页面维护说明](development/public-site.md)、协议与隐私披露。
+公开页面用于介绍项目。确定实际主体、联系渠道、域名及数据存储地域后，核对[公开页面维护说明](development/public-site.md)、协议与隐私披露；现行邮箱认证不需要 QQ／微信网页应用审核。
 
-真实登录由 US-01／US-21 继续接入，包含平台申请、实际回调、渠道身份映射及生产会话验证。当前约定的 `/api/v1/auth/QQ/callback`、`/api/v1/auth/WECHAT/callback` 尚未实现。真实登录建号后按 [US-17 首次正式管理员](development/us17-administration.md#首次正式管理员)完成一次性初始化，不预置开发管理员。
+正式账号按[邮箱认证说明](development/email-auth.md)注册，部署时配置 EMAIL_AUTH_ENABLED、SMTP_USERNAME、SMTP_PASSWORD、EMAIL_CODE_SECRET，并留存真实投递和账号流程验收。首次管理员按 [US-17 初始化步骤](development/us17-administration.md#首次正式管理员)设置：目标必须为已完成邮箱验证注册且 ACTIVE 的账号，数据库中不能已有正常管理员；命令检查 email_credential，授权和初始化审计同事务完成，不再依赖第三方身份表，也不预置开发管理员。
 
 真实支付保持关闭，待各产品取得相应资格、配置受控凭据并完成通知验签、查单、权益发放及失败补偿验证后逐项启用。微信 H5 的真实客户端 IP 与可信代理链仍需商户联调，不能仅因采用 Traefik 就认定已完成。外部接入约束见[外部集成说明](development/external-integrations.md)。
 

@@ -84,9 +84,9 @@ V13__platform_administration.sql 新增 administration_guard 固定互斥行、�
 
 ## 首次正式管理员
 
-部署初始化命令仅在不存在正常管理员时可运行，目标必须为真实 QQ／微信渠道已创建且 ACTIVE 的账号。当前 main 尚未提供真实身份映射迁移时命令明确拒绝，不能用开发账号冒充真实初始化。
+部署初始化命令仅在不存在正常管理员时可运行，目标必须是通过[邮箱验证码注册](email-auth.md)创建且 ACTIVE 的账号。V19 的 email_credential 只在邮箱验证与建号成功的同一事务中写入；初始化以该凭据确认资格，不再依赖旧 external_identity。开发预置账号没有邮箱凭据，申请过验证码但未完成注册也不具备资格。
 
-在已配置生产数据库和真实身份映射的部署环境执行：
+先部署包含本修复且已执行 V19 的版本，完成邮箱注册及密码登录，并通过本人 GET /api/v1/auth/me 核对账号 id；由有服务器权限的维护者确认目标。在已配置生产数据库的部署环境执行：
 
 ```sh
 java -jar backend/target/campus-forum-0.0.1-SNAPSHOT.jar \
@@ -97,14 +97,40 @@ java -jar backend/target/campus-forum-0.0.1-SNAPSHOT.jar \
   --app.admin-bootstrap.operator='实际执行人及初始化原因'
 ```
 
-参数中的账号编号应替换成真实整数。命令锁定同一 administration_guard，授予权限并追加 INITIALIZE_ADMINISTRATOR 审计，成功后退出临时应用。不提供公开初始化 HTTP 接口，不将 enabled 开关长期写入部署配置。
+Dokploy／Docker 部署可在已核实的 backend 容器内执行下列命令，沿用容器的生产配置。它启动一个临时 JVM，成功后只退出该进程，现有后端继续运行：
+
+```sh
+docker exec 已核实的backend容器名 java -jar /app/app.jar \
+  --server.address=127.0.0.1 --server.port=0 \
+  --app.admin-bootstrap.enabled=true \
+  --app.admin-bootstrap.user-id=已核实的账号编号 \
+  --app.admin-bootstrap.operator='实际执行人及初始化原因'
+```
+
+参数中的账号编号应替换成真实整数。命令锁定同一 administration_guard，授予权限并追加 INITIALIZE_ADMINISTRATOR 审计，成功后退出临时应用；授权与审计同事务，审计失败时权限回滚，可排除故障后重试。同一或不同账号并发初始化只能一方成功；已有正常管理员时再次执行返回 ADMIN_BOOTSTRAP_UNAVAILABLE。受限账号和无邮箱凭据的账号同样被拒绝。后续管理员由已授权管理员在管理工作台授予，不重复使用初始化命令。
+
+完成后刷新当前账号页面，GET /api/v1/auth/permissions 应返回 administrator=true，可进入管理工作台并查看初始化审计；移除最后一位正常管理员仍被保护。不提供公开初始化 HTTP 接口，不将 enabled 开关长期写入部署配置，也不为开发账号人工插入邮箱凭据。
 
 ## 验证入口
 
 - AdministrationIT：账号／版主／VIP 越权，实时角色，账号限制恢复，最后管理员并发保护，板块可见性，私信选择集与管理员授权隔离、双管理员并发，撤回，幂等处置，审计／通知故障回滚。
+- AdminBootstrapIT：邮箱验证注册→密码登录→首次管理员授权→原会话权限生效；无凭据／受限／已有管理员拒绝，同账号与不同账号并发仅一次授权，审计失败回滚和重试、最后管理员保护。邮件投递使用替身，数据库与认证服务真实执行。
 - AdminPages.test.ts：完整证据及纯文本展示，撤回／撤销授权后清空敏感数据，异步旧响应隔离，角色与板块表单。
 - administration.spec.ts：真实开发管理员的板块管理／审计及私信举报闭环，包括账号限制时 WebSocket 关闭和恢复后的通知。
 - 验证使用独立数据库及临时服务端口，不运行在日常开发数据库。
+
+## 邮箱账号首次管理员修复验证（2026-12-31）
+
+- 原因：main c6dd621 的初始化仍要求 external_identity，但邮箱注册写入 V19 的 email_credential。新增成功路径用例先在旧实现上复现 ADMIN_BOOTSTRAP_UNAVAILABLE，再修正资格检查；保留原有 ACTIVE、已有管理员、互斥锁和审计事务约束。
+- 在 backend 使用本地 test-db 的专用库执行：
+
+  ```sh
+  TEST_DB_URL='jdbc:mysql://127.0.0.1:3308/campus_forum_admin_bootstrap_test?connectionTimeZone=UTC' \
+    ./mvnw --batch-mode -Dit.test=AdminBootstrapIT,AdministrationIT,EmailAuthIT verify
+  ```
+
+- 结果：102 项单元测试、46 项集成测试通过，失败／错误／跳过均为 0；其中 [AdminBootstrapIT](../../backend/src/test/java/cn/edu/tongji/campusforum/moderation/AdminBootstrapIT.java) 新增 7 项，AdministrationIT 24 项，EmailAuthIT 15 项。打包成功；JaCoCo 中 DatabaseAccountAdministration.initialize 的 7 行、6 个分支均覆盖，不代表全仓覆盖率。
+- 没有新增接口或迁移，沿用 V19；本地专用库从空库完成 V1—V19 迁移。真实 SMTP 投递和生产命令仍由部署负责人验收，以上测试使用邮件替身及真实 MySQL、注册／登录服务和会话；本轮未执行线上授权或前端浏览器测试。
 
 ## 第一阶段验证记录（2026-12-23，合并会员功能前）
 
