@@ -15,18 +15,15 @@
 | --- | --- | --- |
 | app_user（已有） | id；display_name VARCHAR(80)；status ACTIVE/RESTRICTED；created_at；新增 avatar_url VARCHAR(2048) 可空、campus VARCHAR(16) 可空、administrator BOOLEAN 默认 false、updated_at | API 昵称 2—40 码点；不要求昵称唯一；校区 CHECK 为四个代码或 null；id 不复用 |
 | user_avatar（V4） | user_id FK app_user 主键；version CHAR(36) ASCII/binary；image MEDIUMBLOB；updated_at DATETIME(3) | 每人一张当前 PNG，事务内替换图片和 app_user.avatar_url；版本变化，旧 URL 返回 404；读取需正常账号 |
-| external_identity | id；user_id FK app_user；provider QQ/WECHAT；app_id VARCHAR(128)；subject VARCHAR(255)；created_at | UNIQUE(provider,app_id,subject)；UNIQUE(user_id)（本期无渠道绑定）；无 password/access_token 列 |
-| oauth_context | state_hash CHAR(64)；session_hash CHAR(64)；provider；app_id；return_to VARCHAR(200)；expires_at；consumed_at 可空 | state_hash 主键；每次发起撤销该浏览器旧上下文；state 为 32 字节 CSPRNG，以 base64url 发送，仅存 SHA-256；过期记录定期清理 |
+| email_credential（V19） | user_id FK app_user 主键；email VARCHAR(254) ASCII/binary UNIQUE；password_hash VARCHAR(256)；version BIGINT | 邮箱规范化小写，密码加盐 PBKDF2；版本防止重置后的旧会话复活 |
+| email_verification（V19） | email；purpose REGISTER/RESET_PASSWORD；code_hash CHAR(64)；expires_at；attempts | 联合主键(email,purpose)；HMAC-SHA256；验证锁定行，最多 5 次错误，成功删除 |
+| auth_rate_limit（V19） | bucket CHAR(64) 主键；window_start；hits | 独立事务锁行累计，失败也计数；不依赖应用内存或 Redis |
 | user_board_role | user_id FK；board_id FK forum_board；created_at | 联合主键(user_id,board_id)；管理员 flag 独立于板块授权；VIP 不存入此表 |
 | administration_guard | id TINYINT，固定 1 | 管理员授予、移除、限制事务先锁此行，再核对至少一个 ACTIVE 管理员 |
 
-首次授权：state 在短事务内原子标记已消费后，再调用外部平台；失败必须重新发起，不能复用 state。外部调用不持有数据库锁。得到可信 subject 后，在一个建号事务中插入 app_user + external_identity；唯一冲突回滚整个候选事务（不能遗留孤儿用户），在新事务读既有映射并检查账号状态。不同浏览器合法授权并发只产生一个账号。
+当前认证采用 [邮箱验证](email-auth.md)，覆盖原 external_identity／oauth_context 的目标设计；数据库真实增量为 V19。注册在验证码行锁下创建 app_user 与 email_credential，消费验证码及建号同事务；唯一邮箱约束保证单一账号，非业务异常回滚全部写入。错码累计通过业务异常提交保留。重置锁验证码再锁凭据，更新密码和版本、消费码并删除旧 JDBC 会话。注册和重置的验证码不混用。
 
-已有映射不刷新本站头像/昵称/校区/角色。首次昵称采用可用渠道昵称，trim 后长度不合法则使用“校园用户”+本地 ID；首次渠道头像只允许可信 HTTPS URL 或 null；用户上传后使用服务端生成的本站相对地址，前端加载失败回默认图标。头像上传在用户锁下原子替换 user_avatar 与 avatar_url，不保存原始文件名和元数据。平台 token 仅用于本次服务端身份请求，不写业务表、日志或 Cookie。
-
-建号事务提交且账号正常后，通过统一 SessionLoginService 建立会话，轮换 session ID、清除旧 CSRF 并保存 SecurityContext。如果会话保存失败，账号可以已存在，但不得向浏览器报告登录成功；重新登录复用映射。
-
-管理员初始化采用部署任务中的一次性运维命令：仅当不存在正常管理员时将已通过真实渠道创建的指定账号授予管理员，在事务中锁 administration_guard 并写审计；不提供公开 bootstrap API、不在正式迁移中硬编码成员 ID。该命令由治理功能 PR 实现并记录执行人。开发角色数据仅放 dev/test。
+已有账号登录不刷新本站头像／昵称／校区／角色。首次头像与校区为空，使用默认头像，后续通过 US-02 编辑。生产迁移不种开发账号或管理员。详细限制与并发规则见[邮箱认证](email-auth.md)。
 
 ## 3. 论坛（刘笑云）
 

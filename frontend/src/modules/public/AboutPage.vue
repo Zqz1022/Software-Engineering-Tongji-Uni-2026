@@ -18,7 +18,9 @@ import { publicSite } from './site'
           >
           <a href="#features">看看有哪些功能 <span aria-hidden="true">↓</span></a>
         </div>
-        <p class="availability">目前提供项目展示，账号登录与在线充值暂未开放。</p>
+        <p class="availability">
+          账号使用邮箱注册与登录；注册开放状态以登录页为准，在线充值暂未开放。
+        </p>
       </div>
       <figure class="hero-preview">
         <a href="/previews/forum.jpg" target="_blank" rel="noopener" aria-label="查看广场界面大图">

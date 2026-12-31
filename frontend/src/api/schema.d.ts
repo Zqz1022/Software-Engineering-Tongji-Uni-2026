@@ -1,4 +1,84 @@
 export interface paths {
+    "/auth/email/codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 申请邮箱验证码
+         * @description 统一受理；不透露邮箱是否已注册。验证码 10 分钟有效；相同邮箱 60 秒间隔、每小时 5 次；全站每小时 100 次。发送失败返回 503，重发后旧验证码失效。 验证码最多可输错 5 次；注册与重置合计每邮箱 15 分钟 20 次，全站每分钟 300 次。
+         */
+        post: operations["requestEmailCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/email/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 验证邮箱并注册普通账号
+         * @description 验证 REGISTER 验证码、创建账号并登录，轮换 SESSION 与 CSRF。昵称 2—40 个 Unicode 码点。不接受角色、会员或账号 ID。相同邮箱只创建一次。 验证码最多可输错 5 次；注册与重置合计每邮箱 15 分钟 20 次，全站每分钟 300 次。
+         */
+        post: operations["registerEmailAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/email/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 邮箱密码登录
+         * @description 邮箱不区分大小写；密码保持原样。错误凭据统一 401 INVALID_CREDENTIALS，受限账号返回 403。每邮箱每 15 分钟最多 10 次，全站每分钟 300 次。成功轮换 SESSION 与 CSRF。 验证码最多可输错 5 次；注册与重置合计每邮箱 15 分钟 20 次，全站每分钟 300 次。
+         */
+        post: operations["loginWithEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/email/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 验证邮箱并重置密码
+         * @description 验证 RESET_PASSWORD 验证码，更换密码并撤销该账号所有旧会话（包括私聊连接）；不自动登录。注册码不可用于重置。 验证码最多可输错 5 次；注册与重置合计每邮箱 15 分钟 20 次，全站每分钟 300 次。
+         */
+        post: operations["resetEmailPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/options": {
         parameters: {
             query?: never;
@@ -102,66 +182,6 @@ export interface paths {
          * @description 要求有效会话和正常账号状态，按 sort_order 与 id 排序。
          */
         get: operations["listBoards"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/providers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 查询真实登录渠道可用性
-         * @description 固定返回 QQ、WECHAT 各一项；只有配置已启用且可用才 enabled=true；不暴露密钥。开发登录能力仍从 /auth/options 读取。
-         */
-        get: operations["listLoginProviders"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/{provider}/start": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 发起第三方授权登录
-         * @description 先取得 CSRF token，绑定匿名会话。生成 256-bit 一次性 state，有效 5 分钟；同一浏览器新发起使旧上下文失效。前端使用顶层 location.assign(authorizationUrl)，不使用 fetch 跟随跨站授权。returnTo 默认 /，仅允许列出的站内路径。
-         */
-        post: operations["startSocialLogin"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/{provider}/callback": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 处理登录平台回调
-         * @description 浏览器顶层 GET。成功或平台拒绝均返回 303；检查绑定浏览器、渠道、应用、有效期和一次性 state 后，由服务端换取可信身份。失败统一跳转本站 /login?error=固定代码；忽略未经验证的 returnTo，不将平台原文、code 或 token 放入跳转。成功轮换 SESSION 和 CSRF，跳往已保存的 returnTo。
-         */
-        get: operations["completeSocialLogin"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1412,8 +1432,43 @@ export interface components {
             /** Format: int64 */
             unreadCount: number;
         };
+        /**
+         * Format: email
+         * @description 去除首尾空白后转小写，仅支持 ASCII 邮箱；不自动合并别名。
+         */
+        EmailAddress: string;
+        /** @description 8—64 个 UTF-16 代码单元，保持大小写与空白原样，不允许全空白；存储 PBKDF2 哈希。 */
+        AccountPassword: string;
+        VerificationCode: string;
+        EmailCodeRequest: {
+            email: components["schemas"]["EmailAddress"];
+            /** @enum {string} */
+            purpose: "REGISTER" | "RESET_PASSWORD";
+        };
+        EmailRegistration: {
+            email: components["schemas"]["EmailAddress"];
+            code: components["schemas"]["VerificationCode"];
+            password: components["schemas"]["AccountPassword"];
+            /** @description trim 后按 Unicode 码点计数。 */
+            displayName: string;
+        };
+        EmailLogin: {
+            email: components["schemas"]["EmailAddress"];
+            password: components["schemas"]["AccountPassword"];
+        };
+        EmailPasswordReset: {
+            email: components["schemas"]["EmailAddress"];
+            code: components["schemas"]["VerificationCode"];
+            password: components["schemas"]["AccountPassword"];
+        };
+        EmailCodeReceipt: {
+            /** @description 前端重发倒计时；受理不代表收件箱已投递成功。 */
+            retryAfterSeconds: number;
+        };
         LoginOptions: {
             devLoginEnabled: boolean;
+            /** @description 邮箱验证码服务是否启用；密码登录始终可用。 */
+            emailVerificationEnabled: boolean;
         };
         Csrf: {
             /** @enum {string} */
@@ -1450,27 +1505,8 @@ export interface components {
         /** @enum {string} */
         Campus: "SIPING" | "JIADING" | "HUXI" | "HUBEI";
         /** @enum {string} */
-        LoginProvider: "QQ" | "WECHAT";
-        /** @enum {string} */
         PaymentChannel: "ALIPAY" | "WECHAT_PAY";
         OrderId: string;
-        ProviderOption: {
-            provider: components["schemas"]["LoginProvider"];
-            enabled: boolean;
-        };
-        LoginProviders: {
-            items: components["schemas"]["ProviderOption"][];
-        };
-        LoginStart: {
-            /** @enum {string} */
-            returnTo?: "/" | "/chat" | "/vip" | "/account";
-        };
-        LoginRedirect: {
-            /** Format: uri */
-            authorizationUrl: string;
-            /** Format: date-time */
-            expiresAt: string;
-        };
         PermissionSet: {
             administrator: boolean;
             moderatedBoardIds: number[];
@@ -2349,6 +2385,136 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    requestEmailCode: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 由 /auth/csrf 返回的 token；登录或注销后重新获取。 */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description 操作成功 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailCodeReceipt"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    registerEmailAccount: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 由 /auth/csrf 返回的 token；登录或注销后重新获取。 */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailRegistration"];
+            };
+        };
+        responses: {
+            /** @description 操作成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    loginWithEmail: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 由 /auth/csrf 返回的 token；登录或注销后重新获取。 */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailLogin"];
+            };
+        };
+        responses: {
+            /** @description 操作成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    resetEmailPassword: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 由 /auth/csrf 返回的 token；登录或注销后重新获取。 */
+                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailPasswordReset"];
+            };
+        };
+        responses: {
+            /** @description 操作成功 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     getLoginOptions: {
         parameters: {
             query?: never;
@@ -2502,91 +2668,6 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
-        };
-    };
-    listLoginProviders: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 成功 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LoginProviders"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    startSocialLogin: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description 由 /auth/csrf 返回的 token；登录或注销后重新获取。 */
-                "X-CSRF-TOKEN": components["parameters"]["CsrfHeader"];
-            };
-            path: {
-                provider: components["schemas"]["LoginProvider"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LoginStart"];
-            };
-        };
-        responses: {
-            /** @description 成功 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LoginRedirect"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            403: components["responses"]["Forbidden"];
-            429: components["responses"]["TooManyRequests"];
-            500: components["responses"]["InternalError"];
-            503: components["responses"]["Unavailable"];
-        };
-    };
-    completeSocialLogin: {
-        parameters: {
-            query?: {
-                code?: string;
-                state?: string;
-                error?: string;
-                error_description?: string;
-            };
-            header?: never;
-            path: {
-                provider: components["schemas"]["LoginProvider"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 成功返回保存的站内路径；失败返回 /login?error=AUTH_CANCELLED|AUTH_CONTEXT_INVALID|AUTH_CODE_INVALID|ACCOUNT_RESTRICTED|PROVIDER_UNAVAILABLE|FEATURE_UNAVAILABLE|LOGIN_FAILED。 */
-            303: {
-                headers: {
-                    Location?: string;
-                    /** @description 成功时轮换 HttpOnly SESSION；生产 Secure、SameSite=Lax。 */
-                    "Set-Cookie"?: string;
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            500: components["responses"]["InternalError"];
         };
     };
     getPermissions: {

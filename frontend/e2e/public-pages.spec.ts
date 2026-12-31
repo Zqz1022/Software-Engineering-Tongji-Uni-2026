@@ -42,7 +42,7 @@ test('登录页可阅读介绍和协议，业务与管理路由仍要求登录',
       contentType: 'application/json',
       body: JSON.stringify(
         route.request().url().endsWith('/auth/options')
-          ? { devLoginEnabled: false }
+          ? { devLoginEnabled: false, emailVerificationEnabled: false }
           : { code: 'UNAUTHENTICATED', message: '请先登录', status: 401 },
       ),
     }),
@@ -69,7 +69,7 @@ test('公开页面与登录页适配手机，图片可打开完整版本', async
   await page.route('**/api/v1/**', (route) =>
     route.fulfill({
       contentType: 'application/json',
-      body: JSON.stringify({ devLoginEnabled: false }),
+      body: JSON.stringify({ devLoginEnabled: false, emailVerificationEnabled: false }),
     }),
   )
   for (const path of ['/about', '/terms', '/privacy', '/login']) {

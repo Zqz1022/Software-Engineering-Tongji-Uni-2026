@@ -1,17 +1,19 @@
 # 开发接口契约
 
-[openapi.yaml](openapi.yaml) 是 HTTP 接口的唯一维护入口，当前版本为 `1.0.0`，对应 SRS 1.0。前端 `src/api/schema.d.ts` 由它生成，不手工维护。契约描述目标行为；`x-implementation: planned` 表示尚未实现，不能因为出现在类型文件中就直接调用或宣称验收完成。
+[openapi.yaml](openapi.yaml) 是 HTTP 接口的唯一维护入口，当前版本为 `1.1.0`，对应 SRS 1.0。前端 `src/api/schema.d.ts` 由它生成，不手工维护。契约描述目标行为；`x-implementation: planned` 表示尚未实现，不能因为出现在类型文件中就直接调用或宣称验收完成。
 
 本版随[第 6 课接口设计](../docs/design/interface-design.md)与[设计评审单](../docs/reviews/lesson06-design-review.md)确认；1.0.0 是接口设计版本，`/api/v1` 路径与现有 Schema 保持一致。后续变更记录见接口设计说明。
 
 ## 阅读入口与当前状态
+
+2026-12-31：按[认证变更](../docs/requirements/changes/CR-2026-12-31-email-auth.md)实现四个邮箱认证端点，移除原 planned OAuth 接口与类型。使用方法见[邮箱认证](../docs/development/email-auth.md)，其余资源模型和 /api/v1 前缀保持。
 
 - [按模块阅读 API](api-reference.md)：各操作的请求、响应、权限和业务规则。
 - [故事与接口覆盖](story-coverage.md)：28 条 US 的负责人和 operationId。
 - [四人实施约定](../docs/development/implementation-contracts.md)：模块依赖、跨模块服务、页面及联调顺序。
 - [数据设计](../docs/development/data-design.md)：表、字段、唯一约束、事务与状态。
 - [私聊事件说明](chat-events.md)及[事件 JSON Schema](chat-events.schema.json)：WebSocket 与重连。
-- [外部集成](../docs/development/external-integrations.md)：QQ／微信登录、两种支付的协议与配置。
+- [外部集成](../docs/development/external-integrations.md)：邮件、两种支付的协议与配置。
 - [开发验收清单](../docs/development/acceptance-matrix.md)：每个人要交付的正常、失败、权限和并发证据。
 
 原框架的 6 个 HTTP 操作标记为 `implemented`：GET /auth/options、/auth/csrf、/auth/me、/boards，POST /auth/logout、/dev/session；这仅指已有代码，不代表用户故事完成。US-02 另实现 GET/PATCH /users/me/profile、GET /users/{userId}/profile 、GET /campuses，以及 PUT /users/me/avatar、GET /users/{userId}/avatar；会员展示读取基础不代表 US-25 完成。私聊模块另实现会话、历史、发送、已读、拉黑、一次性票据及只读 WebSocket 共 11 个操作。实现不代表故事已完成跨模块验收，完整操作说明见 [私聊实现与验收](../docs/development/chat.md)。开发登录不是 QQ／微信授权适配器。
@@ -50,7 +52,7 @@ pnpm typecheck
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 路径与格式 | `/api/v1`；通常 application/json；成功为资源或列表，204 无正文。登录回调、支付通知和 WebSocket 握手按各自协议。                                                                                  |
 | 认证       | HttpOnly 的 SESSION Cookie，生产 Secure、SameSite=Lax；前后端同源。客户端不存储登录平台 token。除标明 public 的登录入口及签名通知外均需有效会话、正常账号。                                      |
-| CSRF       | GET /auth/csrf 后，POST/PUT/PATCH/DELETE 携带 Cookie 和 X-CSRF-TOKEN；匿名登录发起也要求 token。登录／注销后重新获取。只对两条精确支付通知路径豁免；OAuth GET 回调使用浏览器绑定的一次性 state。 |
+| CSRF       | GET /auth/csrf 后，POST/PUT/PATCH/DELETE 携带 Cookie 和 X-CSRF-TOKEN；匿名登录发起也要求 token。登录／注销后重新获取。只对两条精确支付通知路径豁免；注册、登录、发码、重置均需要 CSRF。          |
 | 参数       | 自有 JSON 请求拒绝未知字段；不得接受客户端作者、购买者、角色或支付结果。外部通知允许平台附加字段并按平台协议验签。                                                                               |
 | ID         | 已有 User.id 保持整数兼容；所有数字 ID 和 sequence 在 1…9007199254740991 内；请求 UUID 为标准 UUID 字符串；订单 ID 是 32 位小写十六进制。                                                        |
 | 文本       | 纯文本，页面转义输出；昵称 trim 后 2—40、标题 trim 后 1—120、帖子正文 1—20000、评论/消息 1—2000 个 Unicode 码点。正文保留原文，拒绝纯空白；使用 codePointCount／Array.from，而非 UTF-16 length。 |
@@ -83,7 +85,7 @@ US-02 已将 requireActive 的受限错误改为 ACCOUNT_RESTRICTED，并补充�
 
 US-17 私信举报由正常管理员直接核查与处置，不再提供分派接口或分派筛选；撤回返回 404，另一管理员抢先结案返回 409 REPORT_ALREADY_RESOLVED。删除板块必须先停用，否则返回 409 BOARD_NOT_DISABLED；删除保留历史内容和审计。部署初始化的 ADMIN_BOOTSTRAP_UNAVAILABLE 仅用于拒绝已有正常管理员或目标缺少真实身份的初始化命令，不提供对应 HTTP 入口。
 
-OAuth 回调固定跳转错误码为 AUTH_CANCELLED、AUTH_CONTEXT_INVALID、AUTH_CODE_INVALID、ACCOUNT_RESTRICTED、PROVIDER_UNAVAILABLE、FEATURE_UNAVAILABLE、LOGIN_FAILED。登录页给出可读提示；不得转发平台 error_description 原文。支付通知应答不采用本表，按 OpenAPI 中的渠道定义执行。
+邮箱认证错误码为 INVALID_CREDENTIALS、INVALID_VERIFICATION_CODE、EMAIL_REGISTERED、MAIL_UNAVAILABLE、FEATURE_UNAVAILABLE、ACCOUNT_RESTRICTED、RATE_LIMITED。邮件提供方原始错误不返回给客户端。支付通知应答不采用本表，按 OpenAPI 中的渠道定义执行。
 
 ## 示例
 

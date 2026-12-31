@@ -14,15 +14,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
     private final UserService users;
     private final boolean devLoginEnabled;
+    private final EmailAuthService emailAuth;
 
-    public AuthController(UserService users, @Value("${app.dev-login.enabled:false}") boolean devLoginEnabled) {
+    public AuthController(UserService users, @Value("${app.dev-login.enabled:false}") boolean devLoginEnabled, EmailAuthService emailAuth) {
         this.users = users;
+        this.emailAuth = emailAuth;
         this.devLoginEnabled = devLoginEnabled;
     }
 
     @GetMapping("/options")
     public LoginOptions options() {
-        return new LoginOptions(devLoginEnabled);
+        return new LoginOptions(devLoginEnabled, emailAuth.verificationEnabled());
     }
 
     @GetMapping("/csrf")
@@ -35,6 +37,6 @@ public class AuthController {
         return users.requireActive(Long.parseLong(principal.getName()));
     }
 
-    public record LoginOptions(boolean devLoginEnabled) {}
+    public record LoginOptions(boolean devLoginEnabled, boolean emailVerificationEnabled) {}
     public record CsrfResponse(String headerName, String token) {}
 }

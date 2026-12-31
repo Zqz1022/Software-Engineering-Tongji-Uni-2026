@@ -32,8 +32,10 @@ public class ChatSocketHandler extends TextWebSocketHandler implements SubProtoc
     private final ChatRepository repo;
     private final ObjectMapper json;
     private final Clock clock;
+    private final cn.edu.tongji.campusforum.auth.EmailAuthService emailAuth;
     public ChatSocketHandler(SessionRepository<?> sessions, AccountPolicy accounts, ChatRepository repo,
-            ObjectMapper json, Clock clock) {
+            ObjectMapper json, Clock clock, cn.edu.tongji.campusforum.auth.EmailAuthService emailAuth) {
+        this.emailAuth = emailAuth;
         this.sessions = sessions; this.accounts = accounts; this.repo = repo; this.json = json; this.clock = clock;
     }
     @Override public List<String> getSubProtocols() { return List.of("campus-chat.v1"); }
@@ -64,6 +66,9 @@ public class ChatSocketHandler extends TextWebSocketHandler implements SubProtoc
         SecurityContext context = stored == null ? null : stored.getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
         if (context == null || context.getAuthentication() == null
                 || !Long.toString(user).equals(context.getAuthentication().getName())) { close(connection, 4401); return false; }
+        if (context.getAuthentication().getDetails() instanceof Long version && !emailAuth.currentVersion(user, version)) {
+            close(connection, 4401); return false;
+        }
         try { accounts.requireActive(user); }
         catch (BusinessException denied) { close(connection, 4403); return false; }
         return connection.isOpen();

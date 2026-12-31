@@ -1,5 +1,7 @@
 # 同济大学校园论坛与站内私聊系统测试计划
 
+2026-12-31 认证更新：US-01／US-21 依据[邮箱认证变更](../requirements/changes/CR-2026-12-31-email-auth.md)，当前实施及验收步骤见[邮箱认证](email-auth.md)。历史第三方授权用例不再作为这两条故事的当前验收条件。
+
 | 项目 | 内容 |
 | --- | --- |
 | 版本 | TP-1.0 · 2026-12-28 · 第 7 课课后送审版 |
@@ -64,8 +66,8 @@
 
 | 故事 · Issue | FR／UC 或 NFR | 正常操作与预期 | 失败、边界与并发判定 |
 | --- | --- | --- | --- |
-| [US-01 · #12](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/12) | 01 | QQ 首次登录建普通账号，再登录仍为同一人并能发帖 | 取消、过期、重放、跨浏览器拒绝，并发授权只建立一份映射 |
-| [US-21 · #13](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/13) | 19 | 微信扫码成功后进入原账号，保留资料与角色 | 同标识跨渠道不串号，错误应用或超时不建立会话 |
+| [US-01 · #12](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/12) | 01（由认证变更覆盖） | 邮箱验证注册并登录，重登仍同一人 | 错码／过期／重放／并发、限流、会话轮换与普通权限 |
+| [US-21 · #13](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/13) | 19（由认证变更覆盖） | 邮箱验证码重置密码后进入原账号 | 用途隔离、旧密码拒绝、全部旧会话撤销、资料权限保留 |
 | [US-02 · #14](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/14) | 02 | 昵称与校区一起保存，头像单独保存，刷新与再次登录仍一致 | 昵称 2、40 码点通过，1、41 码点拒绝。检验图片伪装、2 MiB 和 4096 像素边界，失败保留原图 |
 | [US-03 · #19](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/19) | 03 | 按启用板块分页，同时间顺序稳定，有合法入口 | 空板块、尾页正常，停用或不可见内容不返回 |
 | [US-04 · #20](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/20) | 04 | 按[发帖用例](#publish-test)发布、刷新并从广场重开 | 作者伪造、空白、超长、写入失败不新增帖子 |
