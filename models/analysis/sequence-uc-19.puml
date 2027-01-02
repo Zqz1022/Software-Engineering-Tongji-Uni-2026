@@ -1,71 +1,46 @@
 @startuml
 !include style.iuml
-title UC-19 · 使用微信登录
+title UC-19 · 邮箱验证找回密码
 hide footbox
-skinparam maxMessageSize 245
-
-actor "未登录使用者" as U
-boundary "登录页面" as UI
-control "登录控制" as C
-entity "登录上下文" as L
-participant "微信登录服务" as P
-entity "渠道身份／账号" as I
+skinparam maxMessageSize 230
+actor "使用者" as U
+boundary "找回密码页面" as UI
+control "邮箱认证服务" as C
+entity "验证码／限流" as V
+participant "SMTP 邮件服务" as M
+entity "邮箱凭据" as A
 entity "本站会话" as S
-
-U -> UI : 选择微信登录
-UI -> C : 发起授权
-C -> L : 创建一次性上下文，绑定浏览器、微信渠道、应用和期限
-L --> C : state
-C --> UI : 授权入口和 state
-UI -> P : 打开授权页面
-U -> P : 确认或取消授权
-P --> UI : 授权码与 state，或取消结果
-UI -> C : 提交回调
-C -> L : 校验绑定关系、期限及一次性使用条件
-L --> C : 校验结果
-break 上下文无效、过期或重放
-  C --> UI : 拒绝回调
-  UI --> U : 提示重新授权
+U -> UI : 从登录密码框下进入 /forgot-password
+UI -> C : 邮箱、RESET_PASSWORD、CSRF
+C -> V : 校验输入与发码限流
+C -> A : 查询规范化邮箱
+alt 未注册邮箱
+  C --> UI : 统一 202，不发送邮件
+else 已注册邮箱
+  C -> V : 保存码摘要、期限和错误次数
+  C -> M : 发送重置码（失败回滚并返回 503）
+  C --> UI : 202 与倒计时
+  M --> U : 收到重置码
 end
-break 用户取消或拒绝授权
-  C -> L : 结束本次授权
-  C --> UI : 返回取消结果
-  UI --> U : 可重试或切换QQ
+U -> UI : 输入验证码及新密码
+UI -> C : 提交重置、CSRF
+C -> V : 提交限流，锁定并校验邮箱／用途／期限／次数
+break 无效／过期／跨用途／重放
+  C -> V : 记录错误，五次后失效
+  C --> UI : 拒绝；不改密码
 end
-C -> L : 原子占用上下文
-L --> C : 占用结果
-break 已被其他回调占用
-  C --> UI : 拒绝重复兑换
+group 单个重置事务
+  C -> A : 锁定凭据，更新加盐密码哈希及 version
+  C -> V : 删除已消费验证码
+  C -> S : 删除该账号所有 JDBC 会话
 end
-C -> P : 服务端兑换授权码并取得可信渠道身份
-P --> C : 身份结果或平台错误
-break 授权码无效、平台不可达或结果不可信
-  C -> L : 结束本次授权
-  C --> UI : 登录失败，已有会话保持有效
-end
-C -> I : 按微信、应用及渠道用户标识定位账号
-alt 首次登录
-  I -> I : 原子创建普通账号及身份映射，并发时复用已有映射
-else 已有账号
-  I -> I : 读取原账号及已有权限，保留本站头像、昵称和校区
-end
-I --> C : 账号及状态，或保存失败
-break 账号受限或保存失败
-  C -> L : 结束本次授权
-  C --> UI : 拒绝登录
-end
-C -> S : 为正常账号建立本站会话
-S --> C : 会话凭据或失败
-alt 会话创建成功
-  C -> L : 标记已完成
-  C --> UI : 设置会话凭据
-  UI --> U : 进入论坛
-else 会话保存失败
-  C -> L : 结束本次授权
-  C --> UI : 返回登录失败
-end
-note over I,S
-  身份按渠道与应用隔离；同名账号分别定位。
-  会员期限和管理授权沿用本站记录。
+C --> UI : 204
+UI --> U : 返回 /login，提示使用新密码
+U -> S : 旧会话访问 HTTP／私聊
+S -> A : 核对凭据版本
+S --> U : 拒绝旧会话；私聊下次鉴权／心跳关闭
+note over A,S
+  并发保存出的旧会话也因版本不匹配被拒绝。
+  密码重置不新建账号、不解除限制、不改变资料或授权。
 end note
 @enduml

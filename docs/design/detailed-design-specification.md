@@ -2,10 +2,10 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 版本 | DDD-1.0 · 2026-12-28 · 第 7 课课后送审版 |
-| 实现核对基线 | [main · 5dfd532](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/commit/5dfd53278759db9c17161c49feefa779beb4bae1) |
-| 设计依据 | [SRS 1.0](../requirements/software-requirements-specification.md)、[需求变更](../requirements/changes/)、[HLD-1.0](outline-design-specification.md)、[ADR-001～005](architecture-decisions.md) |
-| 配套交付 | [部署图](../../models/design/deployment.svg) · [迭代计划 ITER-1.0](../development/iteration-plan.md) · [测试计划 TP-1.0](../development/test-plan.md) · [评审与签字](../reviews/lesson07-design-review.md) |
+| 版本 | DDD-1.1 · 2026-12-31 · 邮箱认证修订 |
+| 实现核对基线 | [main · c6dd621](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/commit/c6dd621b4f1b7cb8063c0c35cfc2891294a4e02c)，PR #90 已合并 |
+| 设计依据 | [SRS 1.1](../requirements/software-requirements-specification.md)、[需求变更](../requirements/changes/)、[HLD-1.1](outline-design-specification.md)、[ADR-001～006](architecture-decisions.md) |
+| 配套交付 | [部署图](../../models/design/deployment.svg) · [迭代计划 ITER-1.1](../development/iteration-plan.md) · [测试计划 TP-1.1](../development/test-plan.md) · [评审与签字](../reviews/lesson07-design-review.md) |
 
 ## 1. 范围与追溯
 
@@ -22,10 +22,7 @@
 | §2～6 跨模块 | US-19、20 | NFR-01、02 | 服务端权限隔离、私聊可见延迟与数量核对 |
 | §3.1、§5、§6 外部故障 | US-01、21、23、24、27、28 | NFR-03 | 失败可见、结果可核对、原有会话或权益受保护 |
 
-[OpenAPI 1.0.0](../../contracts/openapi.yaml) 在该提交共 79 项操作，72 项标为 `implemented`，7 项标为 `planned`。**实现标记、渠道联调和故事验收分别记录。** 以下两组为全部计划操作。
-
-- QQ／微信登录的 `listLoginProviders`、`startSocialLogin`、`completeSocialLogin`。已有会话与开发登录仅支撑独立联调。
-- 管理端的 `listAdminPlans`、`createPlan`、`updatePlan`、`listAdminOrders`。个人查单和管理员调整账号 VIP 期限已有代码，套餐维护及全站订单查询仍待实现。
+[OpenAPI 1.1.0](../../contracts/openapi.yaml) 当前共 73 项操作，73 项 implemented、0 项 planned；原 OAuth 接口已移除，邮箱四接口及管理员套餐／订单操作已合入。实现标记不代表外部服务联调通过。认证依据 [#91](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/91)，测试证据见[报告](../testing/email-auth-report.md)。原第 7 课评审仅针对 DDD-1.0，本次变更由当前 PR 评审。
 
 ## 2. 构件职责与协作
 
@@ -100,8 +97,8 @@ flowchart TB
 
 | 操作 | 处理顺序 | 失败与恢复 |
 | --- | --- | --- |
-| 第三方登录（计划） | 获取可用渠道，发起时将随机 state 的摘要绑定到浏览器会话、渠道、应用和受限返回地址，5 分钟有效。回调原子占用上下文，再由服务端换取并核验渠道身份 | 取消、超时、跨浏览器、渠道不匹配或重复回调均不得建立会话。重新发起使同浏览器旧上下文失效 |
-| 账号定位（计划） | 按渠道、应用和渠道用户标识唯一定位。首次创建普通账号及映射，唯一键竞争时回读。同名或跨渠道标识不能自动合并。轮换会话并持久化成功后进入本站 | 外部请求在写事务外。失败不更改其他映射或已有授权。再次登录保留本站昵称、头像、校区、VIP 期限及管理权限 |
+| 验证码注册 | EmailAuthController 校验输入及 CSRF；EmailAuthService 发码和在验证码锁内建号；同事务创建 app_user、email_credential 并消费码；SessionLoginService 轮换会话和 CSRF | SMTP 失败回滚新码；注册已存在邮箱 409；错码次数和限流持久化，并发只建一账号 |
+| 密码登录与找回 | 规范化邮箱查询唯一凭据，PBKDF2 校验密码；重置锁验证码再锁凭据，更新密码哈希和 version、消费码并删除旧 JDBC 会话 | 密码错误统一拒绝；重置后 EmailSessionVersionFilter 和私聊鉴权拒绝旧版本，资料／角色／VIP 保留 |
 | 现有会话 | `getCurrentUser` 恢复身份，`getPermissions` 获取当前管理范围，`logout` 使会话失效 | 退出或换号清除旧页面与聊天状态。开发入口 `createDevelopmentSession` 仅限 dev/test |
 | 资料与头像 | `updateMyProfile` 一并保存本人昵称和校区，昵称去首尾空白后须为 2～40 个码点，校区取自枚举。`updateMyAvatar` 独立提交单个 JPEG/PNG，校验实际内容、文件 ≤ 2 MiB、宽高各 ≤ 4096，居中裁剪缩放至不超过 512×512 并重编码 PNG | 预览仅在本地，取消或离页释放临时地址。图片和版本化地址同事务替换，出错保留旧值。保存后统一刷新顶部与资料页，读取失败显示默认图标 |
 
@@ -227,11 +224,11 @@ sequenceDiagram
 | HTTPS 入口 → web | Traefik 经 `dokploy-network` 访问 `web:80`，无宿主端口映射 | Dokploy Domains 只绑定 web，保留项目 default 网络。[前端镜像](../../frontend/Dockerfile) 将 Vue 构建产物放入 Nginx，页面路由回退到 index.html。后端重建时同步重建 web，刷新上游地址 |
 | web → backend | Compose 内网 `http://backend:8080/api/`，事件路径 `/api/v1/chat/events` 升级为 WebSocket | 透传 Upgrade、Connection，读超时 65 秒。APP_PUBLIC_ORIGIN 等于浏览器实际来源。普通请求上限 1 MiB，头像路径 3 MiB，应用仍限制文件 2 MiB |
 | backend → db → 卷 | [Java 21 单实例](../../backend/Dockerfile) 运行 `/app/app.jar`，JDBC 连接 `db:3306/campus_forum`，`mysql-data` 挂载到 `/var/lib/mysql` | MySQL 8.4.8 健康检查通过后启动后端，Flyway 迁移。会话、业务数据、头像和 outbox 持久化。8080 与 3306 无宿主机端口映射 |
-| 浏览器、后端 ↔ 外部平台 | 授权及支付跳转由浏览器参与，后端通过 HTTPS 换取身份或查单、关单。平台支付通知经同一 HTTPS 入口进入 `/api/v1/payments/{channel}/notify` | 登录回调经浏览器返回，支付通知由平台直送。密钥与证书通过部署环境注入。真实登录待接入、支付渠道关闭；Traefik 域名需在面板配置并实际验收，不能据图认定已上线 |
+| 浏览器、后端 ↔ 外部平台 | 浏览器参与支付跳转，后端以 SMTP/TLS 发验证码、HTTPS 查单／关单；支付通知经统一 HTTPS 入口 | 邮件用户在本站输入码，不存在登录回调。密钥后端注入；真实邮件与支付分别验收 |
 
 ### 6.2 数据与故障边界
 
-[Flyway V1～V16](../../backend/src/main/resources/db/migration/) 共定义 25 张表。V1～V6 覆盖会话、账号、资料、私聊与论坛，V7～V10 覆盖举报、授权、审计与通知，V11～V12 覆盖套餐、订单、交易与发放。V13 引入管理互斥行，V14 记录改期前后值，V15 增加板块软删除，V16 写入四项装扮。HLD 的 [SQL 设计快照](../../models/design/database-schema.sql) 含规划中的 OAuth 上下文等目标结构，实际部署仅运行迁移。新增功能按最新 main 追加迁移。
+[Flyway V1～V19](../../backend/src/main/resources/db/migration/) 共创建 28 张运行表。V17 为管理员查单索引，V18 为套餐软删除，V19 新增邮箱凭据、验证码及认证限流。HLD 的 SQL 快照同步认证部分，其他业务域仍是设计范围；真实建库和升级仅执行 Flyway，旧迁移不覆写。
 
 - **单实例故障。** 进程内连接表和投递任务只服务一个后端实例。重启后浏览器重新取票，以永久历史填补空缺，支付按原单核对。扩容前需解决连接路由、任务协调及跨实例限流。单机和单数据卷仍有故障风险，部署验收须验证备份可还原。
 - **环境隔离。** 本地使用 Vite 5173 → 后端 8080，开发和独立测试库端口为 3307、3308。prod 禁止开发登录和支付替身，真实渠道凭据、日志和测试数据分开。微信 H5 当前客户端 IP 为固定回环值，商户联调前须核验代理和真实客户端 IP 的取得方式。
@@ -243,5 +240,6 @@ sequenceDiagram
 | --- | --- | --- |
 | DDD-0.1 | 2026-12-23 | [课前草稿 · PR #74](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/pull/74)，构件划分、关键流程、事务与异常 |
 | DDD-1.0 | 2026-12-28 | 补齐需求追溯、治理增量、支付恢复、部署图和验证入口，按当前 main 核对实现状态 |
+| DDD-1.1 | 2026-12-31 | 邮箱认证构件、事务与会话撤销；V19 及当前接口状态，原签字仅对应旧版 |
 
 本版与部署图、迭代及测试计划一并提交[第 7 课评审单](../reviews/lesson07-design-review.md)。需求变更先关联 Issue 和变更记录，接口变化先更新契约，再同步实现、测试、本文及图件。签署后以合并提交固定评审版本。OpenAI Codex 辅助整理和静态核对，评审结论与签字由成员本人填写。

@@ -1,6 +1,6 @@
 # 设计图件
 
-第 6 课的架构图、ER 图和 SQL 快照配套[概要设计规约 HLD-1.0](../../docs/design/outline-design-specification.md)。第 7 课的部署图配套[详细设计规约 DDD-1.0](../../docs/design/detailed-design-specification.md)。接口设计见[接口说明](../../docs/design/interface-design.md)。
+第 6 课的架构图、ER 图和 SQL 快照配套[概要设计规约 HLD-1.1](../../docs/design/outline-design-specification.md)。第 7 课的部署图配套[详细设计规约 DDD-1.1](../../docs/design/detailed-design-specification.md)。接口设计见[接口说明](../../docs/design/interface-design.md)。
 
 **查看方式：** GitHub／Markdown 中阅读 SVG 预览；将仓库克隆到本地后，用浏览器打开 HTML，可按原尺寸阅读图及下方说明。HTML 含可编辑的内联 SVG，不依赖 PlantUML 或 Graphviz。
 
@@ -10,9 +10,9 @@
 
 ![电脑和手机经 HTTPS 入口访问单台服务器上的 Nginx、Spring Boot 和 MySQL，数据库使用持久卷](deployment.svg)
 
-实线表示本站通信或挂载，虚线箭头表示与外部平台的交互。图中区分 Dokploy 自带 Traefik 与 [Compose](../../deploy/compose.yaml) 内的三个服务；仅 web 接入共享代理网络，三个服务均不发布宿主端口。完整操作见[部署说明](../../docs/deployment.md)。登录为计划接入，支付尚需商户联调。
+实线表示本站通信或挂载，虚线箭头表示与外部平台的交互。图中区分 Dokploy 自带 Traefik 与 [Compose](../../deploy/compose.yaml) 内的三个服务；仅 web 接入共享代理网络，三个服务均不发布宿主端口。完整操作见[部署说明](../../docs/deployment.md)。邮箱认证已实现，SMTP 真实投递需单独验收，支付尚需商户联调。
 
-编辑时修改 deployment.html 中的内联 SVG，将完整的 `<svg>…</svg>` 原样保存为 deployment.svg。运行下方验证脚本，再检查中文、箭头、端口和窄屏滚动。以下 HLD 图件与 SQL 保留概要设计评审时的基线，当前迁移范围见详细设计第 6 节。
+编辑时修改 deployment.html 中的内联 SVG，将完整的 `<svg>…</svg>` 原样保存为 deployment.svg。运行下方验证脚本，再检查中文、箭头、端口和窄屏滚动。以下 HLD 图件与 SQL 同步邮箱认证，其余业务域保留概要设计范围，当前迁移范围见详细设计第 6 节。
 
 ## 架构图
 
@@ -27,7 +27,7 @@
 
 两张图表达目标架构，不表示全部功能或外部渠道已完成。主图箭头概括业务调用方向，会话存取和进程内投递任务在正文说明。补充图的 Web 入口合并表示服务器 TLS 终止和 Nginx，完整端口、容器与持久化配置见 [Compose](../../deploy/compose.yaml)和[部署说明](../../deploy/README.md)。
 
-[概要设计第 2 节](../../docs/design/outline-design-specification.md#2-hld-01应用分层架构与选型)说明四人协作、事务一致性与部署成本的选型依据，对比微服务与不划分业务模块的单体，并列明共同发布、故障隔离和扩容方面的代价。第 3 节将图件对应到现有代码与外部适配约定。
+[概要设计第 2 节](../../docs/design/outline-design-specification.md#application-architecture)说明四人协作、事务一致性与部署成本的选型依据，对比微服务与不划分业务模块的单体，并列明共同发布、故障隔离和扩容方面的代价。第 3 节将图件对应到现有代码与外部适配约定。
 
 架构 HTML 右上角的 ⋯ 菜单提供复制图片、PNG 和 PDF；导出需联网加载模板的 html2canvas／jsPDF。图本身为内联 SVG，离线仍可阅读；网页字体不可用时使用系统字体。SVG 预览包含图名、关键边界和选型结论，可直接用于概要设计讲解。
 
@@ -37,7 +37,7 @@
 
 | 业务图 | 关系与约束 | 图源 | 预览 |
 | --- | --- | --- | --- |
-| 账号与授权 | 用户—渠道身份／本站头像；用户—版主授权—板块；区分渠道头像与本站上传 | [HTML](er-account.html) | [SVG](er-account.svg) |
+| 账号与授权 | 用户—邮箱凭据／本站头像；用户—版主授权—板块；凭据与个人资料独立 | [HTML](er-account.html) | [SVG](er-account.svg) |
 | 论坛 | 板块—帖子—评论；分别标出帖子作者和评论作者 | [HTML](er-forum.html) | [SVG](er-forum.svg) |
 | 私聊核心 | 恰好两名会话成员；发送者与阅读者均须属于会话；每会话两条已读记录 | [HTML](er-chat.html) | [SVG](er-chat.svg) |
 | 有向拉黑 | 发起者—拉黑记录—目标用户；不依赖已有会话、不自动生成反向记录 | [HTML](er-chat-block.html) | [SVG](er-chat-block.svg) |
@@ -55,12 +55,12 @@
 
 | 辅助图 | 内容 | 图源 | 预览 |
 | --- | --- | --- | --- |
-| 认证与并发控制 | Session—属性；登录上下文的应用会话绑定；独立的管理互斥行 | [HTML](appendix/er-infrastructure.html) | [SVG](appendix/er-infrastructure.svg) |
+| 认证与并发控制 | Session—属性；验证码、认证限流；独立的管理互斥行 | [HTML](appendix/er-infrastructure.html) | [SVG](appendix/er-infrastructure.svg) |
 | 私聊投递与连接票据 | outbox、一次性票据与用户／会话／消息引用 | [HTML](appendix/er-chat-delivery.html) | [SVG](appendix/er-chat-delivery.svg) |
 
-[技术辅助数据说明](../../docs/design/database-support-tables.md)解释为什么保存这些记录、独立表的原因，以及初始化、校验与清理方式。管理互斥行不表达用户归属；会话摘要绑定也不等同于 SQL 外键。
+[技术辅助数据说明](../../docs/design/database-support-tables.md)解释为什么保存这些记录、独立表的原因，以及初始化、校验与清理方式。管理互斥行不表达用户归属；验证码与限流没有账号外键，原因见附录。
 
-七张业务图涉及 20 张业务表；附录补全六张技术辅助表，合计 **26 张目标表、36 条由外键支撑的关系**，另明确展示 **四条应用关联**。现有迁移包含 15 张表，目标设计新增 11 张表及 app_user.administrator；HLD-1.0 沿用已确认的图源与 SQL 快照，不增删数据库表或改变迁移。
+七张业务图涉及 20 张业务表；附录补全七张技术辅助表，合计 **27 张目标表、36 条由外键支撑的关系**，另明确展示 **三条应用关联**。本次以 V19 的邮箱凭据、验证码及限流替换旧认证目标表。其他业务图沿用 HLD 范围，不充当生产数据库全量快照；当前部署结构由 V1～V19 迁移定义。
 
 完整字段、类型、可空性、唯一键、索引和 CHECK 保留在 [SQL 设计快照](database-schema.sql)；[数据设计](../../docs/development/data-design.md)说明业务规则和范式。快照不由 Flyway 自动执行。
 

@@ -1,10 +1,10 @@
 # 业务数据与一致性设计
 
-版本 1.8，2026-12-23。对应 [SRS 1.0](../requirements/software-requirements-specification.md)、[US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md)与 [OpenAPI](../../contracts/openapi.yaml)，由[概要设计草稿 HLD-0.4](../design/outline-design-specification.md)引用。本文定义目标关系数据库设计，逐字段类型、键、索引及 CHECK 见[SQL 设计快照](../../models/design/database-schema.sql)；V1/V2 已提供 Spring Session、app_user、forum_board。US-02 的 V3 新增 avatar_url、campus、updated_at 及会员展示读取用的 membership_entitlement、membership_decoration；V4 新增 user_avatar 保存规范化头像；V5 新增六张私聊表，V6 新增帖子及评论表；V7 新增 moderation_report 和 moderation_evidence，V8 扩展本人撤回与个人删除；V9 新增 app_user.administrator、user_board_role 和 audit_event（US-16），正式迁移不授予角色；V10 新增按对象处置关联及 system_notification；V11 新增会员套餐及订单快照，V12 新增交易及续费发放记录。具体清单见第 9.3 节；其余字段和表按对应功能逐步实施。迁移与 QQ 分支的协调见 [US-02 实现说明](us02-profile.md)。
+版本 1.9，2026-12-31。对应 [SRS 1.1](../requirements/software-requirements-specification.md)、[US-02 头像变更](../requirements/changes/CR-2026-12-11-us02-avatar.md)与 [OpenAPI](../../contracts/openapi.yaml)，由[概要设计 HLD-1.1](../design/outline-design-specification.md)引用。本文定义目标关系数据库设计，逐字段类型、键、索引及 CHECK 见[SQL 设计快照](../../models/design/database-schema.sql)；V1/V2 已提供 Spring Session、app_user、forum_board。US-02 的 V3 新增 avatar_url、campus、updated_at 及会员展示读取用的 membership_entitlement、membership_decoration；V4 新增 user_avatar 保存规范化头像；V5 新增六张私聊表，V6 新增帖子及评论表；V7 新增 moderation_report 和 moderation_evidence，V8 扩展本人撤回与个人删除；V9 新增 app_user.administrator、user_board_role 和 audit_event（US-16），正式迁移不授予角色；V10 新增按对象处置关联及 system_notification；V11 新增会员套餐及订单快照，V12 新增交易及续费发放记录。具体清单见第 9.3 节；其余字段和表按对应功能逐步实施。V19 新增邮箱凭据、验证码及限流；已有用户不自动生成密码，历史 OAuth 分支协调不再执行。
 
 ## 1. 类型与迁移规则
 
-- MySQL 8.4、InnoDB、utf8mb4；业务整数 ID 为 BIGINT 自增并限制在 JSON 安全整数内，关联 ID 同类型；订单号用 CHAR(32)，请求 UUID 用 CHAR(36)。对 UUID、state hash、渠道身份和渠道交易号使用 ASCII/binary 精确比较，不能用不区分大小写的昵称排序规则定位身份。
+- MySQL 8.4、InnoDB、utf8mb4；业务整数 ID 为 BIGINT 自增并限制在 JSON 安全整数内，关联 ID 同类型；订单号用 CHAR(32)，请求 UUID 用 CHAR(36)。对 UUID、验证码／限流摘要和渠道交易号使用 ASCII/binary 精确比较，不能用不区分大小写的昵称排序规则定位身份。
 - 下文 id 均为主键；外键不级联删除业务证据和交易，使用 RESTRICT。删除帖子/评论只改可见状态。时间 DATETIME(3) UTC，现有表时间列保持兼容，由序列化层统一毫秒；应用连接时区 UTC。
 - 字段未注明可空即 NOT NULL。TEXT 的码点上限由 Bean Validation/服务校验，不能靠 SQL 字节长度代替；金额 BIGINT 分、时长 INT 日，均为正值。CHECK 约束状态枚举及数值范围，唯一约束处理并发。
 - 脚本名使用 V{下一个版本}__模块_含义.sql；迁移号合并前由组长协调。新表及新字段随对应功能实施，不提前创建全套空表；每次验证空库与 V1/V2 升级两条路径。既有迁移不覆写。
@@ -111,21 +111,21 @@ AccountPolicy 提供 lockUsers(Set<Long> ids): Map<Long,UserBasic>（必须在�
 
 ## 8. 联调数据
 
-dev/test 的普通身份沿用 1001—1004，不把开发身份当组员账号。后续各模块按验收清单准备普通用户 A/B/C、有效/过期 VIP、板块 X/Y 版主、两个管理员和受限账号；用独立测试库/fixture 构建，不往 prod 迁移插入演示身份。mock subject 使用明确 test 命名空间，不能与真实 QQ/微信应用标识混用。
+dev/test 的普通身份沿用 1001—1004，不把开发身份当组员账号。后续各模块按验收清单准备普通用户 A/B/C、有效/过期 VIP、板块 X/Y 版主、两个管理员和受限账号；用独立测试库/fixture 构建，不往 prod 迁移插入演示身份。测试邮件由替身捕获，使用隔离邮箱；不得向正式邮箱发送测试验证码。
 
 ## 9. ER 视图与范式说明
 
-[业务 ER 图](../../models/design/README.md)分为账号、论坛、私聊、有向拉黑、会员、治理和举报对象七张图；[技术辅助数据附录](../design/database-support-tables.md)另有认证／并发控制与私聊投递两张辅助视图。正文涉及 20 张业务表，附录补全六张技术表，合计 26 张表、36 条由外键支撑的关系；SQL 快照保留完整字段和数据库约束。
+[业务 ER 图](../../models/design/README.md)分为账号、论坛、私聊、有向拉黑、会员、治理和举报对象七张图；[技术辅助数据附录](../design/database-support-tables.md)另有认证／并发控制与私聊投递两张辅助视图。正文涉及 20 张业务表，附录补全七张技术表，合计 27 张设计表、36 条由外键支撑的关系；SQL 快照保留完整字段和数据库约束。
 
 ER 基数描述业务有效状态，SQL 和应用共同保证。会话创建事务为两位成员各建一条已读记录，所以会话—已读位置为 1:2；举报创建事务保证至少一份证据，所以举报—证据为 1:1..*。脚本分别校验这些业务约束和 SQL 的引用／唯一约束，不强制将它们简化为数据库允许的 0..*。
 
-实线关系具有 SQL 外键支撑。举报的 target_type＋target_id 与帖子／评论／消息的关系以三条虚线加 XOR 表达，由应用保证恰选一类中的一个对象；私聊 target_id 是证据消息中的锚点。授权上下文与浏览器会话也存在应用绑定，图中以虚线说明摘要校验。审计多态对象和连接票据的会话绑定在各自说明中明确，由对应服务核验；不据此宣称 SQL 存在外键。
+实线关系具有 SQL 外键支撑。举报的 target_type＋target_id 与帖子／评论／消息的关系以三条虚线加 XOR 表达，由应用保证恰选一类中的一个对象；私聊 target_id 是证据消息中的锚点。邮箱验证码与限流按邮箱／用途或摘要桶定位，不与会话虚构关联。审计多态对象和连接票据的会话绑定在各自说明中明确，由对应服务核验；不据此宣称 SQL 存在外键。
 
 V1 至 V6 标明创建迁移，DESIGN 表示目标表／字段；蓝色仅强调中心实体。同名框是同一实体的角色或跨图引用。administration_guard 作为技术互斥行独立存在，不能据此增加管理员业务实体。
 
 ### 9.1 规范化基础
 
-- 第一范式：身份渠道、消息、交易、授权分别成行，不把用户列表、权限列表或消息列表拼进一个字段。证据 snapshot 和 outbox.payload 是有固定结构的历史／事件快照，业务查询与授权使用独立的关系字段。
+- 第一范式：邮箱凭据、消息、交易、授权分别成行，不把用户列表、权限列表或消息列表拼进一个字段。证据 snapshot 和 outbox.payload 是有固定结构的历史／事件快照，业务查询与授权使用独立的关系字段。
 - 第二范式：复合主键表 user_board_role、chat_block、chat_read_position、SPRING_SESSION_ATTRIBUTES 的关系属性依赖完整主键。例如已读位置同时取决于会话和用户，不能只归到用户或会话其中之一。
 - 第三范式：板块名称保留在 forum_board，当前套餐描述保留在 membership_plan，装扮目录保留在 membership_decoration；引用方存标识，不复制可变的当前描述。账号、身份、会话与权益分开维护，避免以角色字符串混合管理范围和会员期限。
 
@@ -142,7 +142,7 @@ V1 至 V6 标明创建迁移，DESIGN 表示目标表／字段；蓝色仅强调
 | moderation_report 的 target_author_id、board_id | 支持权限过滤、处理队列及目标定位，属于有意保留的派生信息 | 从可信业务对象取得；帖子迁移板块时同事务更新相关举报范围；处置前再次校验 |
 | moderation_evidence.snapshot | 保留举报提交时的最小证据，原内容被修改／删除后仍可处置 | 创建后不以当前正文覆盖；读取遵守证据授权，不扩展到完整私聊 |
 | chat_outbox.payload | 保存事务提交时待投递的事件 | 与业务同事务写入；允许重投递，客户端去重；历史恢复以消息表为准 |
-| app_user.avatar_url 与 user_avatar.version | 保存对外展示地址，支持第三方初始头像和本站头像 | 本站上传时同事务更新图片、版本和地址；再次登录不覆盖；旧本站版本返回 404 |
+| app_user.avatar_url 与 user_avatar.version | 保存对外展示地址，支持默认展示与本站上传头像 | 本站上传时同事务更新图片、版本和地址；再次登录不覆盖；旧本站版本返回 404 |
 
 ### 9.3 实际迁移与目标关系
 
@@ -150,9 +150,9 @@ V1～V8 共创建 17 张表：V1～V4 创建 SPRING_SESSION、SPRING_SESSION_ATT
 
 [V9](../../backend/src/main/resources/db/migration/V9__board_moderation.sql) 增加 app_user.administrator、user_board_role 和 audit_event。[V10](../../backend/src/main/resources/db/migration/V10__report_groups_and_notifications.sql) 增加举报处理关联及 system_notification。[V11](../../backend/src/main/resources/db/migration/V11__membership_plans_and_orders.sql) 增加 membership_plan 与 membership_order。演示套餐来自独立的 [dev/test 脚本](../../backend/src/main/resources/db/dev/R__membership_plans.sql)。[V12](../../backend/src/main/resources/db/migration/V12__membership_renewals.sql) 增加 payment_transaction 与 membership_grant，供 [US-26](us26-vip-renewal.md) 按已核验交易续期。
 
-普通渠道账号在业务上恰有一个 external_identity；开发 fixture 无此映射，因此物理关系允许 0..1。管理员授权在分析层是独立职责，在目标表中由 app_user.administrator 表达；会话成员在分析层独立建模，持久层由会话两端与 chat_read_position 共同表达。分析对象到存储结构的转换不改变原用例权限。
+正式邮箱账号恰有一份 email_credential；开发 fixture 无凭据，因此物理关系允许 0..1。管理员授权在分析层是独立职责，在目标表中由 app_user.administrator 表达；会话成员在分析层独立建模，持久层由会话两端与 chat_read_position 共同表达。分析对象到存储结构的转换不改变原用例权限。
 
-本设计由 OpenAI Codex 辅助整理。版本 1.4 将技术辅助数据移入附录，补正会话已读数量、举报证据下界、举报对象三选一和有向拉黑的表达，并在 SVG 中保留业务条件。数据库表和 SQL 设计快照保持不变；可运行 python3 models/design/verify-diagrams.py 核对图与结构。
+本设计由 OpenAI Codex 辅助整理。版本 1.4 将技术辅助数据移入附录，补正会话已读数量、举报证据下界、举报对象三选一和有向拉黑的表达，并在 SVG 中保留业务条件。非认证关系保持原设计；认证图和 SQL 已按 V19 更新；可运行 python3 models/design/verify-diagrams.py 核对图与结构。
 
 ### US-17 人工会员期限调整
 

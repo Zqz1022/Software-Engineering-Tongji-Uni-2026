@@ -98,6 +98,11 @@ def drawing_geometry(tree):
 
 def main():
     tables = parse_schema((ROOT / 'database-schema.sql').read_text(encoding='utf-8'))
+    migration = (ROOT.parents[1] / 'backend/src/main/resources/db/migration/V19__email_authentication.sql').read_text(encoding='utf-8')
+    snapshot = (ROOT / 'database-schema.sql').read_text(encoding='utf-8')
+    for name in ('email_credential', 'email_verification', 'auth_rate_limit'):
+        pattern = rf'CREATE TABLE {name} \(.*?;'
+        assert re.search(pattern, migration, re.S)[0] == re.search(pattern, snapshot, re.S)[0], (name, 'auth snapshot differs from V19')
     expected = {(name, field, parent) for name, t in tables.items()
                 for field, parent, _ in t['foreign']}
     entities, relationships, shown_fields, associations = set(), [], {}, []
@@ -144,13 +149,7 @@ def main():
             assert relation.find('path').get('stroke-dasharray') == '5,4', slug
             kind = relation.get('data-association')
             names = {n.get('data-entity') for n in nodes}
-            if kind == 'session-hash-binding':
-                assert slug == 'appendix/er-infrastructure', slug
-                assert relation.get('data-source') == 'oauth_context', slug
-                assert relation.get('data-target') == 'SPRING_SESSION', slug
-                assert {'oauth_context', 'SPRING_SESSION'} <= names, slug
-                associations.append((kind,))
-            elif kind == 'report-target':
+            if kind == 'report-target':
                 assert slug == 'er-report-targets', slug
                 targets = {'POST': 'forum_post', 'COMMENT': 'forum_comment', 'MESSAGE': 'chat_message'}
                 discriminator = relation.get('data-discriminator')
@@ -167,8 +166,8 @@ def main():
                 raise AssertionError((slug, 'unknown application relation', kind))
     assert entities == tables.keys(), ('missing entities', tables.keys() - entities)
     assert set(relationships) == expected and len(relationships) == len(expected), 'FK coverage mismatch'
-    assert len(associations) == 4 and set(associations) == {
-        ('session-hash-binding',), ('report-target', 'POST'),
+    assert len(associations) == 3 and set(associations) == {
+        ('report-target', 'POST'),
         ('report-target', 'COMMENT'), ('report-target', 'MESSAGE')}, 'Application association coverage mismatch'
     for child, field, _ in expected:
         assert field in shown_fields[child], (child, field, 'FK field not shown')
@@ -185,7 +184,7 @@ def main():
         name = Path(slug).name
         assert html.find('title').get('id') == f'{name}-title', slug
         assert html.find('desc').get('id') == f'{name}-desc', slug
-    print(f'{len(tables)} tables / {len(expected)} FK-backed relationships / 4 application associations: coverage OK.')
+    print(f'{len(tables)} tables / {len(expected)} FK-backed relationships / 3 application associations: coverage OK.')
     print('7 business ER views + 2 technical appendix views: SQL and application cardinalities checked separately.')
     print(f'{len(figures)} HTML / SVG pairs: geometry, labels and accessible figures synchronized.')
 

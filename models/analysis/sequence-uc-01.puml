@@ -1,71 +1,60 @@
 @startuml
 !include style.iuml
-title UC-01 · 使用 QQ 登录
+title UC-01 · 邮箱验证码注册与密码登录
 hide footbox
-skinparam maxMessageSize 245
-
-actor "未登录使用者" as U
-boundary "登录页面" as UI
-control "登录控制" as C
-entity "登录上下文" as L
-participant "QQ登录服务" as P
-entity "渠道身份／账号" as I
+skinparam maxMessageSize 230
+actor "使用者" as U
+boundary "登录／注册页面" as UI
+control "邮箱认证服务" as C
+entity "验证码／限流" as V
+participant "SMTP 邮件服务" as M
+entity "邮箱凭据／账号" as A
 entity "本站会话" as S
-
-U -> UI : 选择QQ登录
-UI -> C : 发起授权
-C -> L : 创建一次性上下文，绑定浏览器、QQ渠道、应用和期限
-L --> C : state
-C --> UI : 授权入口和 state
-UI -> P : 打开授权页面
-U -> P : 确认或取消授权
-P --> UI : 授权码与 state，或取消结果
-UI -> C : 提交回调
-C -> L : 校验绑定关系、期限及一次性使用条件
-L --> C : 校验结果
-break 上下文无效、过期或重放
-  C --> UI : 拒绝回调
-  UI --> U : 提示重新授权
+alt 注册
+  U -> UI : 输入邮箱，申请 REGISTER 码
+  UI -> C : 邮箱、用途、CSRF
+  C -> V : 规范化邮箱，检查限流
+  C -> A : 检查邮箱是否已注册
+  break 已注册／超限／配置关闭
+    C --> UI : 409 EMAIL_REGISTERED／429／503
+  end
+  C -> V : 在事务内保存验证码摘要和期限
+  C -> M : TLS 发送六位验证码
+  alt 发送失败
+    C -> V : 回滚新码，保留原有效码
+    C --> UI : 503，稍后重试
+  else 成功
+    C --> UI : 202、重发倒计时
+    M --> U : 收到验证码邮件
+    U -> UI : 提交验证码、昵称、密码
+    UI -> C : 注册请求、CSRF
+    C -> V : 限流，锁定并验证邮箱／用途／期限／次数
+    break 验证失败
+      C -> V : 记录错误次数；五次后失效
+      C --> UI : 无效码，账号不变
+    end
+    group 单个注册事务
+      C -> A : 唯一邮箱约束下创建普通账号和密码哈希
+      C -> V : 删除已消费验证码
+    end
+    C -> S : 检查账号状态，轮换会话与 CSRF
+    C --> UI : 201 User
+    UI --> U : 进入论坛
+  end
+else 密码登录
+  U -> UI : 邮箱及本站密码
+  UI -> C : 登录请求、CSRF
+  C -> V : 登录限流
+  C -> A : 校验密码哈希、凭据版本和账号状态
+  break 密码错误／受限／超限
+    C --> UI : 拒绝访问，不修改资料
+  end
+  C -> S : 建立会话，记录凭据版本，轮换 CSRF
+  C --> UI : 200 User
+  UI --> U : 进入原账号
 end
-break 用户取消或拒绝授权
-  C -> L : 结束本次授权
-  C --> UI : 返回取消结果
-  UI --> U : 可重试或切换微信
-end
-C -> L : 原子占用上下文
-L --> C : 占用结果
-break 已被其他回调占用
-  C --> UI : 拒绝重复兑换
-end
-C -> P : 服务端兑换授权码并取得可信渠道身份
-P --> C : 身份结果或平台错误
-break 授权码无效、平台不可达或结果不可信
-  C -> L : 结束本次授权
-  C --> UI : 登录失败，已有会话保持有效
-end
-C -> I : 按QQ、应用及渠道用户标识定位账号
-alt 首次登录
-  I -> I : 原子创建普通账号及身份映射，并发时复用已有映射
-else 已有账号
-  I -> I : 读取原账号及已有权限，保留本站头像、昵称和校区
-end
-I --> C : 账号及状态，或保存失败
-break 账号受限或保存失败
-  C -> L : 结束本次授权
-  C --> UI : 拒绝登录
-end
-C -> S : 为正常账号建立本站会话
-S --> C : 会话凭据或失败
-alt 会话创建成功
-  C -> L : 标记已完成
-  C --> UI : 设置会话凭据
-  UI --> U : 进入论坛
-else 会话保存失败
-  C -> L : 结束本次授权
-  C --> UI : 返回登录失败
-end
-note over I,S
-  身份按渠道与应用隔离；同名账号分别定位。
-  会员期限和管理授权沿用本站记录。
+note over A,S
+  验证码发送不代表邮箱已验证；注册只授予普通权限。
+  密码登录不依赖 SMTP；重登保留头像、昵称、VIP 和管理授权。
 end note
 @enduml

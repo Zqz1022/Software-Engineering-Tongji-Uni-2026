@@ -98,18 +98,17 @@ frame "A · 登录与帖子浏览" as Access {
   actor "VIP 用户" as VIPAccess
   actor "版主" as ModeratorAccess
   actor "管理员" as AdminAccess
-  actor "QQ 登录服务" as QQLogin
-  actor "微信登录服务" as WechatLogin
+  actor "SMTP 邮件服务" as Mail
   rectangle "本站系统" as AccessSystem {
-    usecase "UC-01\n使用 QQ 登录" as UC01
+    usecase "UC-01\n邮箱注册与密码登录" as UC01
     usecase "UC-03\n浏览板块帖子" as UC03
     usecase "UC-05\n查看帖子详情" as UC05
-    usecase "UC-19\n使用微信登录" as UC19
+    usecase "UC-19\n邮箱验证找回密码" as UC19
   }
   BeforeLogin -- UC01
   BeforeLogin -- UC19
-  UC01 -- QQLogin
-  UC19 -- WechatLogin
+  UC01 -- Mail : 注册发码
+  UC19 -- Mail : 重置发码
   MemberAccess -[#1565C0]- UC03 : 浏览
   MemberAccess -[#1565C0]- UC05 : 查看
   MemberAccess <|-- VIPAccess
@@ -119,10 +118,10 @@ frame "A · 登录与帖子浏览" as Access {
 legend bottom
   本图按功能分视图；每个“本站系统”均指同一系统，同名参与者为同一角色。
   四类业务角色：普通用户、VIP 用户、版主、管理员；未登录使用者仅表示会话状态。
-  QQ 或微信首次有效登录自动创建普通账号，登录后即可浏览、发帖、评论和私聊。
+  邮箱验证注册创建普通账号，登录后即可浏览、发帖、评论和私聊。
   空心三角指向普通用户：VIP、版主、管理员具备普通能力，普通用户不反向获得其专属权限。
   普通用户提交举报（UC-15）；版主处理授权板块举报（UC-16）；管理员执行全站管理（UC-17）。
-  QQ 登录、微信登录、支付宝、微信支付为四个外部集成；微信登录与微信支付分别处理。
+  SMTP 邮件、支付宝、微信支付为外部服务；密码登录由本站完成，邮件与支付配置独立。
   登录不授予 VIP；管理授权与会员状态独立；支付平台可主动触发 UC-26。
 endlegend
 @enduml

@@ -18,7 +18,7 @@ flowchart LR
 
 后端保持一个实例。当前私聊连接注册表位于进程内，不能直接水平扩容。数据库、会话、头像和审计数据保存在 MySQL 命名卷；容器重建保留数据，但改项目名会使用另一个卷。健康检查控制启动顺序，`unhealthy` 本身不会触发 Docker 自动重启，仍需关注 Dokploy 状态与日志。
 
-生产环境始终关闭开发账号登录和模拟支付，模板也关闭全部真实支付渠道。当前可公开访问 `/about`、`/terms`、`/privacy` 和 `/login`；QQ／微信真实登录尚未实现，部署成功后仍不能用开发账号进入论坛。不要为了演示在公网打开开发登录。正式登录、管理员初始化及支付的后续要求见第 10 节。
+生产环境关闭开发账号登录和模拟支付；模板关闭真实支付渠道。公开 /about、/terms、/privacy、/login、/forgot-password，按[邮箱配置](development/email-auth.md)开启 SMTP 验证码后可以注册；已有邮箱账号可密码登录。首次管理员初始化仍有旧身份表依赖，见第 10 节。
 
 ## 2. 准备服务器、DNS 与 Dokploy
 
@@ -35,7 +35,7 @@ flowchart LR
 
 5. 访问 `http://服务器IP:3000` 创建管理账号，给面板配置独立 HTTPS 域名；验证管理域名可用后再限制 3000 入口。安装记录中保留 Dokploy 版本、Docker／Compose 版本和服务器架构。构建需要访问 GitHub、镜像仓库、Maven Central 和 npm。
 
-本配置使用 Compose v2，需支持 `up --wait`。选择普通 **Docker Compose** 类型；**Stack** 不支持本项目使用的 `build`。有关备案、网站主体及 QQ／微信平台资格，按实际地域和平台要求核对；境外主机不代表一定满足登录审核条件。
+本配置使用 Compose v2，需支持 up --wait，选择普通 Docker Compose 类型；Stack 不支持本项目的 build。域名、HTTPS 和备案按实际部署地域要求准备；邮箱认证不需要 QQ／微信 OAuth 网站应用审核。
 
 ## 3. 连接 GitHub 并创建服务
 
@@ -219,9 +219,9 @@ docker exec "${restore_ids[0]}" sh -c \
 
 ## 10. 登录、支付与正式使用
 
-公开页面可用于介绍项目；站点上线不等于通过 QQ／微信平台审核。确定实际主体、联系渠道、域名及数据存储地域后，核对[公开页面维护说明](development/public-site.md)、协议与隐私披露。
+公开页面用于介绍项目。确定实际主体、联系渠道、域名和数据存储地域后，核对[公开页面说明](development/public-site.md)、协议与隐私披露；邮箱认证不再走网页 OAuth 审核。
 
-真实登录由 US-01／US-21 继续接入，包含平台申请、实际回调、渠道身份映射及生产会话验证。当前约定的 `/api/v1/auth/QQ/callback`、`/api/v1/auth/WECHAT/callback` 尚未实现。真实登录建号后按 [US-17 首次正式管理员](development/us17-administration.md#首次正式管理员)完成一次性初始化，不预置开发管理员。
+正式账号采用[邮箱认证](development/email-auth.md)，不再使用 /auth/{provider}/callback。部署时配置 EMAIL_AUTH_ENABLED、SMTP_USERNAME、SMTP_PASSWORD、EMAIL_CODE_SECRET，具体位置和验收见下文及邮箱说明。当前首次管理员初始化仍依赖旧 external_identity，邮箱账号会被拒绝，详见 [US-17](development/us17-administration.md#首次正式管理员)；先修复此命令并验收，不预置或公开开发管理员。
 
 真实支付保持关闭，待各产品取得相应资格、配置受控凭据并完成通知验签、查单、权益发放及失败补偿验证后逐项启用。微信 H5 的真实客户端 IP 与可信代理链仍需商户联调，不能仅因采用 Traefik 就认定已完成。外部接入约束见[外部集成说明](development/external-integrations.md)。
 

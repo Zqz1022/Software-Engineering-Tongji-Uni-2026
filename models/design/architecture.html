@@ -223,7 +223,7 @@
     <div class="diagram-container">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 740" role="img" aria-labelledby="architecture-title architecture-desc">
 <title id="architecture-title">系统边界：浏览器、本站服务与外部平台</title>
-<desc id="architecture-desc">补充视图。浏览器经统一 Web 入口访问同一个 Spring Boot 后端，后端访问 MySQL 和外部登录支付平台；平台支付通知经入口转交后端。Web 入口合并表达服务器 HTTPS 终止与 Nginx，不表示单个容器。</desc>
+<desc id="architecture-desc">补充视图。浏览器经统一 Web 入口访问同一个 Spring Boot 后端，后端访问 MySQL 和外部邮件与支付服务；平台支付通知经入口转交后端。Web 入口合并表达服务器 HTTPS 终止与 Nginx，不表示单个容器。</desc>
 <defs>
 <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
 <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/>
@@ -250,7 +250,7 @@
 <path d="M 628 420 L 628 484" fill="none" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow-normal)"/>
 <text x="650" y="457" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="15" font-weight="400" text-anchor="start" fill="#cbd5e1">SQL / JDBC</text>
 <path d="M 848 364 L 988 364" fill="none" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow-normal)"/>
-<text x="918" y="348" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="14" font-weight="400" text-anchor="middle" fill="#cbd5e1">HTTPS</text>
+<text x="918" y="348" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="14" font-weight="400" text-anchor="middle" fill="#cbd5e1">SMTP / HTTPS</text>
 <path d="M 1104 308 L 1104 202 L 848 202" fill="none" stroke="#fb7185" stroke-width="2" marker-end="url(#arrow-auth)" stroke-dasharray="5,4"/>
 <text x="928" y="187" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="15" font-weight="400" text-anchor="start" fill="#fb7185">支付通知</text>
 <g data-component="browser">
@@ -282,11 +282,11 @@
 <rect x="988" y="308" width="252" height="112" rx="6" fill="#0f172a" stroke="none" stroke-width="1.5" />
 <rect x="988" y="308" width="252" height="112" rx="6" fill="rgba(30,41,59,0.5)" stroke="#94a3b8" stroke-width="1.5" />
 <text x="1008" y="339" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="20" font-weight="600" text-anchor="start" fill="#f8fafc">外部平台</text>
-<text x="1008" y="369" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="16" font-weight="400" text-anchor="start" fill="#cbd5e1">QQ／微信登录</text>
+<text x="1008" y="369" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="16" font-weight="400" text-anchor="start" fill="#cbd5e1">SMTP 验证邮件</text>
 <text x="1008" y="397" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="16" font-weight="400" text-anchor="start" fill="#cbd5e1">支付宝／微信支付</text>
 </g>
 <text x="40" y="630" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="15" font-weight="400" text-anchor="start" fill="#cbd5e1">实线箭头：请求／连接发起方向；响应及在线推送沿已建立的连接返回。</text>
-<text x="40" y="660" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="15" font-weight="400" text-anchor="start" fill="#cbd5e1">玫红虚线：平台支付通知进入本站后，由后端核验；登录的浏览器授权与回跳详见接口文档。</text>
+<text x="40" y="660" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="15" font-weight="400" text-anchor="start" fill="#cbd5e1">玫红虚线：平台支付通知进入本站后，由后端核验；注册与找回通过 SMTP 发码，本站校验验证码。</text>
 <text x="40" y="705" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="18" font-weight="600" text-anchor="start" fill="#34d399">前后端分离 ≠ 后端微服务化：浏览器与服务端分工，后端业务模块仍运行在同一进程。</text>
 </svg>
     </div>
@@ -311,7 +311,7 @@
 <h3>外部系统边界</h3>
 </div>
 <ul>
-<li>• 外部登录和支付平台提供接口，由本站后端适配并核验结果。</li>
+<li>• SMTP 服务负责邮件投递，本站核验验证码；支付结果由后端验签核对。</li>
 <li>• 支付通知先进入本站统一入口，再交由后端处理。</li>
 <li>• 本图概括目标集成关系，完整登录与支付交互见<a href="../../docs/design/interface-design.md">接口设计</a>。</li>
 </ul>
@@ -330,7 +330,7 @@
 </div>
 </div>
     <!-- Footer -->
-    <p class="footer">同济校园论坛 · 第 6 课课前概要设计 HLD-0.5 · 2026-12-16 · architecture-diagram</p>
+    <p class="footer">同济校园论坛 · HLD-1.1 邮箱认证修订 · 2026-12-31 · architecture-diagram</p>
   </div>
 
   <script>

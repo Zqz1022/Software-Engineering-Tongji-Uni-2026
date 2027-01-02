@@ -1,6 +1,8 @@
 # 分析类 CRC 卡
 
-版本 1.1，2026-12-14；依据 SRS 1.0 与 [US-02 头像变更](../../docs/requirements/changes/CR-2026-12-11-us02-avatar.md)。配套[需求分析规约](../../docs/requirements/requirements-analysis-specification.md)及[追溯矩阵 v1.1](traceability.md)。
+本次认证修订依据 [CR-2026-12-31](../../docs/requirements/changes/CR-2026-12-31-email-auth.md)，由本次 PR 评审。第 5 课及 US-02 已签评审仅对应当时版本，不代表本修订已通过。
+
+版本 1.2，2026-12-31；依据 SRS 1.1 与 [US-02 头像变更](../../docs/requirements/changes/CR-2026-12-11-us02-avatar.md)。配套[需求分析规约](../../docs/requirements/requirements-analysis-specification.md)及[追溯矩阵 v1.2](traceability.md)。
 
 CRC 指 Class（类）、Responsibility（职责）、Collaborator（协作对象）。下表每行是一张表格式 CRC 卡，共 26 张；类名与分析类图一致。沿需求链接可以找到用例、状态及顺序图；标为引用的类只在所属分析包保留一张卡。
 
@@ -10,8 +12,8 @@ CRC 指 Class（类）、Responsibility（职责）、Collaborator（协作对�
 
 | 类 | 业务职责 | 协作对象 | 代表性需求与用例 |
 | --- | --- | --- | --- |
-| 登录上下文 | 将回调绑定到发起浏览器、应用和渠道，一次授权只占用一次。 | 渠道身份 | [FR-01／UC-01](traceability.md#fr-01)、[FR-19／UC-19](traceability.md#fr-19) |
-| 渠道身份 | 以渠道、应用和渠道用户标识定位原账号，首次登录建立映射。 | 登录上下文、账号 | [FR-01／UC-01](traceability.md#fr-01)、[FR-19／UC-19](traceability.md#fr-19) |
+| 邮箱验证码 | 按邮箱及注册／重置用途保存摘要、期限和错误次数；在锁内一次消费。 | 邮箱凭据、账号 | [FR-01／UC-01](traceability.md#fr-01)、[FR-19／UC-19](traceability.md#fr-19) |
+| 邮箱凭据 | 唯一邮箱定位账号；保存加盐密码哈希和版本，重置时更新并撤销旧会话。 | 邮箱验证码、账号、本站会话 | [FR-01／UC-01](traceability.md#fr-01)、[FR-19／UC-19](traceability.md#fr-19) |
 | 本站会话 | 记录登录成功后的有效会话，后续访问据此识别账号。 | 账号 | [FR-01／UC-01](traceability.md#fr-01)、[FR-19／UC-19](traceability.md#fr-19) |
 | 账号 | 区分正常与受限状态，确定访问资格和资源归属。 | 本站会话、个人资料、管理员授权 | [FR-02／UC-02](traceability.md#fr-02)、[FR-17／UC-17](traceability.md#fr-17) |
 | 个人资料 | 分别维护本人昵称与校区、头像；合法保存才替换已有资料，取消或失败保留原值。 | 账号 | [FR-02／UC-02](traceability.md#fr-02) |
@@ -60,11 +62,11 @@ CRC 指 Class（类）、Responsibility（职责）、Collaborator（协作对�
 
 ## 场景走查方法
 
-走查时按顺序图传递职责：当前持卡人说明自己完成什么、需要哪个协作对象；遇到异常时说明谁拒绝、哪些业务事实保持不变。以下是评审脚本，实际意见记录在[US-02 文档同步评审单](../../docs/reviews/us02-document-sync-review.md)。
+走查时按顺序图传递职责：当前持卡人说明自己完成什么、需要哪个协作对象；遇到异常时说明谁拒绝、哪些业务事实保持不变。以下是评审脚本，历史头像意见记录在[US-02 文档同步评审单](../../docs/reviews/us02-document-sync-review.md)。
 
 | 场景 | 传递顺序 | 必须解释的边界 |
 | --- | --- | --- |
-| QQ／微信授权 | 登录上下文 → 渠道身份 → 账号 → 本站会话 | 重放不能再次占用；首次创建唯一账号；已有账号不覆盖本站资料与权限 |
+| 邮箱注册／找回 | 邮箱验证码 → 邮箱凭据 → 账号 → 本站会话 | 验证码限时一次消费；注册创建唯一账号；重置撤销旧会话；已有账号不覆盖本站资料与权限 |
 | 本人头像保存 | 本站会话 → 账号 → 个人资料 | 选择／取消由界面处理；只有合法保存才替换当前头像，不能修改他人账号或角色 |
 | 发送确认丢失后重试 | 发送尝试 → 一对一会话／会话成员 → 拉黑关系 → 文本消息 | 重试仍检查当前权限；同标识同内容复用消息，结果未知时不生成新请求标识 |
 | 支付重复通知与续费 | 充值订单 → 订单快照 → 已核验支付结果 → 权益发放记录 → VIP 权益 | 同一订单只加一次，不同订单分别累加；保存中断后恢复一致结果 |
