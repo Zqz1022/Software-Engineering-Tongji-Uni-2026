@@ -68,6 +68,48 @@ class AlipayCheckoutSignerTest {
     }
 
     @Test
+    void loadsInlineBase64KeysForSandboxAndFailsClosedOnBrokenPath(@TempDir Path directory) throws Exception {
+        var keys = KeyPairGenerator.getInstance("RSA").generateKeyPair();
+        String privateKey = Base64.getEncoder().encodeToString(keys.getPrivate().getEncoded());
+        String publicKey = Base64.getEncoder().encodeToString(keys.getPublic().getEncoded());
+        var env = new MockEnvironment().withProperty("APP_PUBLIC_ORIGIN", ORIGIN)
+                .withProperty("ALIPAY_GATEWAY", "https://openapi-sandbox.dl.alipaydev.com/gateway.do")
+                .withProperty("ALIPAY_NOTIFY_URL", ORIGIN + AlipayLiveConfig.NOTIFY_PATH)
+                .withProperty("ALIPAY_APP_ID", "app").withProperty("ALIPAY_SELLER_ID", "seller")
+                .withProperty("ALIPAY_DESKTOP_ENABLED", "true").withProperty("ALIPAY_MOBILE_ENABLED", "true")
+                .withProperty("ALIPAY_PRIVATE_KEY", privateKey).withProperty("ALIPAY_PUBLIC_KEY", publicKey);
+        env.setActiveProfiles("prod");
+        assertThat(AlipayLiveConfig.isComplete(env)).isTrue();
+        var channels = new PaymentChannels(env);
+        assertThat(channels.modeAvailable(PaymentChannel.ALIPAY, CheckoutClientType.DESKTOP)).isTrue();
+        assertThat(channels.modeAvailable(PaymentChannel.ALIPAY, CheckoutClientType.MOBILE)).isTrue();
+        assertThat(channels.available(PaymentChannel.WECHAT_PAY)).isFalse();
+
+        var config = AlipayLiveConfig.read(env).orElseThrow();
+        var gateway = new AlipayLiveGateway(config, null, json, clock);
+        String field = "alipay_trade_query_response";
+        String payload = "{\"code\":\"10000\"}";
+        var signature = Signature.getInstance("SHA256withRSA");
+        signature.initSign(config.privateKey());
+        signature.update(payload.getBytes(UTF_8));
+        String body = "{\"" + field + "\":" + payload + ",\"sign\":\"" + Base64.getEncoder().encodeToString(signature.sign()) + "\"}";
+        assertThat(gateway.verifiedResponse(body.getBytes(UTF_8), field).get("code").stringValue()).isEqualTo("10000");
+
+        env.setProperty("ALIPAY_PRIVATE_KEY_PATH", "");
+        env.setProperty("ALIPAY_PUBLIC_KEY_PATH", "");
+        env.setProperty("ALIPAY_PRIVATE_KEY", "-----BEGIN PRIVATE KEY-----\n" + privateKey + "\n-----END PRIVATE KEY-----");
+        env.setProperty("ALIPAY_PUBLIC_KEY", "-----BEGIN PUBLIC KEY-----\n" + publicKey + "\n-----END PUBLIC KEY-----");
+        assertThat(AlipayLiveConfig.isComplete(env)).isTrue();
+        env.setProperty("ALIPAY_PRIVATE_KEY", "not-base64!");
+        assertThat(AlipayLiveConfig.isComplete(env)).isFalse();
+        assertThatThrownBy(() -> new PaymentChannels(env)).isInstanceOf(IllegalStateException.class);
+
+        env.setProperty("ALIPAY_PRIVATE_KEY", privateKey);
+        env.setProperty("ALIPAY_PRIVATE_KEY_PATH", directory.resolve("missing.pem").toString());
+        assertThat(AlipayLiveConfig.isComplete(env)).isFalse();
+    }
+
+    @Test
     void pinsGatewayAndCallbackAndVerifiesOriginalResponseBytes(@TempDir Path directory) throws Exception {
         var keys = KeyPairGenerator.getInstance("RSA").generateKeyPair();
         var env = new MockEnvironment().withProperty("APP_PUBLIC_ORIGIN", ORIGIN).withProperty("ALIPAY_GATEWAY", GATEWAY)

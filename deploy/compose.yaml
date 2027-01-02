@@ -43,10 +43,19 @@ services:
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       APP_PAYMENTS_TEST_DOUBLE_ENABLED: 'false'
-      # Public preview starts with real payment channels closed. Enable each
-      # product only with its own reviewed credentials/mounts and acceptance.
-      ALIPAY_DESKTOP_ENABLED: 'false'
-      ALIPAY_MOBILE_ENABLED: 'false'
+      # Alipay is opt-in via Dokploy Environment; WeChat Pay stays disabled.
+      ALIPAY_DESKTOP_ENABLED: ${ALIPAY_DESKTOP_ENABLED:-false}
+      ALIPAY_MOBILE_ENABLED: ${ALIPAY_MOBILE_ENABLED:-false}
+      ALIPAY_GATEWAY: ${ALIPAY_GATEWAY:-}
+      ALIPAY_APP_ID: ${ALIPAY_APP_ID:-}
+      ALIPAY_SELLER_ID: ${ALIPAY_SELLER_ID:-}
+      ALIPAY_NOTIFY_URL: ${ALIPAY_NOTIFY_URL:-}
+      ALIPAY_PRIVATE_KEY_PATH: ${ALIPAY_PRIVATE_KEY_PATH:-}
+      ALIPAY_PUBLIC_KEY_PATH: ${ALIPAY_PUBLIC_KEY_PATH:-}
+      ALIPAY_PRIVATE_KEY: ${ALIPAY_PRIVATE_KEY:-}
+      ALIPAY_PUBLIC_KEY: ${ALIPAY_PUBLIC_KEY:-}
+      OUTBOUND_CONNECT_TIMEOUT_MS: ${OUTBOUND_CONNECT_TIMEOUT_MS:-3000}
+      OUTBOUND_READ_TIMEOUT_MS: ${OUTBOUND_READ_TIMEOUT_MS:-5000}
       WECHAT_PAY_NATIVE_ENABLED: 'false'
       WECHAT_PAY_H5_ENABLED: 'false'
       APP_PUBLIC_ORIGIN: ${APP_PUBLIC_ORIGIN:?Set APP_PUBLIC_ORIGIN to the exact HTTPS site origin}
