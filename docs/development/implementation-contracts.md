@@ -21,12 +21,12 @@
 
 | 负责人 | 页面与代码 | 交付顺序 | 主要依赖 |
 | --- | --- | --- | --- |
-| 张启政 | auth/user/moderation/notifications；/login、/account、/users/:userId、/moderation、/notifications、/admin | 邮箱注册、密码登录／找回与资料、实时权限；再举报与治理，US-19 持续进行 | 治理调用 forum 的内容服务、chat 的证据服务、membership 的运营服务 |
+| 张启政 | auth/user/moderation/notifications；/login、/forgot-password、/account、/users/:userId、/moderation、/notifications、/admin | 邮箱注册、密码登录／找回与资料、实时权限；再举报与治理，US-19 持续进行 | 治理调用 forum 的内容服务、chat 的证据服务、membership 的运营服务 |
 | 刘笑云 | forum；/、/posts/new、/posts/:postId、/posts/:postId/edit | 校区、帖子列表/创建/详情 → 评论/作者操作 → 搜索与治理接口接入 | UserDirectory、AccountPolicy、MembershipReader、ChatAccess；作者私聊和举报入口调用相应模块 |
 | 周禹佟 | chat；/chat、/chat/:conversationId | 唯一会话/历史 → HTTP 消息与去重 → 推送/重连 → 已读/拉黑 → 负载验收 | AccountPolicy、UserDirectory、MembershipReader；向 moderation 提供受控证据快照 |
 | 李灏文 | membership；/vip、/vip/orders/:orderId | 套餐/订单快照 → 渠道适配与一致发放 → 查询补偿 → 到期/装扮 → 管理接口 | AccountPolicy、UserDirectory；为 forum/user 提供统一展示权益 |
 
-以上为路由设计，功能状态以各模块实现说明及 PR 为准。用户页面沿用 AppLayout，版主和管理员工作台沿用 ManagementLayout；两者共用 AuthenticatedLayout、session store、AccountMenu 和公共 api/client，不复制会话或自行保存 token。入口、路由与权限行为见[管理工作台约定](management-workspace.md)。登录页从 /auth/options 读取 devLoginEnabled 与 emailVerificationEnabled；后者控制验证码注册与找回，禁用邮件验证不阻止已有邮箱账号密码登录。US-02 当前实现及公共读取接口见 [资料编辑交接](us02-profile.md)。受保护路由含管理页面，但服务端始终再次授权。
+以上为路由设计，功能状态以各模块实现说明及 PR 为准。用户页面沿用 AppLayout，版主和管理员工作台沿用 ManagementLayout；两者共用 AuthenticatedLayout、session store、AccountMenu 和公共 api/client，不复制会话或自行保存 token。入口、路由与权限行为见[管理工作台约定](management-workspace.md)。登录页从 /auth/options 读取 devLoginEnabled 与 emailVerificationEnabled；后者控制验证码注册与找回，禁用邮件验证不阻止已有邮箱账号密码登录。从密码框下进入 /forgot-password，成功后撤销旧会话，返回 /login 使用新密码登录。US-02 当前实现及公共读取接口见 [资料编辑交接](us02-profile.md)。受保护路由含管理页面，但服务端始终再次授权。
 
 ## 3. 公共对象及调用边界
 
@@ -81,7 +81,7 @@ MembershipOperations（membership.api）提供 plans/createPlan/updatePlan/delet
 
 本轮补充了字段上限、校区代码、消息游标、支付模式、30 分钟订单期限、固定日时长、举报状态及管理员保护等实施细节。它们是各模块共同遵循的设计约定，具体实现由代码和测试记录确认。要改变这些值，统一修改契约、数据设计和测试，不让不同模块采取不同默认值。
 
-本文件和配套契约由 OpenAI Codex 辅助编写；功能实施与验收由相应 PR 留证。历史版本 1.3 关联第 6 课课后 HLD-1.0 与设计评审单；版本 1.4 配套 HLD-1.1，同步邮箱认证，公共服务签名保持，修订由本次文档 PR 评审。
+本文件和配套契约由 OpenAI Codex 辅助编写；功能实施与验收由相应 PR 留证。历史版本 1.3 关联第 6 课课后 HLD-1.0 与设计评审单；版本 1.4 配套 HLD-1.1，同步邮箱认证，公共服务签名保持，见 [PR #92](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/pull/92)。2027-01-02 校订找回密码的页面路由及重置后行为。
 
 US-02 头像范围以 [2026-12-11 变更记录](../requirements/changes/CR-2026-12-11-us02-avatar.md)为准；应用中的头像统一使用 UserAvatar，头像地址不能作为认证凭据。
 

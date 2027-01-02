@@ -1,6 +1,6 @@
 # 分析类 CRC 卡
 
-本次认证修订依据 [CR-2026-12-31](../../docs/requirements/changes/CR-2026-12-31-email-auth.md)，由本次 PR 评审。第 5 课及 US-02 已签评审仅对应当时版本，不代表本修订已通过。
+本次认证修订依据 [CR-2026-12-31](../../docs/requirements/changes/CR-2026-12-31-email-auth.md)，文档与模型已通过 [PR #92](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/pull/92) 合入。第 5 课及 US-02 的评审签字只对应当时版本。
 
 版本 1.2，2026-12-31；依据 SRS 1.1 与 [US-02 头像变更](../../docs/requirements/changes/CR-2026-12-11-us02-avatar.md)。配套[需求分析规约](../../docs/requirements/requirements-analysis-specification.md)及[追溯矩阵 v1.2](traceability.md)。
 
@@ -14,7 +14,7 @@ CRC 指 Class（类）、Responsibility（职责）、Collaborator（协作对�
 | --- | --- | --- | --- |
 | 邮箱验证码 | 按邮箱及注册／重置用途保存摘要、期限和错误次数；在锁内一次消费。 | 邮箱凭据、账号 | [FR-01／UC-01](traceability.md#fr-01)、[FR-19／UC-19](traceability.md#fr-19) |
 | 邮箱凭据 | 唯一邮箱定位账号；保存加盐密码哈希和版本，重置时更新并撤销旧会话。 | 邮箱验证码、账号、本站会话 | [FR-01／UC-01](traceability.md#fr-01)、[FR-19／UC-19](traceability.md#fr-19) |
-| 本站会话 | 记录登录成功后的有效会话，后续访问据此识别账号。 | 账号 | [FR-01／UC-01](traceability.md#fr-01)、[FR-19／UC-19](traceability.md#fr-19) |
+| 本站会话 | 注册或密码登录后建立会话。重置密码时撤销该账号全部旧会话，后续 HTTP 与私聊鉴权拒绝旧凭据版本。 | 账号、邮箱凭据 | [FR-01／UC-01](traceability.md#fr-01)、[FR-19／UC-19](traceability.md#fr-19) |
 | 账号 | 区分正常与受限状态，确定访问资格和资源归属。 | 本站会话、个人资料、管理员授权 | [FR-02／UC-02](traceability.md#fr-02)、[FR-17／UC-17](traceability.md#fr-17) |
 | 个人资料 | 分别维护本人昵称与校区、头像；合法保存才替换已有资料，取消或失败保留原值。 | 账号 | [FR-02／UC-02](traceability.md#fr-02) |
 | 公开内容 | 为帖子和评论统一保存作者、发布时间和可见性。 | 账号、帖子、评论 | [FR-05／UC-05](traceability.md#fr-05)、[FR-08／UC-08](traceability.md#fr-08)、[FR-16／UC-16](traceability.md#fr-16) |

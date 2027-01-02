@@ -1,15 +1,15 @@
 # 私聊事件协议 v1
 
-负责人周禹佟；对应 US-10—14、18—20、SRS BR-05—08。HTTP 接口见 [OpenAPI](openapi.yaml)，事件载荷见 [JSON Schema](chat-events.schema.json)，可用样例见 [examples](chat-events.examples.json)。私聊后端已实现本协议，覆盖同源建连、一次性票据、会话复核与持久事件投递；完整使用及验收见 [私聊实现说明](../docs/development/chat.md)。实现状态不代表远端合并或故事已关闭。
+负责人周禹佟；对应 US-10—14、18—21、SRS BR-03、05—08。HTTP 接口见 [OpenAPI](openapi.yaml)，事件载荷见 [JSON Schema](chat-events.schema.json)，可用样例见 [examples](chat-events.examples.json)。私聊后端已实现本协议，覆盖同源建连、一次性票据、会话复核与持久事件投递；完整使用及验收见 [私聊实现说明](../docs/development/chat.md)。实现状态不代表远端合并或故事已关闭。
 
 ## 1. 建连和身份
 
 1. 已登录客户端携带 CSRF 调用 POST /api/v1/chat/socket-tickets，获得 30 秒一次性票据。
 2. 浏览器使用本站同源 wss://主机/api/v1/chat/events?ticket=…，子协议为 campus-chat.v1；本机 dev 可用 ws。握手自然携带 SESSION Cookie。反向代理保留 Upgrade、Connection 与原始 Origin。
 3. 服务端同时校验会话、账号正常、Origin 与 APP_PUBLIC_ORIGIN 完全相同、票据绑定同一用户/会话且未过期未消费。校验和消费原子完成；拒绝来源为空/null、跨源、错误子协议或票据重复。HTTP 401/403 返回前不升级。
-4. URL 票据只用于握手，不是可长期持有的登录 token；在代理访问日志去除 query，应用不打印完整 URL。禁止把 SESSION、密码或验证码 放在 URL。
+4. URL 票据只用于握手，不是可长期持有的登录 token；在代理访问日志去除 query，应用不打印完整 URL。禁止把 SESSION、密码或验证码放在 URL。
 
-每次推送前重新检查数据库中的 SESSION/账号状态及事件目标的参与关系，不能仅靠建连时的 Principal。退出、过期、限制时关闭连接；账号或权限变化最迟下一次事件/心跳检查生效，任何业务数据都必须先校验再发送。后台 WebSocket 心跳不延长 HTTP 会话有效期。
+每次推送前重新检查数据库中的 SESSION/账号状态及事件目标的参与关系，不能仅靠建连时的 Principal。退出、会话过期或账号受限时关闭连接。邮箱账号还须核对凭据版本。[重置密码](../docs/requirements/use-cases-and-scenarios.md#32-uc-19-邮箱验证找回密码)后，旧连接在下次鉴权或心跳时以 4401 关闭，即使并发保存了旧会话也不能继续接收业务事件。任何业务数据都必须先校验再发送。后台 WebSocket 心跳不延长 HTTP 会话有效期。
 
 ## 2. 消息与事件
 

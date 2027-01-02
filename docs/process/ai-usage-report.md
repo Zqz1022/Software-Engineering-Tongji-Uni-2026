@@ -20,7 +20,9 @@ PlantUML、GitHub Actions、JUnit、Vitest、Playwright、gh api 是建模、验
 | 非作者成员通过 GitHub review 核对实现 | PR #90 收到 yunhaishang 的 APPROVED，随后合并 | [评审记录](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/pull/90#pullrequestreview-6572353880)；空评审正文不被扩写为具体检查结论 |
 | 课程设计按评审单记录问题、处理和复核 | 分析模型、概要设计及后续详细设计的意见和签字分别保存；只证明对应当时版本 | [第 5 课](../reviews/lesson05-analysis-review.md)、[第 6 课](../reviews/lesson06-design-review.md)、[第 7 课](../reviews/lesson07-design-review.md) |
 
-本次旧文档同步由 Codex 对照评分标准和已合并代码编写，需在本次 PR 中由成员核对编号、图义、API 与测试引用；不沿用旧签字宣称新稿已通过。需求变更 #91 保留先实现、后补录的实际时间顺序。
+邮箱认证文档由 Codex 对照评分标准和已合并代码辅助整理，见 [PR #92](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/pull/92)。需求变更 #91 保留先实现、后补录的实际时间顺序。
+
+2027-01-02，Codex 对照 #91、#12、#13、#18 和 #8 校订邮箱认证的用户故事、用例场景、需求追溯及接口目录，并按 OpenAPI 比对方法、路径和操作编号。人工复核可从 SC-01-02、SC-19-04 分别核对重复注册码申请和重置前后的会话，在获准的部署环境记录真实邮件送达与登录结果。此处未代填执行结果或签署意见。
 
 ## 责任边界与证据保存
 

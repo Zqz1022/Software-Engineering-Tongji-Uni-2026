@@ -63,7 +63,7 @@ pnpm typecheck
 | 幂等       | 消息由发送者+clientRequestId、订单创建由购买者+clientRequestId 去重。同键不同内容 409。支付结果按订单去重。一般 POST 不承诺自动去重，结果未知时先查询；按钮 pending 时禁用。                     |
 | 权限       | permission/canX 字段只用于界面提示；服务端每次查询账号、资源归属及授权。未登录 401；受限及明确权限不足 403；他人会话/订单/举报与不存在对象统一 404。                                             |
 
-普通账号首次登录校区为空；编辑本人资料时必须选择一个校区；发帖校区始终必填。首次渠道头像作为初始值；US-02 已扩展本人 JPEG/PNG 上传，2 MiB、宽高各 4096 像素上限，详情见[需求变更](../docs/requirements/changes/CR-2026-12-11-us02-avatar.md)。缺失或加载失败显示默认图标，后续登录不覆盖本站头像、昵称及校区。
+普通账号首次登录校区为空；编辑本人资料时必须选择一个校区；发帖校区始终必填。邮箱注册只设置初始昵称，未上传头像时显示默认图标。US-02 支持本人 JPEG/PNG 上传，2 MiB、宽高各 4096 像素上限，详情见[需求变更](../docs/requirements/changes/CR-2026-12-11-us02-avatar.md)。图片加载失败时也显示默认图标。邮箱重登和密码重置都保留本站头像、昵称及校区，编辑资料不能修改登录邮箱或凭据。
 
 ## 错误码与前端处理
 
@@ -78,7 +78,7 @@ pnpm typecheck
 | 409  | COMMENTS_CLOSED / ORDER_NOT_PAYABLE                                                                           | 刷新帖子或订单；不能强行提交。                                                     |
 | 409  | REPORT_ALREADY_RESOLVED / REPORT_SET_CHANGED / REPORT_STILL_OPEN / BOARD_CODE_CONFLICT / LAST_ADMIN_PROTECTED | 刷新治理数据或修正请求；不改写已处理结果，不移除最后正常管理员。                   |
 | 429  | RATE_LIMITED                                                                                                  | 按 Retry-After 秒数重试，不丢弃消息原请求标识。                                    |
-| 503  | PROVIDER_UNAVAILABLE / FEATURE_UNAVAILABLE                                                                    | 第三方暂时失败／对应渠道或模式未启用；保留已有数据，重新发起登录或查询订单。       |
+| 503  | PROVIDER_UNAVAILABLE / MAIL_UNAVAILABLE / FEATURE_UNAVAILABLE                                                 | 邮件发送失败或未启用验证时提示稍后重试，密码登录可用。支付异常按原单查验。         |
 | 500  | INTERNAL_ERROR                                                                                                | 提示失败或结果待确认；利用幂等键及查询恢复，不能直接当作未写入。                   |
 
 US-02 已将 requireActive 的受限错误改为 ACCOUNT_RESTRICTED，并补充接口测试；其余使用 ResponseStatusException 的兼容错误仍为 REQUEST_REJECTED。所有新业务操作要求通用 500 错误处理；原有 6 条契约保留其兼容定义。

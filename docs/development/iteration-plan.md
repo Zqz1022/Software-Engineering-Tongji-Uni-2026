@@ -5,7 +5,7 @@
 | 版本 | ITER-1.1 · 2026-12-31 · 邮箱认证修订 |
 | 本次核对版本 | [main · c6dd621](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/commit/c6dd621b4f1b7cb8063c0c35cfc2891294a4e02c) · [详细设计 DDD-1.1](../design/detailed-design-specification.md) · [部署图](../../models/design/deployment.svg) |
 | 验收依据 | [用户故事与 Given / When / Then](../requirements/user-stories.md) · [用例与场景](../requirements/use-cases-and-scenarios.md) · [需求变更](../requirements/changes/) · [验收清单](acceptance-matrix.md) |
-| 评审入口 | [第 7 课评审单](../reviews/lesson07-design-review.md)记录旧版；本次认证修订由新文档 PR 评审，对照[协作约定](project-bootstrap-and-collaboration.md)检查分工、证据与交付条件 |
+| 评审入口 | [第 7 课评审单](../reviews/lesson07-design-review.md)记录旧版；邮箱认证修订见 [PR #92](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/pull/92)。对照[协作约定](project-bootstrap-and-collaboration.md)检查分工、证据与交付条件 |
 
 ## 1. Milestone 与交付顺序
 
@@ -54,7 +54,7 @@
 
 | 触发时点或风险 | 负责人及处理 | 复查与影响 |
 | --- | --- | --- |
-| D1 外部应用审核、回调或证书未就绪 | 张启政、李灏文登记缺少的产品和配置，先做本地事务及失败路径 | 轮中和退出前复查。保留受阻故事及下一次确认时间，不以演示身份或模拟付款验收 |
+| D1 SMTP 配置、商户资质、支付通知或证书未就绪 | 张启政核对发件权限与真实收码，李灏文核对支付产品与配置。先用替身覆盖本地事务及失败路径 | 轮中和退出前复查。保留受阻故事及下一次确认时间，不以演示身份或模拟付款验收 |
 | 并行迁移冲突、接口和调用方不同步 | 模块负责人对照最新 main，追加迁移，先改契约再生成类型 | 合并前重跑契约和数据库回归，禁止重写共享库已执行的脚本 |
 | 作者入口、展示或证据跨模块回归失败 | 刘笑云组织双账号复现，周禹佟、李灏文及张启政按数据归属修复 | 同一候选提交重跑相关故事，保留失败与复测证据 |
 | 多实例、网络故障或工期不足 | 周禹佟维持单实例基准，张启政组织范围与日期复审 | 历史材料仅作说明，重新排期须保留原验收条件、受影响 Issue 和责任人 |
@@ -71,4 +71,4 @@
 
 本版承接 [ITER-0.1 · PR #74](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/pull/74)。OpenAI Codex 辅助编排计划、核对 Issue 和测试入口。执行结果、排期调整与评审结论由项目组据实记录。
 
-认证范围于 2026-12-31 按 #91 修订，邮箱实现 #90 已合入；上表时段是原增量安排，不宣称本次重新执行一轮迭代。历史评审仅覆盖当时计划，当前修订以本次 PR 为准。
+认证范围于 2026-12-31 按 #91 修订，邮箱实现 #90 已合入；上表时段是原增量安排，不宣称本次重新执行一轮迭代。2027-01-02 校订外部依赖，邮箱认证与支付分别按[部署验收](test-plan.md#deployment-tests)留证。

@@ -1,6 +1,6 @@
 # 同济大学校园论坛与站内私聊系统测试计划
 
-2026-12-31 认证更新：US-01／US-21 依据[邮箱认证变更](../requirements/changes/CR-2026-12-31-email-auth.md)，当前实施及验收步骤见[邮箱认证](email-auth.md)。历史第三方授权用例不再作为这两条故事的当前验收条件。
+2027-01-02 校订 TP-1.1。按[邮箱认证变更](../requirements/changes/CR-2026-12-31-email-auth.md)核对 US-01、US-21 及关联的资料与安全场景。按[邮箱认证说明](email-auth.md)准备环境，分别记录本地回归和部署验收结果。
 
 | 项目 | 内容 |
 | --- | --- |
@@ -8,7 +8,7 @@
 | 本次核对版本 | [main · c6dd621](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/commit/c6dd621b4f1b7cb8063c0c35cfc2891294a4e02c) · [详细设计 DDD-1.1](../design/detailed-design-specification.md) · [部署图](../../models/design/deployment.svg) |
 | 验收依据 | [用户故事与 Given / When / Then](../requirements/user-stories.md) · [用例与场景](../requirements/use-cases-and-scenarios.md) · [需求变更](../requirements/changes/) · [验收清单](acceptance-matrix.md) |
 | 配套计划 | [迭代计划 ITER-1.1](iteration-plan.md) · [故事分工](user-story-assignment.md) |
-| 评审入口 | [第 7 课评审单](../reviews/lesson07-design-review.md)记录旧版；本次认证修订由新文档 PR 评审，对照[协作约定](project-bootstrap-and-collaboration.md)检查分工、证据与交付条件 |
+| 评审入口 | [第 7 课评审单](../reviews/lesson07-design-review.md)记录旧版；邮箱认证修订见 [PR #92](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/pull/92)。对照[协作约定](project-bootstrap-and-collaboration.md)检查分工、证据与交付条件 |
 
 本计划覆盖三个 Milestone 的 28 条用户故事及跨模块质量和部署验收。每轮开始时记录候选提交、环境和阻塞条件。模块负责人执行本轮用例，刘笑云汇总测试结果，非作者成员复核缺陷修复。执行结果按第 5 节留证。
 
@@ -30,6 +30,7 @@
 
 | 轮次与故事 | 单元测试入口 | 输入与预期 |
 | --- | --- | --- |
+| v0.1 · US-01、21 | [LoginPage.test.ts](../../frontend/src/modules/auth/LoginPage.test.ts)、[SmtpEmailCodeSenderTest](../../backend/src/test/java/cn/edu/tongji/campusforum/auth/SmtpEmailCodeSenderTest.java) | 表单切换、密码确认、取码倒计时、邮件用途与异常脱敏。发送器使用替身 |
 | v0.1 · US-04 | [PostInputTest](../../backend/src/test/java/cn/edu/tongji/campusforum/forum/PostInputTest.java) | 标题去首尾空白后 120 个码点通过、121 个拒绝，正文保留换行，全空白拒绝 |
 | v0.2 · US-18 | [timeline.test.ts](../../frontend/src/modules/chat/timeline.test.ts) | 先收到序号 7 时不越过缺失的 6，补齐后有序显示。HTTP、推送、历史返回同一消息时只显示一次 |
 | v0.3 · US-26 | [MembershipReaderTest](../../backend/src/test/java/cn/edu/tongji/campusforum/membership/MembershipReaderTest.java) | 到期前 1 毫秒展示金名和装扮，到期时立即停用，保留已保存的装扮选择 |
@@ -42,6 +43,7 @@
 
 | 轮次与故事 | 集成测试入口 | 协作与通过条件 |
 | --- | --- | --- |
+| v0.1 · US-01、21 | [EmailAuthIT](../../backend/src/test/java/cn/edu/tongji/campusforum/auth/EmailAuthIT.java) | 核对邮箱唯一、验证码一次消费、发信失败回滚、会话轮换和重置后旧版本拒绝。使用独立 MySQL 和邮件替身 |
 | v0.1 · US-04 | [PostCreateIT](../../backend/src/test/java/cn/edu/tongji/campusforum/PostCreateIT.java) | 会话身份、板块校验与帖子写入一致。写入后发生故障且重试耗尽时，不留下新帖 |
 | v0.2 · US-18 | [ChatIT](../../backend/src/test/java/cn/edu/tongji/campusforum/ChatIT.java) | 同一发送者以相同请求键和正文并发发送 12 次，返回同一消息 ID，序号只增加 1。outbox 写入失败时消息和序号一起回滚 |
 | v0.3 · US-26 | [MembershipRenewalIT](../../backend/src/test/java/cn/edu/tongji/campusforum/membership/MembershipRenewalIT.java) | 订单、发放记录和会员总期限一致。同单重放不重复发放，不同成功订单并发续费时保留两笔时长 |
@@ -66,9 +68,9 @@
 
 | 故事 · Issue | FR／UC 或 NFR | 正常操作与预期 | 失败、边界与并发判定 |
 | --- | --- | --- | --- |
-| [US-01 · #12](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/12) | 01（由认证变更覆盖） | 邮箱验证注册并登录，重登仍同一人 | 错码／过期／重放／并发、限流、会话轮换与普通权限 |
-| [US-21 · #13](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/13) | 19（由认证变更覆盖） | 邮箱验证码重置密码后进入原账号 | 用途隔离、旧密码拒绝、全部旧会话撤销、资料权限保留 |
-| [US-02 · #14](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/14) | 02 | 昵称与校区一起保存，头像单独保存，刷新与再次登录仍一致 | 昵称 2、40 码点通过，1、41 码点拒绝。检验图片伪装、2 MiB 和 4096 像素边界，失败保留原图 |
+| [US-01 · #12](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/12) | [01](../requirements/use-cases-and-scenarios.md#31-uc-01-注册与密码登录) | 邮箱验证码注册普通账号并自动登录，可发帖评论。退出后以密码进入原账号 | 已注册邮箱申请注册码 409 且不发信。错码、过期、用途混用和重放均拒绝。核对并发唯一、限流、会话与 CSRF 轮换 |
+| [US-21 · #13](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/13) | [19](../requirements/use-cases-and-scenarios.md#32-uc-19-邮箱验证找回密码) | 从密码框下进入找回页，重置后回登录页，用新密码进入原账号 | 未注册邮箱取重置码统一 202 且不发信。无效码不改密，成功后旧密码及全部旧会话失效，资料、权限和限制保留 |
+| [US-02 · #14](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/14) | 02 | 昵称与校区一起保存，头像单独保存，刷新、重登与重置后仍一致。资料编辑不能更改邮箱、凭据、会员或授权 | 昵称 2、40 码点通过，1、41 码点拒绝。检验图片伪装、2 MiB 和 4096 像素边界，失败保留原图 |
 | [US-03 · #19](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/19) | 03 | 按启用板块分页，同时间顺序稳定，有合法入口 | 空板块、尾页正常，停用或不可见内容不返回 |
 | [US-04 · #20](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/20) | 04 | 按[发帖用例](#publish-test)发布、刷新并从广场重开 | 作者伪造、空白、超长、写入失败不新增帖子 |
 | [US-05 · #21](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/21) | 05 | 详情展示作者、板块、校区与分页评论 | 隐藏、删除或停用后不可读，私聊及举报入口按对象授权 |
@@ -77,7 +79,7 @@
 | [US-08 · #24](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/24) | 08 | 作者软删除帖子或评论，重复返回 204 | 他人拒绝，父帖删除后评论不可见，历史举报证据保留 |
 | [US-09 · #25](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/25) | 09 | 关键词命中标题或正文，再与校区和板块取交集 | % 和 `_` 按字面匹配，无结果有提示，旧响应不覆盖新条件 |
 
-以 ProfileIT、AvatarIT、PostListIT、PostCreateIT、CommentCreateIT、PostUpdateIT、ContentDeletionIT 及 [forum.spec.ts](../../frontend/e2e/forum.spec.ts) 为起点。认证按 SC-01-01～08、SC-19-01～08 验证，自动化与真实邮件证据分别归档。
+以 ProfileIT、AvatarIT、PostListIT、PostCreateIT、CommentCreateIT、PostUpdateIT、ContentDeletionIT 及 [forum.spec.ts](../../frontend/e2e/forum.spec.ts) 为起点。按[邮箱认证细化用例](../requirements/use-cases-and-scenarios.md#3-邮箱认证细化用例)逐项核对 SC-01-01～08、SC-19-01～08。[邮箱页面用例](../../frontend/e2e/email-auth.spec.ts)拦截接口，真实邮件证据按第 4 节单独归档。
 
 <a id="publish-test"></a>
 
@@ -125,7 +127,7 @@
 | [US-15 · #15](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/15) | 15 | 举报公开对象或本人收到的 1～20 条选中消息，撤回后个人删除 | 混合会话、自己发送、超量或待处理集合重叠整次拒绝，删除保留后台证据 |
 | [US-16 · #16](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/16) | 16 | 同对象多份举报统一处置，成立仅通知作者一次，恢复追加审计 | 跨板块拒绝，撤回不展示，集合变化 409，旧隐藏版本或已删内容不可恢复，通知失败整体回滚 |
 | [US-17 · #17](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/17) | 17 | 管理员直接核查指定私信，管理板块、角色、限制及账号改期 | 撤权立即拒绝，保护其他管理员及最后正常管理员，旧期限冲突拒绝，审计失败回滚 |
-| [US-19 · #18](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/18) | NFR-01 | 合法对照成功，逐轮执行 NFC-01 权限矩阵 | 未登录、受限、缺 CSRF、非成员或跨权限请求拒绝率 100%，响应和日志无敏感内容 |
+| [US-19 · #18](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/18) | NFR-01 | 合法对照成功，逐轮执行 NFC-01 权限矩阵。核对密码与验证码存储、限流和旧凭据版本拒绝 | 未登录、受限、缺 CSRF、非成员或跨权限请求拒绝率 100%，响应和日志无敏感内容 |
 | [US-22 · #33](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/33) | 20 | 选择在售套餐和渠道，同键同参返回原单，改价后旧快照不变 | 下架、客户端篡改金额或购买者拒绝，同键不同参数 409 |
 | [US-23 · #34](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/34) | 21 | 支付宝桌面与移动支付分别回站核对，可信成功发放一次 | 取消、验签失败、应用或卖家不符不发放，篡改回跳参数无效 |
 | [US-24 · #35](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/35) | 22 | 微信 Native 扫码、H5 跳转、通知和查单分别验证 | 禁用模式、时间异常、解密失败或商户及币种不符不发放，未支付超时不增加时长 |
@@ -157,7 +159,8 @@
 | 入口与网络 | 对照[部署图](../../models/design/deployment.svg)检查 Compose 端口和 Traefik 入口，从电脑、手机访问深层路由并刷新 | HTTPS 证书和来源正确，静态页面与 API 同源。三个服务均无宿主端口映射，Traefik 仅连接 web:80，backend 和 db 不在共享代理网络；记录脱敏配置及页面 |
 | 会话与实时连接 | 核对 prod 开关与 Cookie，使用授权测试会话检验 WSS 握手、错误 Origin、已消费票据和退出 | Secure 生效，开发登录和支付替身关闭。正常连接收事件，异常握手被拒绝，退出后旧连接不再接收正文 |
 | 数据恢复 | 记录帖子、消息和订单，重启后端并重新取票补齐。在隔离目标验证备份还原 | 迁移无冲突，持久化数据一致，断线历史无重漏，待核对订单按原单恢复，无重复发放。记录前后计数 |
-| 外部通路 | 分别核验授权回调、支付通知地址、后端出站和回站查单，检查微信 H5 客户端 IP 与可信代理配置 | 登录与支付使用各自配置。浏览器回跳不能充当付款证明，通知经同一 HTTPS 入口送达。条件不足列出未验产品和负责人 |
+| 邮箱认证 | 核对 `/api/v1/auth/options` 和[邮件配置](email-auth.md)。实际收码、注册、退出重登并参与交流，再保留两个旧会话，找回密码 | 开发登录关闭。重置后拒绝旧密码与全部旧会话，新密码进入原账号。在 #12 和 #13 分别记录部署提交、时间、脱敏证据和复核人。无 SMTP 时单独验证已有账号登录，真实投递标记阻塞 |
+| 支付通路 | 分别核验支付宝与微信支付的通知地址、后端出站和回站查单，检查微信 H5 客户端 IP 与可信代理配置 | 浏览器回跳不能充当付款证明，通知经同一 HTTPS 入口送达。条件不足列出未验产品和负责人 |
 
 <a id="test-exit"></a>
 
@@ -165,7 +168,7 @@
 
 发现缺陷时，记录复现输入、期望、实际、环境与脱敏证据，关联故事 Issue。越权、数据丢失、重复发放、消息重漏及不达性能目标均阻止对应轮次通过。修复后由非作者复核原失败用例和相邻流程。无法运行的项写明阻塞原因，不记为通过。
 
-每项测试记录为通过、失败、阻塞或未执行。涉及真实渠道的用例须单列验证环境，模拟结果不能代替商户或登录平台验收。各轮用例满足原故事及相关质量判据后，将报告、缺陷处理结果和未完成项汇入[迭代退出记录](iteration-plan.md#iteration-exit)。
+每项测试记录为通过、失败、阻塞或未执行。涉及真实渠道的用例须单列验证环境，邮件替身和支付模拟结果不能代替真实投递或商户验收。各轮用例满足原故事及相关质量判据后，将报告、缺陷处理结果和未完成项汇入[迭代退出记录](iteration-plan.md#iteration-exit)。
 
 | 轮次与提交 | 测试层次与故事或场景 | 测试人、日期与环境 | 预期与实际结果 | 结论与证据链接 | 缺陷 Issue、修复 PR 及复测结果 |
 | --- | --- | --- | --- | --- | --- |
@@ -175,4 +178,4 @@ OpenAI Codex 辅助整理测试用例和核对追溯关系。测试执行、结�
 
 ## 邮箱认证测试追溯
 
-SC-01／SC-19 的自动化用例、实现提交及实际结果见[认证追溯](email-auth-traceability.md)和[测试报告](../testing/email-auth-report.md)。旧第 7 课评审只适用于当时版本；本修订由本次 PR 评审。
+SC-01／SC-19 的自动化用例、实现提交及实际结果见[认证追溯](email-auth-traceability.md)和[测试报告](../testing/email-auth-report.md)。第 7 课评审只适用于当时版本。

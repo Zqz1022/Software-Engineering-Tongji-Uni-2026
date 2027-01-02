@@ -126,11 +126,13 @@ curl --fail https://forum.your-domain.com/api/v1/auth/options
 curl -i https://forum.your-domain.com/api/v1/auth/me
 ```
 
-预期分别为：HTTP 跳转同域 HTTPS；证书受信且 `healthz` 返回 `ok`；登录选项 `devLoginEnabled=false`；未登录身份查询返回 401。浏览器打开 `/about`、`/terms`、`/privacy`、`/login` 并刷新深层路由；不能出现开发账号选择器。
+预期分别为：HTTP 跳转同域 HTTPS；证书受信且 `healthz` 返回 `ok`；登录选项 `devLoginEnabled=false` 且 `emailVerificationEnabled` 和服务器配置一致。未登录身份查询返回 401。浏览器打开 `/about`、`/terms`、`/privacy`、`/login` 和 `/forgot-password` 并刷新深层路由，不能出现开发账号选择器。
 
 `/healthz` 只说明 Nginx 可用，不代表后端、数据库或公网证书都正常；同时查看三个容器健康状态、后端迁移日志和 API 响应。记录实际 Git SHA、镜像 ID／digest、域名、脱敏网络配置和检查结果。固定版本镜像标签仍可能被重新发布，应保留实际 digest。
 
-目前无法在生产完成登录后的聊天验收。真实登录接入后，再验证登录及退出、Secure／HttpOnly／SameSite=Lax 会话 Cookie、CSRF、头像上传、两个账号的 WSS 握手／消息／重连、重启后数据保留，执行[部署验收用例](development/test-plan.md#deployment-tests)。Nginx 已透传 Host、HTTPS 来源、原始 Origin 和 WebSocket Upgrade；不要用重写 Origin 绕过校验。
+按[部署验收用例](development/test-plan.md#deployment-tests)验证邮箱账号。启用验证码服务时，实际收取注册码，注册后退出并用密码重登。用两个独立浏览器保持同一账号的会话，再从未登录窗口打开 `/forgot-password` 完成重置。核对返回登录页、旧密码和全部旧会话失效、新密码进入原账号。若未启用验证码服务，可用已有邮箱账号验证密码登录，注册和找回单列阻塞原因。
+
+另用两个不同的正常账号核验登录及退出、Secure／HttpOnly／SameSite=Lax 会话 Cookie、CSRF、头像上传、WSS 握手／消息／重连和重启后数据保留。Nginx 已透传 Host、HTTPS 来源、原始 Origin 和 WebSocket Upgrade；不要用重写 Origin 绕过校验。
 
 ## 7. 自动更新与排障
 
