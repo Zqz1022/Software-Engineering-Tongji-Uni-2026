@@ -9,7 +9,7 @@
 | 项目          | 调用约定                                                                                                                                                                                                                             |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 会话与授权    | 业务接口默认要求有效的 `SESSION` Cookie 和正常账号，服务端另查资源归属或管理授权。Cookie 使用 HttpOnly，生产环境使用 Secure、SameSite=Lax。登录公开入口、开发登录和支付通知的访问条件见各模块。                                      |
-| 写请求与 CSRF | 先调用 `GET /auth/csrf`，再在 `POST`、`PUT`、`PATCH`、`DELETE` 请求中携带 Cookie 和 `X-CSRF-TOKEN`。匿名发起授权也需要 CSRF。登录或注销后重新获取。两条支付通知路径按平台协议验签，豁免 CSRF。                                       |
+| 写请求与 CSRF | 先调用 `GET /auth/csrf`，再在 `POST`、`PUT`、`PATCH`、`DELETE` 请求中携带 Cookie 和 `X-CSRF-TOKEN`。发码、注册、登录和重置密码均需 CSRF。登录或注销后重新获取。两条支付通知路径按平台协议验签，豁免 CSRF。                           |
 | 参数与正文    | `{…}` 表示必填路径参数。表中标为查询的参数均可省略，另有明确标注的除外。正文通常使用 `application/json`，字段默认必填，标注可选的可省略。本站 JSON 请求拒绝未知字段，作者、购买人等身份由服务端确定。                                |
 | 文本          | 纯文本按 Unicode 码点计数并在页面转义。昵称和标题先去除首尾空白再校验。正文和消息保留原文，纯空白会被拒绝。                                                                                                                          |
 | 编号与时间    | 资源数字 ID 和已保存消息的 `sequence` 使用 `1–9007199254740991` 的安全整数。部分游标和计数允许 `0`。请求去重键用 UUID 字符串，订单 ID 用 32 位小写十六进制字符串。API 时间为 UTC 的 RFC3339 字符串，保留毫秒精度，页面使用北京时间。 |
@@ -33,12 +33,12 @@
 
 当前认证采用邮箱，替代原计划 OAuth 端点。具体字段、错误码和配额见[邮箱认证说明](../docs/development/email-auth.md)。
 
-| 邮箱接口                        | operationId          | 输入                                       | 成功响应                                                    |
-| ------------------------------- | -------------------- | ------------------------------------------ | ----------------------------------------------------------- |
-| POST /auth/email/codes          | requestEmailCode     | email、purpose（REGISTER／RESET_PASSWORD） | 202 EmailCodeReceipt；注册邮箱已存在时 409 EMAIL_REGISTERED |
-| POST /auth/email/register       | registerEmailAccount | email、code、password、displayName         | 201 User 并登录                                             |
-| POST /auth/email/login          | loginWithEmail       | email、password                            | 200 User 并登录                                             |
-| POST /auth/email/password-reset | resetEmailPassword   | email、code、password                      | 204 并撤销原会话                                            |
+| 邮箱接口                        | operationId          | 输入                                       | 成功响应                                                                                                |
+| ------------------------------- | -------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| POST /auth/email/codes          | requestEmailCode     | email、purpose（REGISTER／RESET_PASSWORD） | 202 EmailCodeReceipt。已注册邮箱取注册码返回 409 EMAIL_REGISTERED，未注册邮箱取重置码返回 202，均不发信 |
+| POST /auth/email/register       | registerEmailAccount | email、code、password、displayName         | 201 User 并登录                                                                                         |
+| POST /auth/email/login          | loginWithEmail       | email、password                            | 200 User 并登录                                                                                         |
+| POST /auth/email/password-reset | resetEmailPassword   | email、code、password                      | 204，撤销全部旧会话，不自动登录                                                                         |
 
 均为匿名可访问、必须携带 CSRF 的写接口。验证码错误 400 INVALID_VERIFICATION_CODE；凭据错误 401 INVALID_CREDENTIALS；账号受限或 CSRF 失败 403；已注册冲突 409 EMAIL_REGISTERED；频率限制 429 RATE_LIMITED；邮件失败／未启用 503 MAIL_UNAVAILABLE／FEATURE_UNAVAILABLE。
 
@@ -50,8 +50,8 @@
 | `POST /auth/logout`     | **已实现**。注销当前会话（`logout`）                                 | 当前会话和 CSRF | `204`               | 403                |
 | `GET /auth/permissions` | 读取本人实时管理授权（`getPermissions`）                             | 当前会话        | `200 PermissionSet` | 400、401、403、500 |
 
-- `LoginOptions` 含布尔值 `devLoginEnabled`。`Csrf` 含 `headerName`（固定为 `X-CSRF-TOKEN`）和 `token`。框架返回的 `User` 含 `id`、`displayName`、`status`（`ACTIVE` 或 `RESTRICTED`）。
-- 邮箱验证与密码登录不依赖第三方授权回调；成功后轮换会话与 CSRF。只有服务端发送并核验的验证码能够用于注册或重置。
+- `LoginOptions` 包含 `devLoginEnabled` 和 `emailVerificationEnabled` 两个开关。前者控制开发登录，后者控制邮箱注册和找回密码。关闭邮箱验证时已有账号仍可用密码登录。`Csrf` 含 `headerName`（固定为 `X-CSRF-TOKEN`）和 `token`。框架返回的 `User` 含 `id`、`displayName`、`status`（`ACTIVE` 或 `RESTRICTED`）。
+- 注册和密码登录成功后轮换会话与 CSRF。验证码绑定邮箱和用途，10 分钟有效，成功消费一次或累计错 5 次即失效。密码重置后 HTTP 和私聊均拒绝旧凭据版本。
 
 ## 用户资料
 
@@ -64,7 +64,7 @@
 | `GET /users/{userId}/avatar`  | **已实现**。读取指定版本头像（`getUserAvatar`）          | 必填查询 `v`（小写 UUID），有效会话      | `200 image/png`      | 400、401、403、404、500 |
 
 - `PublicUser` 含 `id`、`displayName`、`avatarUrl`、`campus` 和 `membership`（`MembershipView`）。头像或校区未设置时，对应字段可为 `null`。受限账号仍可保留公开作者身份，私聊资格由私聊模块判断。
-- 昵称去除首尾空白后须有 2–40 个码点，校区通过统一的 `GET /campuses` 取值。首次登录可以没有校区，编辑资料时必须同时提交昵称和校区。头像与昵称／校区分别保存，上传头像无需先填写校区。首次注册使用默认头像；后续邮箱登录不覆盖本站已保存的头像、昵称和校区。
+- 昵称去除首尾空白后须有 2–40 个码点，校区通过统一的 `GET /campuses` 取值。首次登录可以没有校区，编辑资料时必须同时提交昵称和校区。头像与昵称／校区分别保存，上传头像无需先填写校区。首次注册使用默认头像；重登和密码重置保留本站头像、昵称和校区。编辑资料不能修改邮箱或密码。
 
 - 头像上传只接受真实内容与 MIME 一致的 JPEG／PNG，文件至多 2 MiB，宽高各至多 4096 像素。服务端居中裁剪并缩小至不超过 512×512，重编码 PNG 后保存；不保留原始文件名、元数据或附加内容。
 - 上传成功返回 `AvatarResponse`，其中 `avatarUrl` 为服务端生成的同源相对地址；选择和取消只改变本地预览，合法保存后才同步顶部与资料页。非法文件返回 `400 INVALID_AVATAR`，超限返回 `413 AVATAR_TOO_LARGE`，失败保持原头像。
@@ -214,15 +214,15 @@ GET /moderation/content-actions（listContentActions）按当前板块权限分�
 
 处置只接受 HIDE_CONTENT／DISMISS，reportIds 必须精确等于当前待处理集合，否则 `409 REPORT_SET_CHANGED`。相同批次的 action＋reason＋完整 reportIds 重试幂等。成立时统一隐藏、结案，并给作者发送一条系统消息；驳回不发送成立通知。内容、批量状态、审计、通知同事务回滚。直接 HIDE／CLOSE_COMMENTS／OPEN_COMMENTS 不代替举报结案。RESTORE 携带 expectedHideAuditId 恢复展示，保留原审计与举报结论；状态或最近隐藏记录变化返回 CONTENT_STATE_CHANGED。
 
-US-17 已实现 GET /admin/message-reports（page、size、status；PrivateReportPage）、GET /moderation/reports/{reportId}/evidence（PrivateReportEvidence）和 POST /moderation/reports/{reportId}/resolution（ReportResolution → PrivateReportEvidence）。正常管理员可直接读取指定举报的选中消息快照及处理，不需要分派；队列排除撤回记录及敏感文本。分派端点、筛选和响应字段已移除；旧数据库分派列保留但不参与授权。处置仅 RESTRICT_ACCOUNT／DISMISS，相同处理者及 action＋reason 重放幂等；其他管理员抢先结案返回 409 REPORT_ALREADY_RESOLVED。成立时原子限制账号并通知作者，审计和通知不复制私信或自由文本核查理由。
+US-17 已实现 `GET /admin/message-reports`（`listPrivateReports`，page、size、status → PrivateReportPage）、`GET /moderation/reports/{reportId}/evidence`（`getReportEvidence` → PrivateReportEvidence）和 `POST /moderation/reports/{reportId}/resolution`（`resolveReport`，ReportResolution → PrivateReportEvidence）。正常管理员可直接读取指定举报的选中消息快照及处理，不需要分派；队列排除撤回记录及敏感文本。分派端点、筛选和响应字段已移除；旧数据库分派列保留但不参与授权。处置仅 RESTRICT_ACCOUNT／DISMISS，相同处理者及 action＋reason 重放幂等；其他管理员抢先结案返回 409 REPORT_ALREADY_RESOLVED。成立时原子限制账号并通知作者，审计和通知不复制私信或自由文本核查理由。
 
 ### 系统消息
 
-| 接口                            | 用途                    | 响应                     |
-| ------------------------------- | ----------------------- | ------------------------ |
-| GET /notifications              | 本人消息倒序分页        | SystemNotificationPage   |
-| GET /notifications/unread-count | 本人未读数              | SystemNotificationUnread |
-| POST /notifications/{id}/read   | 幂等标记已读，要求 CSRF | SystemNotification       |
+| 接口                            | 用途                                                | 响应                     |
+| ------------------------------- | --------------------------------------------------- | ------------------------ |
+| GET /notifications              | 本人消息倒序分页（`listSystemNotifications`）       | SystemNotificationPage   |
+| GET /notifications/unread-count | 本人未读数（`getSystemNotificationUnreadCount`）    | SystemNotificationUnread |
+| POST /notifications/{id}/read   | 幂等标记已读，要求 CSRF（`readSystemNotification`） | SystemNotification       |
 
 消息包含被处理内容标识及处理理由，不含举报者身份或原因；其他人的消息与不存在均返回 404。未登录 401、受限 403；无客户端创建系统消息的接口。数据库提交成立结果时自动持久化通知，页面按 30 秒轮询更新未读数。
 
@@ -271,11 +271,11 @@ US-17 已实现 GET /admin/message-reports（page、size、status；PrivateRepor
 
 ### 管理员调整会员期限（US-17）
 
-PUT /admin/users/{id}/membership，正常管理员 + CSRF，仅本人或非管理员目标，其他管理员返回 409 ADMIN_PEER_PROTECTED；请求 {expectedExpiresAt, expiresAt, reason}，返回 200 MembershipView。两个时间字段均须显式提交，支持带时区的 RFC3339 字符串，最多毫秒，范围 1970—9999 年。expectedExpiresAt=null 表示账号原来无期限；expiresAt=null 表示按服务端当前时间立即终止。旧期限不符为 409 MEMBERSHIP_STATE_CHANGED，客户端重新读取 GET /admin/users 的 membership 并再次确认。未认证 401、越权/受限/CSRF 403、账号不存在 404、输入不合法 400。
+`PUT /admin/users/{id}/membership`（`adjustMembershipExpiry`），正常管理员 + CSRF，仅本人或非管理员目标，其他管理员返回 409 ADMIN_PEER_PROTECTED；请求 {expectedExpiresAt, expiresAt, reason}，返回 200 MembershipView。两个时间字段均须显式提交，支持带时区的 RFC3339 字符串，最多毫秒，范围 1970—9999 年。expectedExpiresAt=null 表示账号原来无期限；expiresAt=null 表示按服务端当前时间立即终止。旧期限不符为 409 MEMBERSHIP_STATE_CHANGED，客户端重新读取 GET /admin/users 的 membership 并再次确认。未认证 401、越权/受限/CSRF 403、账号不存在 404、输入不合法 400。
 
 审计 ADJUST_MEMBERSHIP_EXPIRY 的 previousExpiresAt/newExpiresAt 保存调整前后时间，其他审计两字段为空。更新与审计原子提交，不改动订单或支付发放历史，保留装扮选择和管理权限；与新支付发放按账号 → 权益锁顺序串行。
 
-US-17 管理交互调整：DELETE /admin/boards/{boardId} 接收 {reason}，CSRF 必需；成功 204，启用中 409 BOARD_NOT_DISABLED。以 V15 的 deleted_at 移除已停用板块，禁止重新启用、授权及复用代码，保留历史内容与审计；重复删除不重复审计。删除、清理该板块版主范围和审计同事务。
+US-17 管理交互调整：`DELETE /admin/boards/{boardId}`（`deleteBoard`）接收 {reason}，CSRF 必需；成功 204，启用中 409 BOARD_NOT_DISABLED。以 V15 的 deleted_at 移除已停用板块，禁止重新启用、授权及复用代码，保留历史内容与审计；重复删除不重复审计。删除、清理该板块版主范围和审计同事务。
 
 审计筛选按当前操作人角色（ADMINISTRATOR／MODERATOR）及昵称字面子串，兼任者归管理员，失去管理授权者可用“全部”与昵称查询。对象类型 USER／BOARD／POST／COMMENT／MESSAGE 与 reportRelated=true／false 独立取交集，各参数省略表示全部。移除 actorId、targetId 搜索；响应保留原始引用，新增 actorName、actorRole、objectType、reportRelated。历史 REPORT 引用解析为实际被举报对象；公开举报核查/处置亦归为举报类，直接隐藏/恢复等归非举报。不改写旧审计。
 

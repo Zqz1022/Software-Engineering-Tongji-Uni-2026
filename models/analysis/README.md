@@ -1,10 +1,10 @@
 # 同济大学校园论坛与站内私聊系统分析模型
 
-本次认证修订依据 [CR-2026-12-31](../../docs/requirements/changes/CR-2026-12-31-email-auth.md)，由本次 PR 评审。第 5 课及 US-02 已签评审仅对应当时版本，不代表本修订已通过。
+本次认证修订依据 [CR-2026-12-31](../../docs/requirements/changes/CR-2026-12-31-email-auth.md)，文档与模型已通过 [PR #92](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/pull/92) 合入。第 5 课及 US-02 的评审签字只对应当时版本。
 
 版本 1.2，2026-12-31；配套[需求分析规约 RAS-1.2](../../docs/requirements/requirements-analysis-specification.md)、[CRC 卡](crc-cards.md)与[追溯矩阵 v1.2](traceability.md)，历史头像增量评审见[US-02 文档同步评审单](../../docs/reviews/us02-document-sync-review.md)，第 5 课基线评审记录独立保留。
 
-以 [SRS 1.1](../../docs/requirements/software-requirements-specification.md)、[US-02 头像变更](../../docs/requirements/changes/CR-2026-12-11-us02-avatar.md)、[用例与场景说明](../../docs/requirements/use-cases-and-scenarios.md)和[用例图源](../requirements/use-cases.puml)为依据。类图展开领域对象、关系及约束。状态图追踪对象或规则的状态变化，顺序图描述参与者、界面、控制与领域对象之间的交互。
+以 [SRS 1.1](../../docs/requirements/software-requirements-specification.md)、[邮箱认证变更](../../docs/requirements/changes/CR-2026-12-31-email-auth.md)、[US-02 头像变更](../../docs/requirements/changes/CR-2026-12-11-us02-avatar.md)、[用例与场景说明](../../docs/requirements/use-cases-and-scenarios.md)和[用例图源](../requirements/use-cases.puml)为依据。类图展开领域对象、关系及约束。状态图追踪对象或规则的状态变化，顺序图描述参与者、界面、控制与领域对象之间的交互。
 
 ## 类图与用例
 

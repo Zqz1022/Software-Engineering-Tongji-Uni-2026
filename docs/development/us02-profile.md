@@ -28,7 +28,7 @@
 
 以上路径均以 /api/v1 为前缀，已在 OpenAPI 标为 implemented。所有接口重新核验当前账号状态，旧 Cookie 不能绕过账号限制。PATCH 要求当前会话的 CSRF token；未知字段及数字冒充枚举等无效输入返回 400。没有修改他人资料的路由。
 
-资料 PATCH 只更新 app_user.display_name、campus、updated_at，仍拒绝客户端直接指定 avatarUrl。头像 PUT 在事务外解码与重编码图片，再锁本人行重新核验账号状态；user_avatar 图片和 app_user.avatar_url 在同一事务替换。两类操作均不会更新账号状态、身份映射、会员或管理授权。GET /auth/me 保持原 User 响应结构，前端 session store 同时读取资料接口以恢复顶部头像。请求错误仍按 code/message/status 返回，账号受限使用 ACCOUNT_RESTRICTED。
+资料 PATCH 只更新 app_user.display_name、campus、updated_at，仍拒绝客户端直接指定 avatarUrl。头像 PUT 在事务外解码与重编码图片，再锁本人行重新核验账号状态；user_avatar 图片和 app_user.avatar_url 在同一事务替换。两类操作均不会更新登录邮箱、密码凭据、账号状态、会员或管理授权。GET /auth/me 保持原 User 响应结构，前端 session store 同时读取资料接口以恢复顶部头像。请求错误仍按 code/message/status 返回，账号受限使用 ACCOUNT_RESTRICTED。
 
 - UserDirectory 位于 user/api，提供 get/getBatch，返回 UserBasic；批量查询省去列表逐条查用户，缺失 ID 从批量结果省略，单个缺失返回 NOT_FOUND。
 - MembershipReader 位于 membership/api，提供 get/getBatch，从数据库读取真实权益；缺少记录返回普通权益，数据库错误正常向上传递，不伪装成非 VIP。到期边界为 now < expiresAt，有效期外不返回金名或生效装扮。
@@ -57,7 +57,7 @@ QQ 分支的 QqLoginConfiguration 还定义了 applicationClock；合并时统�
 
 前端运行 `pnpm test`、`pnpm build`、`pnpm api:check`、`pnpm format:check`；使用当前项目的 Node 22，不需要修改全局 nvm 默认版本。`pnpm test:e2e` 在独立测试数据库对应的 dev 后端运行，覆盖资料保存、刷新/再次登录、手机输入校验、越权字段和 CSRF 拒绝。测试会修改测试账号昵称及校区，不应连接需要保留的数据库。
 
-本文件与实现由 OpenAI Codex 辅助编写。人工评审、远端 CI 和真实登录渠道联调独立记录；用户故事编号不等于 GitHub Issue 编号，PR 关联实际 Issue。
+本文件与实现由 OpenAI Codex 辅助编写。人工评审、远端 CI 和真实邮箱注册及重登联调独立记录；用户故事编号不等于 GitHub Issue 编号，PR 关联实际 Issue。
 
 ### 初版资料功能执行记录（2026-12-11，头像扩展前）
 
@@ -80,4 +80,6 @@ QQ 分支的 QqLoginConfiguration 还定义了 applicationClock；合并时统�
 - 迁移：空库 V1—V4 成功；另建 V3 数据库保存原昵称、校区及外部头像后升级 V4，原值保留；V3 文件未改写。
 - 部署：项目指定 nginx:1.28-alpine 的 nginx -t 通过，头像专用请求上限已配套调整。
 
-本分支同时将默认开发数据库主机改为 127.0.0.1，与 Compose 的 IPv4 端口绑定一致。手动测试先确保 db 服务健康，再重启 dev 后端以执行 V4。头像上传的端到端验收使用开发会话，当前由邮箱登录／密码重置的资料保留用例核验，见 EmailAuthIT；上文 OAuth 分支协调仅保留过程记录。
+本分支同时将默认开发数据库主机改为 127.0.0.1，与 Compose 的 IPv4 端口绑定一致。手动测试先确保 db 服务健康，再重启 dev 后端以执行 V4。当时的头像端到端验收使用开发会话，上文 OAuth 分支协调仅保留过程记录。
+
+按[邮箱认证变更](../requirements/changes/CR-2026-12-31-email-auth.md)，新注册账号默认显示头像图标。EmailAuthIT 覆盖密码重登保留昵称和重置撤销旧会话。头像、校区、会员期限和管理授权的完整对照按[找回密码场景 SC-19-06](../requirements/use-cases-and-scenarios.md#32-uc-19-邮箱验证找回密码)另行核验。

@@ -13,7 +13,7 @@
 
 | 设计位置 | 用户故事 | FR／UC 或质量要求 | 基线之后的验收依据 |
 | --- | --- | --- | --- |
-| §3.1 身份与资料 | US-01、02、21 | 01、02、19 | [本站头像与重复登录](../requirements/changes/CR-2026-12-11-us02-avatar.md) |
+| §3.1 身份与资料 | US-01、02、21 | 01、02、19 | [本站头像](../requirements/changes/CR-2026-12-11-us02-avatar.md)与[邮箱注册、重登和找回](../requirements/changes/CR-2026-12-31-email-auth.md) |
 | §3.2 论坛 | US-03～09 | 03～09 | [发帖切片](../development/iteration-plan.md#first-slice)和跨板块举报范围 |
 | §3.3 私聊 | US-10～14、18 | 10～14、18 | [事件协议](../../contracts/chat-events.md)及历史补齐 |
 | §4.1 举报与公开治理 | US-15、16 | 15、16 | [撤回与定位](../requirements/changes/CR-2026-12-21-us15-report-management.md)、[按对象合并与通知](../requirements/changes/CR-2026-12-21-us16-report-groups.md)、[恢复展示](../requirements/changes/CR-2026-12-22-us16-content-history.md) |
@@ -22,7 +22,7 @@
 | §2～6 跨模块 | US-19、20 | NFR-01、02 | 服务端权限隔离、私聊可见延迟与数量核对 |
 | §3.1、§5、§6 外部故障 | US-01、21、23、24、27、28 | NFR-03 | 失败可见、结果可核对、原有会话或权益受保护 |
 
-[OpenAPI 1.1.0](../../contracts/openapi.yaml) 当前共 73 项操作，73 项 implemented、0 项 planned；原 OAuth 接口已移除，邮箱四接口及管理员套餐／订单操作已合入。实现标记不代表外部服务联调通过。认证依据 [#91](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/91)，测试证据见[报告](../testing/email-auth-report.md)。原第 7 课评审仅针对 DDD-1.0，本次变更由当前 PR 评审。
+[OpenAPI 1.1.0](../../contracts/openapi.yaml) 共 81 项操作，81 项 implemented、0 项 planned；原 OAuth 接口已移除，邮箱四接口及管理员套餐／订单操作已合入。实现标记不代表外部服务联调通过。认证依据 [#91](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/91)，测试证据见[报告](../testing/email-auth-report.md)。原第 7 课评审仅针对 DDD-1.0，邮箱修订见 [PR #92](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/pull/92)。
 
 ## 2. 构件职责与协作
 
@@ -36,18 +36,22 @@ flowchart TB
   Gate --> Forum["论坛"]
   Gate --> Chat["私聊"]
   Gate --> Gov["举报与治理"]
-  Gate --> User["账号与授权"]
+  Gate --> Auth["邮箱认证与会话"]
+  Auth -->|UserService| User["账号与授权"]
+  Auth -->|EmailCodeSender| SMTP["SMTP 邮件服务"]
+  Gate --> User
   Gate --> Member["会员"]
-  Gate --> Mail["系统消息"]
+  Gate --> Notifications["系统消息"]
   Gov -->|公开内容与板块| Forum
   Forum -.->|PostMoved 同事务| Gov
   Forum -->|ChatAccess| Chat
   Gov -->|ChatEvidence| Chat
-  Gov -->|SystemNotifications| Mail
+  Gov -->|SystemNotifications| Notifications
   Gov -->|AccountAdministration| User
   Gov -->|MembershipAdministration| Member
   Forum -->|资料与授权| User
   Chat -->|资料与授权| User
+  Chat -->|核对凭据版本| Auth
   User -.->|AccountRestricted 提交后| Chat
   Member -->|AccountPolicy| User
   Member -->|PaymentGateway| Pay["支付平台"]
@@ -60,6 +64,7 @@ flowchart TB
 | 构件及代码入口 | 主要输入 → 输出 | 负责的数据和协作边界 |
 | --- | --- | --- |
 | [前端模块](../../frontend/src/modules/)与 [client.ts](../../frontend/src/api/client.ts) | 路由、表单、会话 → 页面、提交结果、可重试提示 | 复用 AppLayout、路由守卫、Pinia 和 UserAvatar。前端仅缓存展示状态，身份来自服务端 |
+| [EmailAuthController](../../backend/src/main/java/cn/edu/tongji/campusforum/auth/EmailAuthController.java)、[EmailAuthService](../../backend/src/main/java/cn/edu/tongji/campusforum/auth/EmailAuthService.java) | 邮箱、用途、验证码或密码 → 取码回执、登录用户或重置结果 | auth 管理邮箱凭据、验证码及限流。SMTP 只负责投递，本站验证成功后建号或重置密码 |
 | [SecurityConfiguration](../../backend/src/main/java/cn/edu/tongji/campusforum/auth/SecurityConfiguration.java)、[ProfileService](../../backend/src/main/java/cn/edu/tongji/campusforum/user/ProfileService.java)、[AvatarService](../../backend/src/main/java/cn/edu/tongji/campusforum/user/AvatarService.java) | SESSION、本人资料或图片 → 当前用户、公开资料或头像地址 | Spring Session JDBC 管理会话。user 维护账号、头像、版主授权和管理互斥行 |
 | [PostService](../../backend/src/main/java/cn/edu/tongji/campusforum/forum/PostService.java) | 板块、筛选、帖子或评论 → 分页、详情、写入结果 | forum 管理板块、帖子、评论。对外提供 [ForumModeration](../../backend/src/main/java/cn/edu/tongji/campusforum/forum/api/ForumModeration.java) 与 BoardAdministration |
 | [ChatService](../../backend/src/main/java/cn/edu/tongji/campusforum/chat/ChatService.java)、[ChatSocketHandler](../../backend/src/main/java/cn/edu/tongji/campusforum/chat/ChatSocketHandler.java) | 对方、会话、请求键、文本或游标 → 会话、消息、历史窗口与推送 | chat 维护会话、消息、已读、拉黑、票据及 outbox。对外只提供受控的入口判断与证据快照 |
@@ -97,8 +102,9 @@ flowchart TB
 
 | 操作 | 处理顺序 | 失败与恢复 |
 | --- | --- | --- |
-| 验证码注册 | EmailAuthController 校验输入及 CSRF；EmailAuthService 发码和在验证码锁内建号；同事务创建 app_user、email_credential 并消费码；SessionLoginService 轮换会话和 CSRF | SMTP 失败回滚新码；注册已存在邮箱 409；错码次数和限流持久化，并发只建一账号 |
-| 密码登录与找回 | 规范化邮箱查询唯一凭据，PBKDF2 校验密码；重置锁验证码再锁凭据，更新密码哈希和 version、消费码并删除旧 JDBC 会话 | 密码错误统一拒绝；重置后 EmailSessionVersionFilter 和私聊鉴权拒绝旧版本，资料／角色／VIP 保留 |
+| 验证码注册 | Spring Security 校验 CSRF，EmailAuthController 校验输入并调用限流服务。EmailAuthService 发码，注册时锁定验证码，同事务创建 app_user、email_credential 并消费码。SessionLoginService 轮换会话和 CSRF | SMTP 失败回滚新码；已注册邮箱申请注册码返回 409，重放已消费的码返回 400；错码次数和限流持久化，并发只建一账号 |
+| 密码登录 | 根据规范化邮箱查询凭据，PBKDF2 校验密码，确认账号正常，轮换会话及 CSRF 并记录凭据版本 | 无需发信。密码错误与账号不存在统一返回 401，受限账号拒绝登录 |
+| 找回密码 | 从 /forgot-password 提交重置码和新密码。先锁验证码再锁凭据，更新密码哈希和版本，消费码并删除旧 JDBC 会话。成功后回 /login | 未注册邮箱申请重置码返回 202 且不发信。重置后 EmailSessionVersionFilter 和私聊鉴权拒绝旧版本，资料、授权、会员及账号限制保留 |
 | 现有会话 | `getCurrentUser` 恢复身份，`getPermissions` 获取当前管理范围，`logout` 使会话失效 | 退出或换号清除旧页面与聊天状态。开发入口 `createDevelopmentSession` 仅限 dev/test |
 | 资料与头像 | `updateMyProfile` 一并保存本人昵称和校区，昵称去首尾空白后须为 2～40 个码点，校区取自枚举。`updateMyAvatar` 独立提交单个 JPEG/PNG，校验实际内容、文件 ≤ 2 MiB、宽高各 ≤ 4096，居中裁剪缩放至不超过 512×512 并重编码 PNG | 预览仅在本地，取消或离页释放临时地址。图片和版本化地址同事务替换，出错保留旧值。保存后统一刷新顶部与资料页，读取失败显示默认图标 |
 
@@ -241,5 +247,6 @@ sequenceDiagram
 | DDD-0.1 | 2026-12-23 | [课前草稿 · PR #74](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/pull/74)，构件划分、关键流程、事务与异常 |
 | DDD-1.0 | 2026-12-28 | 补齐需求追溯、治理增量、支付恢复、部署图和验证入口，按当前 main 核对实现状态 |
 | DDD-1.1 | 2026-12-31 | 邮箱认证构件、事务与会话撤销；V19 及当前接口状态，原签字仅对应旧版 |
+| DDD-1.1 校订 | 2027-01-02 | 按基线 OpenAPI 更正操作总数，补充邮件投递与凭据版本调用，区分重复申请注册码和重放已消费验证码 |
 
 本版与部署图、迭代及测试计划一并提交[第 7 课评审单](../reviews/lesson07-design-review.md)。需求变更先关联 Issue 和变更记录，接口变化先更新契约，再同步实现、测试、本文及图件。签署后以合并提交固定评审版本。OpenAI Codex 辅助整理和静态核对，评审结论与签字由成员本人填写。
