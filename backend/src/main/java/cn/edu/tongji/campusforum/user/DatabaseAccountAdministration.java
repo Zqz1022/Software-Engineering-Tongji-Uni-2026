@@ -74,9 +74,9 @@ public class DatabaseAccountAdministration implements AccountAdministration {
         var target=get(userId);
         if(!"ACTIVE".equals(target.status()) || db.queryForObject("SELECT COUNT(*) FROM app_user WHERE administrator=TRUE AND status='ACTIVE'",Long.class)>0)
             throw new BusinessException(409,"ADMIN_BOOTSTRAP_UNAVAILABLE","已有正常管理员，或目标账号不可用");
-        boolean identityTable=db.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='external_identity'",Integer.class)>0;
-        if(!identityTable || db.queryForObject("SELECT COUNT(*) FROM external_identity WHERE user_id=?",Long.class,userId)!=1)
-            throw new BusinessException(409,"ADMIN_BOOTSTRAP_UNAVAILABLE","首次管理员必须是已通过真实渠道创建的账号");
+        // A credential is committed only with successful email verification and account creation.
+        if(db.queryForObject("SELECT COUNT(*) FROM email_credential WHERE user_id=?",Long.class,userId)!=1)
+            throw new BusinessException(409,"ADMIN_BOOTSTRAP_UNAVAILABLE","首次管理员必须是已完成邮箱验证注册的账号");
         db.update("UPDATE app_user SET administrator=TRUE WHERE id=?",userId);
     }
 }
