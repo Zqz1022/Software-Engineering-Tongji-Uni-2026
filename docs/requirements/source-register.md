@@ -1,5 +1,7 @@
 # 需求来源编号登记
 
+AUTH-01～04、S-06、P-04 保留历史 OAuth 来源；当前邮箱认证来源为 [CR-2026-12-31](changes/CR-2026-12-31-email-auth.md) 与 [Issue #91](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/91)，不据历史来源重新要求 OAuth。
+
 版本 1.0，2026-11-30。本登记保留用户故事使用的 C/P/S、AUTH/VIP 编号，来源为仓库提交 c4fa886 中的阶段调研报告。当前[调研报告](../design/tongji-campus-forum-research-plan.md)已采用新的竞品报告结构，因此旧编号在此独立维护；这里是历史来源登记，不表示本轮重新开展访谈、实时查阅或取得第三方接入资格。
 
 当前行为与验收以[SRS](software-requirements-specification.md)、[用户故事](user-stories.md)和[细化场景](use-cases-and-scenarios.md)为准；AUTH/VIP 编号是来源标识，SRS BR 编号是现行规约规则。

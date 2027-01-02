@@ -1,7 +1,9 @@
 -- Lesson 6 pre-class database design snapshot (MySQL 8.4).
--- Full target schema: 26 tables. This is NOT a Flyway migration.
+-- HLD-1.1 snapshot: 27 tables. This is NOT a Flyway migration.
+-- Authentication is synchronized with V19; other domains retain the HLD design baseline.
+-- For the complete deployed schema execute V1-V19, not this snapshot.
 -- Existing tables retain V1-V6 types and constraints; app_user.administrator
--- and the 11 tables under Proposed are design additions.
+-- and tables under Proposed retain the original HLD design choices.
 -- Contains no database selection, DROP, credentials, or demonstration data.
 -- Use only in a disposable empty schema for design validation.
 -- Runtime migrations remain backend/src/main/resources/db/migration/.
@@ -166,31 +168,7 @@ CREATE TABLE chat_outbox (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Proposed: auth / user / forum
-CREATE TABLE external_identity (
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    user_id BIGINT NOT NULL,
-    provider VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-    app_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-    subject VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-    created_at DATETIME(3) NOT NULL,
-    UNIQUE (user_id),
-    UNIQUE (provider, app_id, subject),
-    FOREIGN KEY (user_id) REFERENCES app_user(id),
-    CHECK (provider IN ('QQ', 'WECHAT'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE oauth_context (
-    state_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
-    session_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-    provider VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-    app_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-    return_to VARCHAR(200) NOT NULL,
-    expires_at DATETIME(3) NOT NULL,
-    consumed_at DATETIME(3) NULL,
-    INDEX ix_oauth_session (session_hash),
-    INDEX ix_oauth_expiry (expires_at),
-    CHECK (provider IN ('QQ', 'WECHAT'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE administration_guard (
     id TINYINT NOT NULL PRIMARY KEY,
@@ -377,3 +355,32 @@ CREATE TABLE audit_event (
     INDEX ix_audit_target (target_type, target_id, created_at),
     CHECK (result = 'SUCCEEDED')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Authentication revision CR-2026-12-31; exact V19 definitions.
+-- Existing fixture/user identities are preserved; no passwords or roles are seeded.
+CREATE TABLE email_credential (
+    user_id BIGINT NOT NULL PRIMARY KEY,
+    email VARCHAR(254) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+    password_hash VARCHAR(256) NOT NULL,
+    version BIGINT NOT NULL DEFAULT 1,
+    FOREIGN KEY (user_id) REFERENCES app_user(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE email_verification (
+    email VARCHAR(254) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    purpose VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    code_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    expires_at DATETIME(3) NOT NULL,
+    attempts INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (email, purpose),
+    INDEX ix_email_verification_expiry (expires_at),
+    CHECK (purpose IN ('REGISTER', 'RESET_PASSWORD')),
+    CHECK (attempts BETWEEN 0 AND 5)
+) ENGINE=InnoDB;
+
+CREATE TABLE auth_rate_limit (
+    bucket CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+    window_start DATETIME(3) NOT NULL,
+    hits INT NOT NULL,
+    INDEX ix_auth_rate_expiry (window_start)
+) ENGINE=InnoDB;

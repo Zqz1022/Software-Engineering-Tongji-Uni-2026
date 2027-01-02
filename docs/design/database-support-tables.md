@@ -1,45 +1,35 @@
 # 数据库设计附录：技术辅助数据
 
-配套[概要设计规约 HLD-1.0](outline-design-specification.md)。正文的业务 ER 说明用户、内容、会话、订单和治理对象；本附录说明认证、会话、并发控制和事件投递的数据。这些辅助数据保留在完整 SQL 设计中，不作为论坛的核心业务实体讲解。
+配套[概要设计规约 HLD-1.1](outline-design-specification.md)。正文的业务 ER 说明用户、内容、会话、订单和治理对象；本附录说明认证、会话、并发控制和事件投递的数据。这些辅助数据保留在完整 SQL 设计中，不作为论坛的核心业务实体讲解。
 
 ## 1. 模型范围与记法
 
 | 辅助视图 | 涉及的技术表 | 图源 | 预览 |
 | --- | --- | --- | --- |
-| 认证与并发控制 | SPRING_SESSION、SPRING_SESSION_ATTRIBUTES、oauth_context、administration_guard | [HTML](../../models/design/appendix/er-infrastructure.html) | [SVG](../../models/design/appendix/er-infrastructure.svg) |
+| 认证与并发控制 | SPRING_SESSION、SPRING_SESSION_ATTRIBUTES、email_verification、auth_rate_limit、administration_guard | [HTML](../../models/design/appendix/er-infrastructure.html) | [SVG](../../models/design/appendix/er-infrastructure.svg) |
 | 私聊投递与连接票据 | chat_outbox、chat_socket_ticket；用户、会话和消息为引用 | [HTML](../../models/design/appendix/er-chat-delivery.html) | [SVG](../../models/design/appendix/er-chat-delivery.svg) |
 
 图中 AUXILIARY 标识技术辅助数据，REFERENCE 标识正文已定义的业务实体。实线关系有 SQL 外键支撑；虚线及其文字说明表示由应用维护的关联。没有外键不等于没有语义联系，也不需要为事务锁虚构用户归属关系。
 
-完整字段、类型和约束见 [SQL 设计快照](../../models/design/database-schema.sql)。六张辅助表中，Spring Session 两表、outbox 和连接票据已有迁移；oauth_context、administration_guard 属于目标设计。两张附图合计展示五条 SQL 外键，与正文业务视图共同覆盖全部表结构。
+完整字段、类型和约束见 [SQL 设计快照](../../models/design/database-schema.sql)。七张辅助表均已有迁移：会话 V1、投递 V5、管理互斥 V13、验证码和限流 V19。两张附图合计展示五条 SQL 外键，与正文业务视图共同覆盖全部表结构。
 
-## 2. 外部授权上下文 oauth_context
+## 2. 邮箱验证码与认证限流
 
 ![认证与并发控制辅助数据](../../models/design/appendix/er-infrastructure.svg)
 
-一条记录表示一次 QQ／微信网站登录尝试，用于核对授权回调确实来自发起登录的浏览器。它不表示已经登录的用户，也不保存第三方令牌。
+email_verification 的联合主键为 (email, purpose)，保存 HMAC 摘要、expires_at 和 attempts，不保存验证码明文。注册账号尚未存在时就要发码，因此不设 app_user 外键；验证码按邮箱与用途校验，不绑定某个浏览器会话。六位码 10 分钟、一次消费、五次错误失效。发信与记录写入在有限时事务中执行，SMTP 失败回滚新记录并保留原码。
 
-| 信息 | 用途 |
-| --- | --- |
-| state_hash | 本次随机 state 的摘要和主键，用于找到对应授权尝试 |
-| session_hash | 发起浏览器会话标识的摘要，用于回调绑定校验 |
-| provider、app_id | 限定本次授权渠道和应用 |
-| return_to | 通过白名单校验的本站返回位置 |
-| expires_at、consumed_at | 五分钟有效期和一次性消费状态 |
+auth_rate_limit 按 bucket 摘要保存 window_start 和 hits；桶包括未注册邮箱及全局配额，不能虚构 user_id 关系。行锁串行化并发计数，失败也计数；限流记录与业务事务分开提交。过期验证码与计数按清理策略删除，校验始终使用服务端时间。
 
-发起授权时保存上下文，同一浏览器的新尝试使旧上下文失效。回调先核验 state、浏览器会话、渠道、应用及有效期，再原子消费上下文；通过后才调用第三方平台核验身份、查找或创建本站账号。失败须重新发起，消费后的上下文不能复用。
-
-因此，它可以在本站账号存在之前创建，没有 app_user 外键。它与浏览器会话有明确的应用绑定，但 session_hash 并非 SPRING_SESSION.PRIMARY_ID；图中用虚线说明校验关联，不宣称数据库保证了会话引用完整性。过期、消费或会话失效的上下文可按清理策略删除，不依赖会话表的级联删除。
-
-独立表是本项目开发约定选用的存储方式，不是 OAuth 或课程要求必须出现的业务实体。完整流程见[外部集成约定](../development/external-integrations.md#3-qq微信授权流程)。
+email_credential 属于[账号 ER](../../models/design/er-account.svg)：user_id 为主键及 app_user 外键、email 唯一、password_hash 加盐、version 用于会话撤销。注册同事务创建账号／凭据并消费码；重置更新哈希和版本、消费码、删除旧 JDBC 会话。定义见 [V19](../../backend/src/main/resources/db/migration/V19__email_authentication.sql) 与[认证实现说明](../development/email-auth.md)。
 
 ## 3. 管理操作互斥 administration_guard
 
-该表计划只保存固定的一行 id=1，用于让涉及管理员存续的事务使用同一个数据库锁。它不保存管理员名单、权限或管理员之间的业务关系，所以不与用户实体建立归属外键。
+该表保存固定的一行 id=1，用于让涉及管理员存续的事务使用同一个数据库锁。它不保存管理员名单、权限或管理员之间的业务关系，所以不与用户实体建立归属外键。
 
 管理员授予、撤销、账号限制和首次管理员初始化按统一顺序执行：
 
-1. 在实现该功能的迁移中初始化 id=1；主键和 CHECK 只能限制取值，不能保证该行已经存在。
+1. 在 V13 迁移中初始化 id=1；主键和 CHECK 只能限制取值，不能保证该行已经存在。
 2. 开启事务，使用 SELECT … FOR UPDATE 锁定此行。
 3. 按统一锁顺序取得最新账号状态、复核操作者权限，检查修改后至少保留一名正常管理员。
 4. 同事务修改状态、追加审计，提交或回滚时释放锁。

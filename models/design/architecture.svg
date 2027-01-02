@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg width="1280" height="740" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 740" role="img" aria-labelledby="architecture-title architecture-desc" id="architecture-root">
 <title id="architecture-title">系统边界：浏览器、本站服务与外部平台</title>
-<desc id="architecture-desc">补充视图。浏览器经统一 Web 入口访问同一个 Spring Boot 后端，后端访问 MySQL 和外部登录支付平台；平台支付通知经入口转交后端。Web 入口合并表达服务器 HTTPS 终止与 Nginx，不表示单个容器。</desc>
+<desc id="architecture-desc">补充视图。浏览器经统一 Web 入口访问同一个 Spring Boot 后端，后端访问 MySQL 和外部邮件与支付服务；平台支付通知经入口转交后端。Web 入口合并表达服务器 HTTPS 终止与 Nginx，不表示单个容器。</desc>
 <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #architecture-root { font-family: 'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace; color: white; }
@@ -109,7 +109,7 @@
 <path d="M 628 420 L 628 484" fill="none" stroke="#94a3b8" stroke-width="2" marker-end="url(#architecture-arrow-normal)"/>
 <text x="650" y="457" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="15" font-weight="400" text-anchor="start" fill="#cbd5e1">SQL / JDBC</text>
 <path d="M 848 364 L 988 364" fill="none" stroke="#94a3b8" stroke-width="2" marker-end="url(#architecture-arrow-normal)"/>
-<text x="918" y="348" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="14" font-weight="400" text-anchor="middle" fill="#cbd5e1">HTTPS</text>
+<text x="918" y="348" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="14" font-weight="400" text-anchor="middle" fill="#cbd5e1">SMTP / HTTPS</text>
 <path d="M 1104 308 L 1104 202 L 848 202" fill="none" stroke="#fb7185" stroke-width="2" marker-end="url(#architecture-arrow-auth)" stroke-dasharray="5,4"/>
 <text x="928" y="187" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="15" font-weight="400" text-anchor="start" fill="#fb7185">支付通知</text>
 <g data-component="browser">
@@ -141,10 +141,10 @@
 <rect x="988" y="308" width="252" height="112" rx="6" fill="#0f172a" stroke="none" stroke-width="1.5" />
 <rect x="988" y="308" width="252" height="112" rx="6" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5" fill-opacity="0.5" />
 <text x="1008" y="339" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="20" font-weight="600" text-anchor="start" fill="#f8fafc">外部平台</text>
-<text x="1008" y="369" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="16" font-weight="400" text-anchor="start" fill="#cbd5e1">QQ／微信登录</text>
+<text x="1008" y="369" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="16" font-weight="400" text-anchor="start" fill="#cbd5e1">SMTP 验证邮件</text>
 <text x="1008" y="397" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="16" font-weight="400" text-anchor="start" fill="#cbd5e1">支付宝／微信支付</text>
 </g>
 <text x="40" y="630" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="15" font-weight="400" text-anchor="start" fill="#cbd5e1">实线箭头：请求／连接发起方向；响应及在线推送沿已建立的连接返回。</text>
-<text x="40" y="660" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="15" font-weight="400" text-anchor="start" fill="#cbd5e1">玫红虚线：平台支付通知进入本站后，由后端核验；登录的浏览器授权与回跳详见接口文档。</text>
+<text x="40" y="660" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="15" font-weight="400" text-anchor="start" fill="#cbd5e1">玫红虚线：平台支付通知进入本站后，由后端核验；注册与找回通过 SMTP 发码，本站校验验证码。</text>
 <text x="40" y="705" font-family="'JetBrains Mono', 'PingFang SC', 'Microsoft YaHei', monospace" font-size="18" font-weight="600" text-anchor="start" fill="#34d399">前后端分离 ≠ 后端微服务化：浏览器与服务端分工，后端业务模块仍运行在同一进程。</text>
 </svg>

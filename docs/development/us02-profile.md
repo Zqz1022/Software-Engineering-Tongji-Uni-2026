@@ -1,6 +1,6 @@
 # US-02：头像、昵称与校区资料
 
-本功能从 main（de82e63）创建 feat/us02-profile，实现[US-02](../requirements/user-stories.md#us-02) 的本人资料编辑。使用已有 dev/test 会话开发；QQ、微信的真实接入分别由 US-01、US-21 验收。本次未新增密码注册，也未改写 SRS 发布基线。
+本功能从 main（de82e63）创建 feat/us02-profile，实现[US-02](../requirements/user-stories.md#us-02) 的本人资料编辑。使用已有 dev/test 会话开发；当前 US-01／US-21 已改为邮箱注册登录与找回，见[认证变更](../requirements/changes/CR-2026-12-31-email-auth.md)。本次未新增密码注册，也未改写 SRS 发布基线。
 
 ## 使用与验收
 
@@ -36,7 +36,7 @@
 - 本次仅新增 membership_entitlement、membership_decoration 的读取基础，未提供充值、权益发放或装扮选择入口。李灏文实现相关故事时沿用这些表和 MembershipReader，避免重复建表。本次不代表 US-25 完整验收。
 - AccountPolicy 的管理授权、版主范围等完整公共服务仍由治理故事实现；当前账号正常性检查沿用 UserService。
 
-## 数据迁移与 QQ 分支合并
+## 历史迁移协调（不再执行）
 
 V3__user_profiles.sql 为当前 main 的下一个迁移，新增头像、校区、更新时间以及资料展示所需的两张会员表；不改写 V1/V2，不修改原有用户和开发账号昵称。正式迁移不创建测试身份或会员权益。
 
@@ -80,4 +80,4 @@ QQ 分支的 QqLoginConfiguration 还定义了 applicationClock；合并时统�
 - 迁移：空库 V1—V4 成功；另建 V3 数据库保存原昵称、校区及外部头像后升级 V4，原值保留；V3 文件未改写。
 - 部署：项目指定 nginx:1.28-alpine 的 nginx -t 通过，头像专用请求上限已配套调整。
 
-本分支同时将默认开发数据库主机改为 127.0.0.1，与 Compose 的 IPv4 端口绑定一致。手动测试先确保 db 服务健康，再重启 dev 后端以执行 V4。头像上传的端到端验收使用开发会话，QQ／微信重新授权不覆盖本站头像仍在对应渠道合并和真实联调时核验。
+本分支同时将默认开发数据库主机改为 127.0.0.1，与 Compose 的 IPv4 端口绑定一致。手动测试先确保 db 服务健康，再重启 dev 后端以执行 V4。头像上传的端到端验收使用开发会话，当前由邮箱登录／密码重置的资料保留用例核验，见 EmailAuthIT；上文 OAuth 分支协调仅保留过程记录。

@@ -2,7 +2,7 @@
 
 第 7 课的[详细设计规约](../design/detailed-design-specification.md)说明构件和部署边界。[迭代计划](iteration-plan.md)安排三轮 Milestone、分工与联调顺序。[测试计划](test-plan.md)按故事列出 Issue、用例、验收判据与复测记录。
 
-技术与流程依据：[项目框架与协作开发约定](project-bootstrap-and-collaboration.md)。框架已通过 PR #40 合入 main。SRS 1.0 与开发契约已合入 main，实施约定见[四人实施与联调约定](implementation-contracts.md)。
+技术与流程依据：[项目框架与协作开发约定](project-bootstrap-and-collaboration.md)。框架已通过 PR #40 合入 main。已发布 SRS v1.0 的后续变更汇编为[现行 SRS 1.1](../requirements/software-requirements-specification.md)，实施约定见[四人实施与联调约定](implementation-contracts.md)。
 
 ## 1. 环境与首次启动
 

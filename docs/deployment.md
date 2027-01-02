@@ -35,7 +35,7 @@ flowchart LR
 
 5. 访问 `http://服务器IP:3000` 创建管理账号，给面板配置独立 HTTPS 域名；验证管理域名可用后再限制 3000 入口。安装记录中保留 Dokploy 版本、Docker／Compose 版本和服务器架构。构建需要访问 GitHub、镜像仓库、Maven Central 和 npm。
 
-本配置使用 Compose v2，需支持 `up --wait`。选择普通 **Docker Compose** 类型；**Stack** 不支持本项目使用的 `build`。有关备案、网站主体及 QQ／微信平台资格，按实际地域和平台要求核对；境外主机不代表一定满足登录审核条件。
+本配置使用 Compose v2，需支持 up --wait，选择普通 Docker Compose 类型；Stack 不支持本项目的 build。域名、HTTPS 和备案按实际部署地域要求准备；邮箱认证不需要 QQ／微信 OAuth 网站应用审核。
 
 ## 3. 连接 GitHub 并创建服务
 

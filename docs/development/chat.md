@@ -64,7 +64,7 @@ java -cp $testClasspath cn.edu.tongji.campusforum.ChatLoadHarness --server.port=
 1. 负责人已自行完成 PR #50 的 approve；本功能仍需非作者成员评审，不把 AI 静态审查当作人工验收。
 2. 向组长报告 AccountPolicy.lockUsers 依赖缺口及本次最小补齐；管理授权仍待治理故事。与成员确认 V5 号及 `/users/:userId` 主页路由接入方式。
 3. #50 已合入；本系列从最新 main 开始，不重新提交 US-02。按 #56→#57→#58→#59→#60 顺序评审/合并；若使用 squash 合并，应先将后续分支重放到更新后的 main 再调整 base，避免重复显示前置改动。
-4. 与论坛负责人用真实帖子/评论作者接入 StartChatButton、ChatAccess；与治理负责人联调 ChatEvidence/举报。真实 QQ/微信认证随后做回归。
+4. 与论坛负责人用真实帖子/评论作者接入 StartChatButton、ChatAccess；与治理负责人联调 ChatEvidence/举报。邮箱注册及重置后的会话／私聊版本校验按[认证追溯](email-auth-traceability.md)回归。
 5. 功能 PR 按上面的操作步骤提供 comment 和截图，记录真实测试结果、CI及AI使用；未完成跨模块验收时使用 `Refs #26 ... #32`。非作者评审、必需 CI 和合并均完成后才关闭对应 Issue；本地测试通过不等于 Issue 已完成关闭。
 
 AI 使用：OpenAI Codex 辅助实现、测试、审查与整理；人工复核应覆盖权限、迁移和实际双窗口操作，不把 AI 审查伪称本人已完成手工测试。2026-12-11 的原始验证结果保留如下；2026-12-14 拆分后的检查以各条 PR 的实际运行记录与 Checks 为准，不把旧性能数据描述成重新压测。

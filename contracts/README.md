@@ -1,8 +1,8 @@
 # 开发接口契约
 
-[openapi.yaml](openapi.yaml) 是 HTTP 接口的唯一维护入口，当前版本为 `1.1.0`，对应 SRS 1.0。前端 `src/api/schema.d.ts` 由它生成，不手工维护。契约描述目标行为；`x-implementation: planned` 表示尚未实现，不能因为出现在类型文件中就直接调用或宣称验收完成。
+[openapi.yaml](openapi.yaml) 是 HTTP 接口的唯一维护入口，当前版本为 `1.1.0`，对应现行 SRS 1.1。前端 `src/api/schema.d.ts` 由它生成，不手工维护。契约描述目标行为；`x-implementation: planned` 表示尚未实现，不能因为出现在类型文件中就直接调用或宣称验收完成。
 
-本版随[第 6 课接口设计](../docs/design/interface-design.md)与[设计评审单](../docs/reviews/lesson06-design-review.md)确认；1.0.0 是接口设计版本，`/api/v1` 路径与现有 Schema 保持一致。后续变更记录见接口设计说明。
+原契约 1.0.0 的评审记录见[第 6 课设计评审单](../docs/reviews/lesson06-design-review.md)；现行 1.1.0 的认证实现随 PR #90 合入，本次文档同步另经 PR 评审。[接口设计说明](../docs/design/interface-design.md)记录版本变更，`/api/v1` 路径与现有 Schema 保持一致。后续变更记录见接口设计说明。
 
 ## 阅读入口与当前状态
 
@@ -16,7 +16,7 @@
 - [外部集成](../docs/development/external-integrations.md)：邮件、两种支付的协议与配置。
 - [开发验收清单](../docs/development/acceptance-matrix.md)：每个人要交付的正常、失败、权限和并发证据。
 
-原框架的 6 个 HTTP 操作标记为 `implemented`：GET /auth/options、/auth/csrf、/auth/me、/boards，POST /auth/logout、/dev/session；这仅指已有代码，不代表用户故事完成。US-02 另实现 GET/PATCH /users/me/profile、GET /users/{userId}/profile 、GET /campuses，以及 PUT /users/me/avatar、GET /users/{userId}/avatar；会员展示读取基础不代表 US-25 完成。私聊模块另实现会话、历史、发送、已读、拉黑、一次性票据及只读 WebSocket 共 11 个操作。实现不代表故事已完成跨模块验收，完整操作说明见 [私聊实现与验收](../docs/development/chat.md)。开发登录不是 QQ／微信授权适配器。
+原框架的 6 个 HTTP 操作标记为 `implemented`：GET /auth/options、/auth/csrf、/auth/me、/boards，POST /auth/logout、/dev/session；这仅指已有代码，不代表用户故事完成。US-02 另实现 GET/PATCH /users/me/profile、GET /users/{userId}/profile 、GET /campuses，以及 PUT /users/me/avatar、GET /users/{userId}/avatar；会员展示读取基础不代表 US-25 完成。私聊模块另实现会话、历史、发送、已读、拉黑、一次性票据及只读 WebSocket 共 11 个操作。实现不代表故事已完成跨模块验收，完整操作说明见 [私聊实现与验收](../docs/development/chat.md)。开发登录不作为邮箱注册验收。
 
 US-03 广场使用 `GET /boards`、`GET /campuses` 和 `GET /posts`。[US-09 搜索与校区筛选](../docs/development/us09-search.md) 复用列表的 `keyword`、`campus` 和 `boardId` 可选参数。[US-04](../docs/development/us04-publish.md) 已实现 `POST /posts` 和发布后刷新所需的 `GET /posts/{postId}`。[US-05](../docs/development/us05-detail.md) 新增 `GET /posts/{postId}/comments`，详情页已接入公开评论和楼主私聊。[US-06](../docs/development/us06-comment.md) 已实现 `POST /posts/{postId}/comments`。[US-08](../docs/development/us08-delete.md) 已实现 `DELETE /posts/{postId}` 和 `DELETE /comments/{commentId}`。
 
@@ -50,8 +50,8 @@ pnpm typecheck
 
 | 项目       | 约定                                                                                                                                                                                             |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 路径与格式 | `/api/v1`；通常 application/json；成功为资源或列表，204 无正文。登录回调、支付通知和 WebSocket 握手按各自协议。                                                                                  |
-| 认证       | HttpOnly 的 SESSION Cookie，生产 Secure、SameSite=Lax；前后端同源。客户端不存储登录平台 token。除标明 public 的登录入口及签名通知外均需有效会话、正常账号。                                      |
+| 路径与格式 | `/api/v1`；通常 application/json；成功为资源或列表，204 无正文。支付通知和 WebSocket 握手按各自协议。                                                                                            |
+| 认证       | HttpOnly 的 SESSION Cookie，生产 Secure、SameSite=Lax；前后端同源。客户端不持久保存密码或验证码。除标明 public 的登录入口及签名通知外均需有效会话、正常账号。                                    |
 | CSRF       | GET /auth/csrf 后，POST/PUT/PATCH/DELETE 携带 Cookie 和 X-CSRF-TOKEN；匿名登录发起也要求 token。登录／注销后重新获取。只对两条精确支付通知路径豁免；注册、登录、发码、重置均需要 CSRF。          |
 | 参数       | 自有 JSON 请求拒绝未知字段；不得接受客户端作者、购买者、角色或支付结果。外部通知允许平台附加字段并按平台协议验签。                                                                               |
 | ID         | 已有 User.id 保持整数兼容；所有数字 ID 和 sequence 在 1…9007199254740991 内；请求 UUID 为标准 UUID 字符串；订单 ID 是 32 位小写十六进制。                                                        |

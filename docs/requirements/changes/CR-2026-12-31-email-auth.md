@@ -11,12 +11,18 @@
 | US-19 | 认证与会话安全 | 继续要求 CSRF、会话轮换、Cookie 安全、账号限制及逐次资源授权；补充验证码限流、尝试次数和密码安全存储 |
 | US-02 | 资料编辑 | 与邮箱密码无耦合，编辑资料不会变更登录邮箱或管理权限 |
 
-QQ／微信 OAuth 不再是当前交付依赖，原 planned 登录端点与类型从当前 OpenAPI 移除。US 编号及负责人保留，用本记录解释语义变化，远端 Issue 由组长同步。支付宝／微信支付独立于登录，需求保持原样。
+QQ／微信 OAuth 不再是当前交付依赖，原 planned 登录端点与类型从当前 OpenAPI 移除。US 编号及负责人保留，用本记录解释语义变化，远端 [#12](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/12)、[#13](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/13)、#18 及 #8 已通过 [变更 Issue #91](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/issues/91) 同步。支付宝／微信支付独立于登录，需求保持原样。
 
 ## 影响与实现依据
 
 新增 [邮箱认证说明](../../development/email-auth.md)、OpenAPI 1.1.0 四个邮箱写接口、V19 邮箱凭据／验证码／限流表，以及登录页三个操作入口。生产使用服务端 SMTP（当前选 QQ 邮箱），授权码只存部署环境；公开协议改为告知邮箱及密码哈希处理。未启用 SMTP 时保留密码登录，暂不开放注册和密码重置。
 
-本变更不迁移已有开发账号为真实密码账号、不授予任何生产管理员、不提供账号改绑；已有用户业务主键不变。新用户后续角色授予仍走既有管理机制。旧的 SRS/HLD/图件中的 OAuth 内容属于历史基线，涉及当前认证实现时以本变更及当前开发契约为准。
+本变更不迁移已有开发账号为真实密码账号、不授予任何生产管理员、不提供账号改绑；已有用户业务主键不变。新用户后续角色授予仍走既有管理机制。现行 SRS 1.1、RAS-1.2、HLD-1.1、DDD-1.1 及图源／预览同步邮箱认证；历史 OAuth 方案保留于发布标签、调研来源、旧草稿、既有变更／评审记录和原 ADR 取舍中，不再作为当前开发要求。
 
 验证包括单元、MySQL 集成、前端表单和浏览器回归；真实邮件送达需维护者私下配置授权码后验证。不得用 Mock 邮件通过替代真实送达证据。
+
+## 申请、评审和关闭追溯
+
+实现 [PR #90](https://github.com/Zqz1022/Software-Engineering-Tongji-Uni-2026/pull/90) 已合入 c6dd621，获非作者 review；#91 随后补录变更申请与当前验收标准。当前文档修订由独立分支 docs/email-auth-requirements-sync 交付，待本次 PR 评审，不代填通过或关闭结论。两条故事的需求／模型／提交／测试链及关闭步骤见[邮箱认证追溯](../../development/email-auth-traceability.md)。
+
+核查还发现首次管理员初始化仍依赖 external_identity，现行邮箱账号无法通过；需独立代码修复和成功路径回归，详见 [US-17](../../development/us17-administration.md)。这是关联部署缺口，不用文档修改冒充功能修复。
